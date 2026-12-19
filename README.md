@@ -49,15 +49,15 @@ List bundled profile information:
 
 Scan a project:
 
-    gradle :cli:run --args="scan /path/to/mod-project"
+    .\gradlew.bat :cli:run --args="scan /path/to/mod-project"
 
 Create a conservative migration plan:
 
-    gradle :cli:run --args="plan /path/to/mod-project --profile profiles/mc-1.21.1-neoforge-to-1.20.1-forge/profile.json"
+    .\gradlew.bat :cli:run --args="plan /path/to/mod-project --profile profiles/mc-1.21.1-neoforge-to-1.20.1-forge/profile.json"
 
 Run a migration into a new directory:
 
-    gradle :cli:run --args="migrate /path/to/mod-project --profile profiles/mc-1.21.1-neoforge-to-1.20.1-forge/profile.json --output /path/to/mod-project-1.20.1"
+    .\gradlew.bat :cli:run --args="migrate /path/to/mod-project --profile profiles/mc-1.21.1-neoforge-to-1.20.1-forge/profile.json --output /path/to/mod-project-1.20.1"
 
 Strict mode is the default. If unsupported NeoForge imports or configured manual gates are found, migration stops before creating an output directory. --allow-manual-gates allows a staged copy to be produced with unresolved items recorded in 1N0F-MIGRATION-REPORT.md; it does not claim those items are ported.
 
@@ -84,9 +84,9 @@ Launch Studio from the extracted root:
 
 Launch the CLI:
 
-    .\cli\bin\cli.bat profiles
+    .\cli\bin/cli.bat profiles
 
-Studio currently provides a local project scanner, module/file inventory, profile rule inspection, manual-gate visibility, and migration status. The UI is deliberately explicit about the difference between scanning, transformation, and validation.
+Studio has three destinations: Project, Rules, and Activity. Project combines the local inventory, migration findings, and strict migration action. Rules displays the active profile's exact mappings and manual gates. Activity displays the latest real analysis or migration report.
 
 ## First profile limits
 
@@ -96,4 +96,4 @@ See the standard, architecture, rule format, and validation policy in docs/.
 
 ## Brand
 
-The supplied XineMain.png is preserved unchanged. Studio renders it as a circular, contrast-adjusted avatar with a restrained cyan edge. The separate geometric 1N0F bridge mark is used for the application identity.
+The 1N0F mark is a geometric X using a restrained gradient based on IntelliJ IDEA syntax colors. Studio uses a monochrome Onyx interface; the logo gradient is not reused as a UI accent. The repository's original XineMain.png is left untouched and is not used as an avatar or packaged application asset.

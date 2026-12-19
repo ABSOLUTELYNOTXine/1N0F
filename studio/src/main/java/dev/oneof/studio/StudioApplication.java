@@ -1,17 +1,19 @@
 package dev.oneof.studio;
 
 import com.formdev.flatlaf.FlatDarkLaf;
+import dev.oneof.core.model.ManualGate;
 import dev.oneof.core.model.MigrationFinding;
 import dev.oneof.core.model.MigrationPlan;
 import dev.oneof.core.model.MigrationProfile;
+import dev.oneof.core.model.MigrationResult;
 import dev.oneof.core.model.ProfileLoader;
 import dev.oneof.core.model.ProjectFile;
 import dev.oneof.core.model.ProjectSnapshot;
+import dev.oneof.core.model.SymbolMapping;
 import dev.oneof.migrator.MigrationBlockedException;
 import dev.oneof.migrator.ProjectMigrationService;
 import dev.oneof.scanner.ProjectScanner;
 
-import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -31,6 +33,9 @@ import javax.swing.SwingConstants;
 import javax.swing.SwingWorker;
 import javax.swing.UIManager;
 import javax.swing.border.EmptyBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
@@ -40,52 +45,60 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.LinearGradientPaint;
 import java.awt.RenderingHints;
-import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
-import java.awt.image.BufferedImage;
-import java.io.InputStream;
+import java.awt.geom.RoundRectangle2D;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 public final class StudioApplication extends JFrame {
-    private static final Color ONYX = new Color(0, 0, 0);
-    private static final Color SIDEBAR = new Color(5, 5, 8);
-    private static final Color PANEL = new Color(11, 12, 17);
-    private static final Color PANEL_HIGH = new Color(19, 20, 28);
-    private static final Color BORDER = new Color(43, 46, 58);
-    private static final Color TEXT = new Color(246, 248, 252);
-    private static final Color MUTED = new Color(161, 170, 188);
-    private static final Color CYAN = new Color(53, 216, 242);
-    private static final Color BLUE = new Color(91, 145, 255);
-    private static final Color PURPLE = new Color(173, 119, 255);
-    private static final Color GREEN = new Color(113, 226, 157);
-    private static final Color AMBER = new Color(255, 190, 89);
-    private static final Color RED = new Color(255, 94, 119);
+    private static final Color CANVAS = new Color(12, 12, 13);
+    private static final Color SIDEBAR = new Color(16, 16, 17);
+    private static final Color SURFACE = new Color(24, 24, 26);
+    private static final Color SURFACE_HIGH = new Color(34, 34, 36);
+    private static final Color BORDER = new Color(48, 48, 51);
+    private static final Color TEXT = new Color(244, 244, 245);
+    private static final Color SECONDARY = new Color(167, 167, 171);
+    private static final Color TERTIARY = new Color(119, 119, 124);
+    private static final Color GREEN = new Color(133, 196, 145);
+    private static final Color AMBER = new Color(222, 176, 105);
+    private static final Color RED = new Color(220, 119, 119);
 
-    private final CardLayout cardLayout = new CardLayout();
-    private final JPanel content = new JPanel(cardLayout);
+    private final CardLayout pageLayout = new CardLayout();
+    private final JPanel pageHost = new JPanel(pageLayout);
     private final JTextField projectPathField = new JTextField();
-    private final JLabel statusLabel = new JLabel("LOCAL WORKSPACE  •  READY");
-    private final JLabel fileMetric = new JLabel("—");
-    private final JLabel moduleMetric = new JLabel("—");
-    private final JLabel javaMetric = new JLabel("—");
-    private final JLabel issueMetric = new JLabel("—");
-    private final DefaultTableModel inventoryModel = new DefaultTableModel(
-            new Object[]{"FILE", "TYPE", "MODULE", "SOURCE SET", "SIZE", "SHA-256"}, 0
-    ) {
-        @Override
-        public boolean isCellEditable(int row, int column) {
-            return false;
-        }
-    };
+    private final JLabel statusLabel = new JLabel("READY");
+    private final JLabel fileValue = metricValue();
+    private final JLabel moduleValue = metricValue();
+    private final JLabel javaValue = metricValue();
+    private final JLabel analysisSummary = label("Choose a project to begin.", 11, SECONDARY, Font.PLAIN);
+
+    private final JButton browseButton = secondaryButton("Choose folder");
+    private final JButton analyzeButton = primaryButton("Scan project");
+    private final JButton migrateButton = secondaryButton("Create migrated copy");
+
+    private final DefaultTableModel inventoryModel = readOnlyModel(
+            "FILE", "TYPE", "MODULE", "SOURCE SET", "SIZE"
+    );
+    private final DefaultTableModel findingsModel = readOnlyModel(
+            "LEVEL", "FILE", "DETAIL"
+    );
+    private final JTextArea activityArea = new JTextArea();
 
     private final ProjectScanner scanner = new ProjectScanner();
     private final ProjectMigrationService migrationService = new ProjectMigrationService();
+    private final List<JButton> navigationButtons = new ArrayList<>();
+    private final String[] navigationPages = {"workspace", "rules", "activity"};
+
     private MigrationProfile profile;
     private ProjectSnapshot snapshot;
     private MigrationPlan lastPlan;
-    private String activePage = "overview";
+    private boolean busy;
+    private String activePage = "workspace";
 
     public static void main(String[] args) {
         FlatDarkLaf.setup();
@@ -94,43 +107,44 @@ public final class StudioApplication extends JFrame {
     }
 
     public StudioApplication() {
-        super("1N0F Studio");
+        super("1N0F");
         profile = loadProfile();
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setMinimumSize(new Dimension(1120, 760));
-        setSize(1480, 940);
+        setMinimumSize(new Dimension(980, 680));
+        setSize(1320, 840);
         setLocationRelativeTo(null);
-        setBackground(ONYX);
+        setBackground(CANVAS);
         setLayout(new BorderLayout());
         add(buildSidebar(), BorderLayout.WEST);
-        add(buildWorkspace(), BorderLayout.CENTER);
-        add(buildStatusBar(), BorderLayout.SOUTH);
+        add(buildMainArea(), BorderLayout.CENTER);
         installPages();
-        showPage("overview");
+        showPage("workspace");
+        installProjectPathInvalidation();
+        updateActions();
     }
 
     private static void configureTheme() {
-        UIManager.put("Panel.background", ONYX);
+        UIManager.put("Panel.background", CANVAS);
         UIManager.put("Label.foreground", TEXT);
-        UIManager.put("TextField.background", PANEL_HIGH);
+        UIManager.put("TextField.background", SURFACE_HIGH);
         UIManager.put("TextField.foreground", TEXT);
-        UIManager.put("TextField.caretForeground", CYAN);
-        UIManager.put("TextField.selectionBackground", new Color(26, 64, 100));
-        UIManager.put("Table.background", PANEL);
+        UIManager.put("TextField.caretForeground", TEXT);
+        UIManager.put("TextField.selectionBackground", new Color(83, 83, 88));
+        UIManager.put("Table.background", SURFACE);
         UIManager.put("Table.foreground", TEXT);
-        UIManager.put("Table.selectionBackground", new Color(19, 67, 91));
-        UIManager.put("Table.selectionForeground", Color.WHITE);
+        UIManager.put("Table.selectionBackground", new Color(61, 61, 65));
+        UIManager.put("Table.selectionForeground", TEXT);
         UIManager.put("Table.gridColor", BORDER);
-        UIManager.put("ScrollPane.background", ONYX);
-        UIManager.put("Component.arc", 8);
-        UIManager.put("Button.arc", 8);
-        UIManager.put("TextComponent.arc", 6);
+        UIManager.put("ScrollPane.background", CANVAS);
+        UIManager.put("Component.arc", 12);
+        UIManager.put("Button.arc", 10);
+        UIManager.put("TextComponent.arc", 9);
         UIManager.put("defaultFont", new Font("Segoe UI", Font.PLAIN, 13));
     }
 
     private MigrationProfile loadProfile() {
         String resource = "/profiles/mc-1.21.1-neoforge-to-1.20.1-forge/profile.json";
-        try (InputStream input = getClass().getResourceAsStream(resource)) {
+        try (var input = getClass().getResourceAsStream(resource)) {
             if (input == null) {
                 return new ProfileLoader().load(Path.of(
                         "profiles/mc-1.21.1-neoforge-to-1.20.1-forge/profile.json"
@@ -145,285 +159,332 @@ public final class StudioApplication extends JFrame {
     private JComponent buildSidebar() {
         JPanel sidebar = new JPanel();
         sidebar.setBackground(SIDEBAR);
-        sidebar.setBorder(new EmptyBorder(22, 16, 18, 16));
-        sidebar.setPreferredSize(new Dimension(258, 0));
+        sidebar.setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, BORDER));
+        sidebar.setPreferredSize(new Dimension(212, 0));
         sidebar.setLayout(new BoxLayout(sidebar, BoxLayout.Y_AXIS));
 
-        JPanel brand = new JPanel(new BorderLayout(12, 0));
+        JPanel brand = new JPanel(new BorderLayout(11, 0));
         brand.setOpaque(false);
-        BridgeMark mark = new BridgeMark();
-        mark.setPreferredSize(new Dimension(42, 42));
+        brand.setBorder(new EmptyBorder(25, 18, 28, 14));
+        LogoMark mark = new LogoMark();
+        mark.setPreferredSize(new Dimension(40, 40));
         brand.add(mark, BorderLayout.WEST);
-        JPanel brandText = new JPanel();
-        brandText.setOpaque(false);
-        brandText.setLayout(new BoxLayout(brandText, BoxLayout.Y_AXIS));
-        JLabel title = label("1N0F", 22, TEXT, Font.BOLD);
-        JLabel subtitle = label("MIGRATION STUDIO", 10, MUTED, Font.BOLD);
-        brandText.add(title);
-        brandText.add(Box.createVerticalStrut(3));
-        brandText.add(subtitle);
-        brand.add(brandText, BorderLayout.CENTER);
-        sidebar.add(brand);
-        sidebar.add(Box.createVerticalStrut(42));
-        sidebar.add(sectionLabel("WORKSPACE"));
-        sidebar.add(Box.createVerticalStrut(10));
-        addNavigation(sidebar, "Overview", "overview", "01");
-        addNavigation(sidebar, "Project Scan", "scan", "02");
-        addNavigation(sidebar, "Mappings", "mappings", "03");
-        addNavigation(sidebar, "Validation", "validation", "04");
-        addNavigation(sidebar, "Reports", "reports", "05");
-        sidebar.add(Box.createVerticalGlue());
-        sidebar.add(new javax.swing.JSeparator());
-        sidebar.add(Box.createVerticalStrut(16));
 
-        JPanel identity = new JPanel(new BorderLayout(10, 0));
-        identity.setOpaque(false);
-        AvatarBadge avatar = new AvatarBadge();
-        avatar.setPreferredSize(new Dimension(42, 42));
-        identity.add(avatar, BorderLayout.WEST);
-        JPanel account = new JPanel();
-        account.setOpaque(false);
-        account.setLayout(new BoxLayout(account, BoxLayout.Y_AXIS));
-        account.add(label("XINE", 12, TEXT, Font.BOLD));
-        account.add(Box.createVerticalStrut(3));
-        account.add(label("LOCAL OPERATOR", 9, MUTED, Font.PLAIN));
-        identity.add(account, BorderLayout.CENTER);
-        sidebar.add(identity);
+        JPanel wordmark = new JPanel();
+        wordmark.setOpaque(false);
+        wordmark.setLayout(new BoxLayout(wordmark, BoxLayout.Y_AXIS));
+        wordmark.add(label("1N0F", 21, TEXT, Font.BOLD));
+        wordmark.add(Box.createVerticalStrut(3));
+        wordmark.add(label("MIGRATION STUDIO", 9, SECONDARY, Font.BOLD));
+        brand.add(wordmark, BorderLayout.CENTER);
+        sidebar.add(brand);
+
+        sidebar.add(label("WORKSPACE", 9, TERTIARY, Font.BOLD));
+        sidebar.add(Box.createVerticalStrut(10));
+        addNavigation(sidebar, "Project", "workspace");
+        addNavigation(sidebar, "Rules", "rules");
+        addNavigation(sidebar, "Activity", "activity");
+        sidebar.add(Box.createVerticalGlue());
+
+        JPanel footer = new JPanel();
+        footer.setOpaque(false);
+        footer.setLayout(new BoxLayout(footer, BoxLayout.Y_AXIS));
+        footer.setBorder(new EmptyBorder(14, 18, 18, 14));
+        JLabel local = label("LOCAL ONLY", 9, SECONDARY, Font.BOLD);
+        footer.add(local);
+        footer.add(Box.createVerticalStrut(5));
+        footer.add(label("1N0F  ·  0.1.0", 10, TERTIARY, Font.PLAIN));
+        sidebar.add(new javax.swing.JSeparator());
+        sidebar.add(footer);
         return sidebar;
     }
 
-    private void addNavigation(JPanel sidebar, String title, String page, String index) {
-        JButton button = new JButton();
+    private void addNavigation(JPanel sidebar, String title, String page) {
+        JButton button = new JButton(title);
         button.setHorizontalAlignment(SwingConstants.LEFT);
-        button.setBorder(new EmptyBorder(11, 10, 11, 10));
+        button.setBorder(new EmptyBorder(11, 13, 11, 12));
         button.setBackground(SIDEBAR);
-        button.setForeground(MUTED);
+        button.setForeground(SECONDARY);
         button.setFocusPainted(false);
         button.setOpaque(true);
-        button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+        button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
         button.setAlignmentX(Component.LEFT_ALIGNMENT);
-        JPanel row = new JPanel(new BorderLayout(12, 0));
-        row.setOpaque(false);
-        JLabel number = label(index, 10, new Color(113, 126, 151), Font.BOLD);
-        JLabel text = label(title, 13, MUTED, Font.PLAIN);
-        row.add(number, BorderLayout.WEST);
-        row.add(text, BorderLayout.CENTER);
-        button.add(row);
+        button.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         button.addActionListener(event -> showPage(page));
         navigationButtons.add(button);
         sidebar.add(button);
-        sidebar.add(Box.createVerticalStrut(4));
+        sidebar.add(Box.createVerticalStrut(3));
     }
 
-    private final List<JButton> navigationButtons = new java.util.ArrayList<>();
-
-    private JComponent buildWorkspace() {
-        JPanel workspace = new JPanel(new BorderLayout());
-        workspace.setBackground(ONYX);
-        workspace.add(buildTopBar(), BorderLayout.NORTH);
-        content.setBackground(ONYX);
-        content.setBorder(new EmptyBorder(18, 24, 22, 24));
-        workspace.add(content, BorderLayout.CENTER);
-        return workspace;
+    private JComponent buildMainArea() {
+        JPanel main = new JPanel(new BorderLayout());
+        main.setBackground(CANVAS);
+        main.add(buildTopBar(), BorderLayout.NORTH);
+        pageHost.setBackground(CANVAS);
+        pageHost.setBorder(new EmptyBorder(18, 26, 18, 26));
+        main.add(pageHost, BorderLayout.CENTER);
+        main.add(buildStatusBar(), BorderLayout.SOUTH);
+        return main;
     }
 
     private JComponent buildTopBar() {
         JPanel top = new JPanel(new BorderLayout());
-        top.setBackground(ONYX);
-        top.setBorder(new EmptyBorder(17, 24, 14, 24));
-        JLabel context = label("PROJECT WORKSPACE  /  " + profile.source().minecraft() + " → " + profile.target().minecraft(),
-                11, MUTED, Font.BOLD);
-        top.add(context, BorderLayout.WEST);
-        JLabel state = label("ENGINE 0.1.0  •  LOCAL ONLY", 10, CYAN, Font.BOLD);
-        top.add(state, BorderLayout.EAST);
+        top.setBackground(CANVAS);
+        top.setBorder(new EmptyBorder(18, 27, 11, 27));
+        top.add(label("MINECRAFT PROJECT MIGRATION", 9, TERTIARY, Font.BOLD), BorderLayout.WEST);
+        top.add(label(
+                profile.source().minecraft() + "  →  " + profile.target().minecraft(),
+                10, SECONDARY, Font.PLAIN
+        ), BorderLayout.EAST);
         return top;
     }
 
     private JComponent buildStatusBar() {
-        JPanel status = new JPanel(new BorderLayout());
-        status.setBackground(new Color(5, 6, 9));
-        status.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, BORDER));
-        status.setBorder(new EmptyBorder(9, 18, 9, 18));
-        statusLabel.setForeground(MUTED);
-        statusLabel.setFont(new Font("Segoe UI", Font.BOLD, 10));
-        status.add(statusLabel, BorderLayout.WEST);
-        JLabel profileLabel = label(profile.id(), 10, new Color(132, 144, 166), Font.PLAIN);
-        status.add(profileLabel, BorderLayout.EAST);
-        return status;
+        JPanel footer = new JPanel(new BorderLayout());
+        footer.setBackground(SIDEBAR);
+        footer.setPreferredSize(new Dimension(0, 34));
+        footer.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, BORDER),
+                new EmptyBorder(0, 16, 0, 16)
+        ));
+        statusLabel.setFont(new Font("Segoe UI", Font.BOLD, 9));
+        statusLabel.setForeground(SECONDARY);
+        footer.add(statusLabel, BorderLayout.WEST);
+        footer.add(label("PROFILE  ·  " + profile.id(), 9, TERTIARY, Font.PLAIN), BorderLayout.EAST);
+        return footer;
     }
 
     private void installPages() {
-        content.add(buildOverview(), "overview");
-        content.add(buildInventory(), "scan");
-        content.add(buildMappings(), "mappings");
-        content.add(buildValidation(), "validation");
-        content.add(buildReports(), "reports");
+        pageHost.add(buildWorkspace(), "workspace");
+        pageHost.add(buildRules(), "rules");
+        pageHost.add(buildActivity(), "activity");
     }
 
-    private JComponent buildOverview() {
-        JPanel page = pagePanel();
-        page.add(pageHeading("Overview", "Scan a source project, inspect its structure, and preview the migration profile."), BorderLayout.NORTH);
+    private JComponent buildWorkspace() {
+        JPanel page = new JPanel(new BorderLayout(0, 14));
+        page.setOpaque(false);
+        page.add(pageHeading(
+                "Project",
+                "Inspect a source project and prepare a conservative migration."
+        ), BorderLayout.NORTH);
 
         JPanel body = new JPanel();
         body.setOpaque(false);
         body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
-        body.add(projectCard());
-        body.add(Box.createVerticalStrut(18));
+        body.add(buildProjectCard());
+        body.add(Box.createVerticalStrut(13));
 
-        JPanel metrics = new JPanel(new java.awt.GridLayout(1, 4, 12, 0));
+        JPanel metrics = new JPanel(new java.awt.GridLayout(1, 3, 11, 0));
         metrics.setOpaque(false);
-        metrics.add(metricCard("INVENTORIED FILES", fileMetric, CYAN));
-        metrics.add(metricCard("MODULES", moduleMetric, BLUE));
-        metrics.add(metricCard("JAVA SOURCES", javaMetric, PURPLE));
-        metrics.add(metricCard("SCAN FINDINGS", issueMetric, AMBER));
+        metrics.add(metricCard("FILES", fileValue, "Inventoried"));
+        metrics.add(metricCard("MODULES", moduleValue, "Detected"));
+        metrics.add(metricCard("JAVA SOURCES", javaValue, "Found in project"));
         body.add(metrics);
-        body.add(Box.createVerticalStrut(18));
-        body.add(pipelineCard());
-        page.add(body, BorderLayout.CENTER);
+        body.add(Box.createVerticalStrut(13));
+
+        JSplitPane details = new JSplitPane(
+                JSplitPane.HORIZONTAL_SPLIT,
+                buildInventoryPanel(),
+                buildFindingsPanel()
+        );
+        details.setResizeWeight(0.63);
+        details.setDividerSize(7);
+        details.setBorder(null);
+        details.setOpaque(false);
+        details.setContinuousLayout(true);
+        details.setMinimumSize(new Dimension(650, 300));
+        details.setPreferredSize(new Dimension(1000, 360));
+        body.add(details);
+
+        JScrollPane scroll = new JScrollPane(body);
+        scroll.setBorder(null);
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        scroll.getVerticalScrollBar().setUnitIncrement(18);
+        page.add(scroll, BorderLayout.CENTER);
         return page;
     }
 
-    private JComponent projectCard() {
+    private JComponent buildProjectCard() {
         JPanel card = panelCard();
-        card.setLayout(new BorderLayout(0, 14));
+        card.setLayout(new BorderLayout(0, 13));
+
         JPanel heading = new JPanel(new BorderLayout());
         heading.setOpaque(false);
-        heading.add(label("SOURCE PROJECT", 11, CYAN, Font.BOLD), BorderLayout.WEST);
-        heading.add(label("READ-ONLY SCAN", 10, MUTED, Font.BOLD), BorderLayout.EAST);
+        heading.add(label("SOURCE FOLDER", 9, SECONDARY, Font.BOLD), BorderLayout.WEST);
+        heading.add(label("READ ONLY", 9, TERTIARY, Font.BOLD), BorderLayout.EAST);
         card.add(heading, BorderLayout.NORTH);
 
-        JPanel inputRow = new JPanel(new BorderLayout(10, 0));
-        inputRow.setOpaque(false);
+        JPanel pathRow = new JPanel(new BorderLayout(9, 0));
+        pathRow.setOpaque(false);
         projectPathField.setFont(new Font("Segoe UI", Font.PLAIN, 13));
-        projectPathField.setToolTipText("Choose the root directory of the source mod project");
-        inputRow.add(projectPathField, BorderLayout.CENTER);
-        JButton browse = secondaryButton("Browse");
-        browse.addActionListener(event -> browseProject());
-        inputRow.add(browse, BorderLayout.EAST);
+        projectPathField.setPreferredSize(new Dimension(300, 39));
+        projectPathField.setToolTipText("Path to the root directory of the source mod");
+        pathRow.add(projectPathField, BorderLayout.CENTER);
+        browseButton.addActionListener(event -> browseProject());
+        pathRow.add(browseButton, BorderLayout.EAST);
 
-        JPanel actions = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 8, 0));
+        JPanel actions = new JPanel(new BorderLayout(12, 0));
         actions.setOpaque(false);
-        JButton scan = primaryButton("Scan project");
-        scan.addActionListener(event -> scanProject());
-        JButton plan = secondaryButton("Preview migration plan");
-        plan.addActionListener(event -> previewPlan());
-        JButton migrate = secondaryButton("Create strict migration");
-        migrate.addActionListener(event -> createMigration());
-        actions.add(scan);
-        actions.add(plan);
-        actions.add(migrate);
+        JPanel buttons = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 8, 0));
+        buttons.setOpaque(false);
+        analyzeButton.addActionListener(event -> analyzeProject());
+        migrateButton.addActionListener(event -> createMigration());
+        buttons.add(analyzeButton);
+        buttons.add(migrateButton);
+        actions.add(buttons, BorderLayout.WEST);
+        actions.add(analysisSummary, BorderLayout.CENTER);
 
         JPanel center = new JPanel(new BorderLayout(0, 12));
         center.setOpaque(false);
-        center.add(inputRow, BorderLayout.NORTH);
+        center.add(pathRow, BorderLayout.NORTH);
         center.add(actions, BorderLayout.SOUTH);
         card.add(center, BorderLayout.CENTER);
         return card;
     }
 
-    private JComponent pipelineCard() {
-        JPanel card = panelCard();
-        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-        card.add(label("MIGRATION PIPELINE", 11, CYAN, Font.BOLD));
-        card.add(Box.createVerticalStrut(14));
-        String[] stages = {
-                "01   Project inventory",
-                "02   Dependency and API analysis",
-                "03   Rule-backed transformation",
-                "04   Target build and runtime validation"
-        };
-        String[] details = {
-                "File accounting, modules, source sets and hashes",
-                "Exact symbol matching and explicit blockers",
-                "Isolated output with a per-file transformation report",
-                "Separate build, runtime and parity evidence"
-        };
-        for (int index = 0; index < stages.length; index++) {
-            JPanel row = new JPanel(new BorderLayout(16, 0));
-            row.setOpaque(false);
-            row.setBorder(new EmptyBorder(5, 0, 10, 0));
-            JLabel stage = label(stages[index], 13, TEXT, Font.BOLD);
-            JLabel note = label(details[index], 11, MUTED, Font.PLAIN);
-            row.add(stage, BorderLayout.NORTH);
-            row.add(note, BorderLayout.SOUTH);
-            card.add(row);
+    private JComponent buildInventoryPanel() {
+        JPanel panel = panelCard();
+        panel.setLayout(new BorderLayout(0, 10));
+        panel.add(sectionHeading("Inventory", "Files found in the scan boundary"), BorderLayout.NORTH);
+
+        JTable table = styleTable(new JTable(inventoryModel));
+        JScrollPane scroll = new JScrollPane(table);
+        styleScrollPane(scroll);
+        panel.add(scroll, BorderLayout.CENTER);
+        return panel;
+    }
+
+    private JComponent buildFindingsPanel() {
+        JPanel panel = panelCard();
+        panel.setLayout(new BorderLayout(0, 10));
+        panel.add(sectionHeading("Findings", "Blockers and items requiring review"), BorderLayout.NORTH);
+
+        JTable table = styleTable(new JTable(findingsModel));
+        JScrollPane scroll = new JScrollPane(table);
+        styleScrollPane(scroll);
+        panel.add(scroll, BorderLayout.CENTER);
+        return panel;
+    }
+
+    private JComponent buildRules() {
+        JPanel page = new JPanel(new BorderLayout(0, 15));
+        page.setOpaque(false);
+        page.add(pageHeading(
+                "Rules",
+                "The selected profile contains a small set of exact mappings and explicit manual gates."
+        ), BorderLayout.NORTH);
+
+        JPanel body = new JPanel();
+        body.setOpaque(false);
+        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+        body.add(buildMappingsPanel());
+        body.add(Box.createVerticalStrut(13));
+        body.add(buildGatesPanel());
+
+        JScrollPane scroll = new JScrollPane(body);
+        scroll.setBorder(null);
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        scroll.getVerticalScrollBar().setUnitIncrement(18);
+        page.add(scroll, BorderLayout.CENTER);
+        return page;
+    }
+
+    private JComponent buildMappingsPanel() {
+        JPanel panel = panelCard();
+        panel.setLayout(new BorderLayout(0, 10));
+        panel.add(sectionHeading(
+                "Exact symbol mappings",
+                profile.symbolMappings().size() + " known source-to-target mappings"
+        ), BorderLayout.NORTH);
+
+        DefaultTableModel model = readOnlyModel("SOURCE", "TARGET", "CLASS");
+        for (SymbolMapping mapping : profile.symbolMappings()) {
+            model.addRow(new Object[]{
+                    mapping.source(),
+                    mapping.target(),
+                    mapping.classification()
+            });
         }
-        return card;
-    }
-
-    private JComponent buildInventory() {
-        JPanel page = pagePanel();
-        page.add(pageHeading("Project Scan", "Every discovered regular file is classified and included in the inventory."), BorderLayout.NORTH);
-        String[] columns = {"FILE", "TYPE", "MODULE", "SOURCE SET", "SIZE", "SHA-256"};
-        JTable table = new JTable(inventoryModel);
-        styleTable(table);
+        JTable table = styleTable(new JTable(model));
+        table.setPreferredScrollableViewportSize(new Dimension(760, Math.max(125, table.getRowHeight() * Math.min(8, model.getRowCount()))));
         JScrollPane scroll = new JScrollPane(table);
-        scroll.setBorder(BorderFactory.createLineBorder(BORDER));
-        scroll.getViewport().setBackground(PANEL);
-        page.add(scroll, BorderLayout.CENTER);
-        return page;
+        styleScrollPane(scroll);
+        panel.add(scroll, BorderLayout.CENTER);
+        return panel;
     }
 
-    private JComponent buildMappings() {
-        JPanel page = pagePanel();
-        page.add(pageHeading("Mappings", "Exact type mappings bundled in the selected source-to-target profile."), BorderLayout.NORTH);
-        DefaultTableModel model = new DefaultTableModel(new Object[]{"SOURCE SYMBOL", "TARGET SYMBOL", "CLASS", "RATIONALE"}, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
-        profile.symbolMappings().forEach(mapping -> model.addRow(new Object[]{
-                mapping.source(), mapping.target(), mapping.classification(), mapping.explanation()
-        }));
-        JTable table = new JTable(model);
-        styleTable(table);
-        JScrollPane scroll = new JScrollPane(table);
-        scroll.setBorder(BorderFactory.createLineBorder(BORDER));
-        page.add(scroll, BorderLayout.CENTER);
-        return page;
+    private JComponent buildGatesPanel() {
+        JPanel panel = panelCard();
+        panel.setLayout(new BorderLayout(0, 10));
+        panel.add(sectionHeading(
+                "Manual gates",
+                "These APIs require semantic work and block strict migration when detected."
+        ), BorderLayout.NORTH);
+
+        JPanel list = new JPanel();
+        list.setOpaque(false);
+        list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
+        for (ManualGate gate : profile.manualGates()) {
+            JPanel item = new JPanel(new BorderLayout(8, 5));
+            item.setBackground(SURFACE_HIGH);
+            item.setBorder(new EmptyBorder(12, 13, 12, 13));
+            JLabel title = label(gate.title(), 12, TEXT, Font.BOLD);
+            JLabel classification = label(gate.classification(), 9, AMBER, Font.BOLD);
+            JPanel titleRow = new JPanel(new BorderLayout());
+            titleRow.setOpaque(false);
+            titleRow.add(title, BorderLayout.WEST);
+            titleRow.add(classification, BorderLayout.EAST);
+            JTextArea explanation = new JTextArea(gate.explanation());
+            explanation.setEditable(false);
+            explanation.setLineWrap(true);
+            explanation.setWrapStyleWord(true);
+            explanation.setOpaque(false);
+            explanation.setForeground(SECONDARY);
+            explanation.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+            explanation.setBorder(null);
+            JLabel identifiers = label(String.join("  ·  ", gate.identifiers()), 10, TERTIARY, Font.PLAIN);
+            item.add(titleRow, BorderLayout.NORTH);
+            item.add(explanation, BorderLayout.CENTER);
+            item.add(identifiers, BorderLayout.SOUTH);
+            item.setMaximumSize(new Dimension(Integer.MAX_VALUE, 118));
+            list.add(item);
+            list.add(Box.createVerticalStrut(8));
+        }
+        panel.add(list, BorderLayout.CENTER);
+        return panel;
     }
 
-    private JComponent buildValidation() {
-        JPanel page = pagePanel();
-        page.add(pageHeading("Validation", "A scan or successful transformation is not proof of runtime parity."), BorderLayout.NORTH);
-        JTextArea area = new JTextArea();
-        area.setEditable(false);
-        area.setLineWrap(true);
-        area.setWrapStyleWord(true);
-        area.setBackground(PANEL);
-        area.setForeground(TEXT);
-        area.setFont(new Font("Segoe UI", Font.PLAIN, 13));
-        area.setBorder(new EmptyBorder(16, 16, 16, 16));
-        area.setText(validationText());
-        JScrollPane scroll = new JScrollPane(area);
-        scroll.setBorder(BorderFactory.createLineBorder(BORDER));
-        page.add(scroll, BorderLayout.CENTER);
-        return page;
-    }
+    private JComponent buildActivity() {
+        JPanel page = new JPanel(new BorderLayout(0, 14));
+        page.setOpaque(false);
+        page.add(pageHeading(
+                "Activity",
+                "The latest scan, plan, or migration result. Full migration details are also written to disk."
+        ), BorderLayout.NORTH);
 
-    private JComponent buildReports() {
-        JPanel page = pagePanel();
-        page.add(pageHeading("Reports", "The report distinguishes scan coverage, transformations, blockers, and validation evidence."), BorderLayout.NORTH);
-        JTextArea area = new JTextArea();
-        area.setName("report-area");
-        area.setEditable(false);
-        area.setLineWrap(true);
-        area.setWrapStyleWord(true);
-        area.setBackground(PANEL);
-        area.setForeground(TEXT);
-        area.setFont(new Font("Consolas", Font.PLAIN, 12));
-        area.setBorder(new EmptyBorder(16, 16, 16, 16));
-        area.setText("No project scanned yet.\n\nChoose a project in Overview and run Project Scan.");
-        JScrollPane scroll = new JScrollPane(area);
-        scroll.setBorder(BorderFactory.createLineBorder(BORDER));
-        page.add(scroll, BorderLayout.CENTER);
+        JPanel panel = panelCard();
+        panel.setLayout(new BorderLayout());
+        activityArea.setEditable(false);
+        activityArea.setLineWrap(true);
+        activityArea.setWrapStyleWord(true);
+        activityArea.setBackground(SURFACE);
+        activityArea.setForeground(TEXT);
+        activityArea.setFont(new Font("Consolas", Font.PLAIN, 12));
+        activityArea.setBorder(new EmptyBorder(17, 17, 17, 17));
+        activityArea.setText("No activity yet.\n\nChoose a project and run Scan project.");
+        JScrollPane scroll = new JScrollPane(activityArea);
+        scroll.setBorder(null);
+        scroll.getViewport().setBackground(SURFACE);
+        panel.add(scroll, BorderLayout.CENTER);
+        page.add(panel, BorderLayout.CENTER);
         return page;
     }
 
     private void browseProject() {
         JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Select source project directory");
+        chooser.setDialogTitle("Choose source project");
         chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
         chooser.setAcceptAllFileFilterUsed(false);
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
@@ -431,58 +492,36 @@ public final class StudioApplication extends JFrame {
         }
     }
 
-    private void scanProject() {
+    private void analyzeProject() {
         Path project = selectedProject();
         if (project == null) return;
-        setBusy(true, "SCANNING PROJECT");
-        new SwingWorker<ProjectSnapshot, Void>() {
+        setBusy(true, "SCANNING AND ANALYZING");
+        analysisSummary.setText("Analyzing project…");
+
+        new SwingWorker<AnalysisResult, Void>() {
             @Override
-            protected ProjectSnapshot doInBackground() throws Exception {
-                return scanner.scan(project);
+            protected AnalysisResult doInBackground() throws Exception {
+                ProjectSnapshot scanned = scanner.scan(project);
+                MigrationPlan plan = migrationService.plan(scanned, profile);
+                return new AnalysisResult(scanned, plan);
             }
 
             @Override
             protected void done() {
                 try {
-                    snapshot = get();
-                    lastPlan = null;
+                    AnalysisResult result = get();
+                    snapshot = result.snapshot();
+                    lastPlan = result.plan();
                     updateMetrics();
                     updateInventory();
-                    updateReport("SCAN COMPLETE", snapshot.files().size() + " files across "
-                            + snapshot.modules().size() + " module(s).");
-                    statusLabel.setText("SCAN COMPLETE  •  SOURCE PROJECT WAS NOT MODIFIED");
-                } catch (Exception exception) {
-                    showFailure("Project scan failed", exception);
-                } finally {
-                    setBusy(false, "");
-                }
-            }
-        }.execute();
-    }
-
-    private void previewPlan() {
-        Path project = selectedProject();
-        if (project == null) return;
-        setBusy(true, "ANALYZING PROFILE");
-        new SwingWorker<MigrationPlan, Void>() {
-            @Override
-            protected MigrationPlan doInBackground() throws Exception {
-                return migrationService.plan(project, profile);
-            }
-
-            @Override
-            protected void done() {
-                try {
-                    lastPlan = get();
-                    updateReport("PLAN COMPLETE",
-                            "Blockers: " + lastPlan.blockerCount() + "   Warnings: " + lastPlan.warningCount()
-                                    + "   Exact mappings: " + lastPlan.knownMappings());
-                    showPlan(lastPlan);
+                    updateFindings();
+                    updateActivityForPlan(lastPlan);
+                    analysisSummary.setText(summaryText(lastPlan));
                     statusLabel.setText(lastPlan.blockerCount() == 0
-                            ? "PLAN COMPLETE  •  STRICT MIGRATION AVAILABLE"
-                            : "PLAN BLOCKED  •  RESOLVE UNSUPPORTED ITEMS FIRST");
+                            ? "ANALYSIS COMPLETE  ·  STRICT MIGRATION AVAILABLE"
+                            : "ANALYSIS COMPLETE  ·  BLOCKERS FOUND");
                 } catch (Exception exception) {
-                    showFailure("Migration analysis failed", exception);
+                    showFailure("Project analysis failed", exception);
                 } finally {
                     setBusy(false, "");
                 }
@@ -493,43 +532,72 @@ public final class StudioApplication extends JFrame {
     private void createMigration() {
         Path project = selectedProject();
         if (project == null) return;
+        if (lastPlan == null || snapshot == null) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Scan and analyze the project before creating a migrated copy.",
+                    "Analysis required",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+            return;
+        }
+        if (lastPlan.blockerCount() > 0) {
+            showPage("activity");
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Strict migration is blocked by " + lastPlan.blockerCount()
+                            + " finding(s). Review the findings before continuing.",
+                    "Migration blocked",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+
         Path parent = project.getParent();
         String defaultOutput = (parent == null ? project : parent)
                 .resolve(project.getFileName() + "-1n0f-output").toString();
         String target = JOptionPane.showInputDialog(
                 this,
-                "New output directory. The source project will remain unchanged.",
+                "A separate output folder will be created. The source will remain unchanged.",
                 defaultOutput
         );
         if (target == null || target.isBlank()) return;
-        Path output = Path.of(target.trim());
-        setBusy(true, "CREATING STAGED OUTPUT");
-        new SwingWorker<Void, Void>() {
+
+        Path output;
+        try {
+            output = Path.of(target.trim());
+        } catch (RuntimeException exception) {
+            showFailure("Invalid output path", exception);
+            return;
+        }
+
+        setBusy(true, "CREATING MIGRATED COPY");
+        new SwingWorker<MigrationResult, Void>() {
             @Override
-            protected Void doInBackground() throws Exception {
-                migrationService.migrate(project, output, profile, false);
-                return null;
+            protected MigrationResult doInBackground() throws Exception {
+                return migrationService.migrate(project, output, profile, false);
             }
 
             @Override
             protected void done() {
                 try {
-                    get();
-                    updateReport("TRANSFORMED", "Output created at " + output
-                            + "\nSee 1N0F-MIGRATION-REPORT.md for applied mappings and findings."
-                            + "\nBuild, startup, and gameplay parity have not been validated.");
-                    statusLabel.setText("TRANSFORMED  •  BUILD AND RUNTIME VALIDATION NOT IMPLIED");
-                    showPage("reports");
-                    JOptionPane.showMessageDialog(StudioApplication.this,
-                            "A separate output copy was created. The original project was not modified.",
+                    MigrationResult result = get();
+                    updateActivityForMigration(result);
+                    statusLabel.setText("TRANSFORMED  ·  BUILD AND RUNTIME VALIDATION NOT IMPLIED");
+                    showPage("activity");
+                    JOptionPane.showMessageDialog(
+                            StudioApplication.this,
+                            "A separate output copy was created. The source project was not modified.",
                             "Migration output created",
-                            JOptionPane.INFORMATION_MESSAGE);
+                            JOptionPane.INFORMATION_MESSAGE
+                    );
                 } catch (Exception exception) {
                     Throwable cause = exception.getCause() == null ? exception : exception.getCause();
                     if (cause instanceof MigrationBlockedException blocked) {
                         lastPlan = blocked.plan();
-                        showPlan(lastPlan);
-                        showPage("reports");
+                        updateFindings();
+                        updateActivityForPlan(lastPlan);
+                        analysisSummary.setText(summaryText(lastPlan));
                     }
                     showFailure("Strict migration did not create output", exception);
                 } finally {
@@ -542,20 +610,68 @@ public final class StudioApplication extends JFrame {
     private Path selectedProject() {
         String value = projectPathField.getText().trim();
         if (value.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Choose a source project directory first.", "Project required",
-                    JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Choose a source project folder first.",
+                    "Project required",
+                    JOptionPane.WARNING_MESSAGE
+            );
             return null;
         }
-        return Path.of(value);
+        Path project;
+        try {
+            project = Path.of(value).toAbsolutePath().normalize();
+        } catch (RuntimeException exception) {
+            showFailure("Invalid project path", exception);
+            return null;
+        }
+        if (!Files.isDirectory(project)) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "The selected path is not an existing directory.",
+                    "Project folder not found",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return null;
+        }
+        return project;
+    }
+
+    private void installProjectPathInvalidation() {
+        projectPathField.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent event) {
+                invalidateAnalysis();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent event) {
+                invalidateAnalysis();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent event) {
+                invalidateAnalysis();
+            }
+        });
+    }
+
+    private void invalidateAnalysis() {
+        snapshot = null;
+        lastPlan = null;
+        fileValue.setText("—");
+        moduleValue.setText("—");
+        javaValue.setText("—");
+        inventoryModel.setRowCount(0);
+        findingsModel.setRowCount(0);
+        analysisSummary.setText("Project changed. Scan it again.");
+        updateActions();
     }
 
     private void updateMetrics() {
-        fileMetric.setText(Integer.toString(snapshot.files().size()));
-        moduleMetric.setText(Integer.toString(snapshot.modules().size()));
-        javaMetric.setText(Long.toString(snapshot.javaFileCount()));
-        issueMetric.setText(Integer.toString(snapshot.issues().size()));
-        revalidate();
-        repaint();
+        fileValue.setText(Integer.toString(snapshot.files().size()));
+        moduleValue.setText(Integer.toString(snapshot.modules().size()));
+        javaValue.setText(Long.toString(snapshot.javaFileCount()));
     }
 
     private void updateInventory() {
@@ -567,145 +683,190 @@ public final class StudioApplication extends JFrame {
                     file.kind(),
                     file.module(),
                     file.sourceSet().isBlank() ? "—" : file.sourceSet(),
-                    humanSize(file.sizeBytes()),
-                    file.sha256()
+                    humanSize(file.sizeBytes())
             });
         }
     }
 
-    private void showPlan(MigrationPlan plan) {
-        StringBuilder text = new StringBuilder();
-        text.append("PROFILE  ").append(plan.profileName()).append('\n');
-        text.append("FILES    ").append(plan.scannedFiles()).append('\n');
-        text.append("JAVA     ").append(plan.javaFiles()).append('\n');
-        text.append("MAPPED   ").append(plan.knownMappings()).append('\n');
-        text.append("BLOCKERS ").append(plan.blockerCount()).append('\n');
-        text.append("WARNINGS ").append(plan.warningCount()).append("\n\n");
-        for (MigrationFinding finding : plan.findings()) {
-            text.append(finding.severity()).append("  ").append(finding.code()).append('\n');
-            if (!finding.relativePath().isBlank()) text.append("  ").append(finding.relativePath()).append('\n');
-            text.append("  ").append(finding.message()).append('\n');
-            if (!finding.symbol().isBlank()) text.append("  ").append(finding.symbol()).append('\n');
-            text.append('\n');
+    private void updateFindings() {
+        findingsModel.setRowCount(0);
+        if (lastPlan == null) return;
+        for (MigrationFinding finding : lastPlan.findings()) {
+            String location = finding.relativePath().isBlank() ? "—" : finding.relativePath();
+            String detail = finding.message();
+            if (!finding.symbol().isBlank()) {
+                detail += "  [" + finding.symbol() + "]";
+            }
+            findingsModel.addRow(new Object[]{
+                    finding.severity(),
+                    location,
+                    detail
+            });
         }
-        updateReport("PLAN COMPLETE", text.toString());
-        JOptionPane.showMessageDialog(this, text.toString(), "Migration plan", JOptionPane.INFORMATION_MESSAGE);
-    }
-
-    private void updateReport(String heading, String detail) {
-        Component component = findByName(content, "report-area");
-        if (component instanceof JTextArea area) {
-            area.setText(heading + "\n" + "=".repeat(Math.min(heading.length(), 60)) + "\n\n" + detail);
-            area.setCaretPosition(0);
+        if (findingsModel.getRowCount() == 0) {
+            findingsModel.addRow(new Object[]{"OK", "—", "No configured blockers or warnings were found."});
         }
     }
 
-    private static Component findByName(Component root, String name) {
-        if (root instanceof JComponent component && name.equals(component.getName())) return root;
-        if (root instanceof java.awt.Container container) {
-            for (Component child : container.getComponents()) {
-                Component found = findByName(child, name);
-                if (found != null) return found;
+    private void updateActivityForPlan(MigrationPlan plan) {
+        StringBuilder report = new StringBuilder();
+        report.append("PROJECT ANALYSIS\n");
+        report.append("────────────────────────────────────────\n\n");
+        report.append("PROFILE     ").append(plan.profileName()).append('\n');
+        report.append("FILES       ").append(plan.scannedFiles()).append('\n');
+        report.append("JAVA        ").append(plan.javaFiles()).append('\n');
+        report.append("CANDIDATES  ").append(plan.candidateFiles()).append('\n');
+        report.append("MAPPINGS    ").append(plan.knownMappings()).append('\n');
+        report.append("BLOCKERS    ").append(plan.blockerCount()).append('\n');
+        report.append("WARNINGS    ").append(plan.warningCount()).append("\n\n");
+        report.append("FINDINGS\n");
+        report.append("────────────────────────────────────────\n\n");
+        if (plan.findings().isEmpty()) {
+            report.append("No configured blockers or warnings were found.\n");
+        } else {
+            for (MigrationFinding finding : plan.findings()) {
+                report.append(finding.severity()).append("  ").append(finding.code()).append('\n');
+                if (!finding.relativePath().isBlank()) {
+                    report.append("  ").append(finding.relativePath()).append('\n');
+                }
+                report.append("  ").append(finding.message()).append('\n');
+                if (!finding.symbol().isBlank()) {
+                    report.append("  ").append(finding.symbol()).append('\n');
+                }
+                report.append('\n');
             }
         }
-        return null;
+        report.append("\nA clean plan is not proof of build, runtime, or gameplay parity.");
+        activityArea.setText(report.toString());
+        activityArea.setCaretPosition(0);
     }
 
-    private void setBusy(boolean busy, String message) {
-        if (busy) statusLabel.setText(message);
-        setCursor(busy ? java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.WAIT_CURSOR)
+    private void updateActivityForMigration(MigrationResult result) {
+        StringBuilder report = new StringBuilder();
+        report.append("MIGRATION OUTPUT CREATED\n");
+        report.append("────────────────────────────────────────\n\n");
+        report.append("SOURCE      ").append(result.source()).append('\n');
+        report.append("OUTPUT      ").append(result.output()).append('\n');
+        report.append("PROFILE     ").append(result.profileId()).append('\n');
+        report.append("CHANGED     ").append(result.transformations().size()).append(" file(s)\n");
+        report.append("FINDINGS    ").append(result.findings().size()).append("\n\n");
+        report.append("TRANSFORMED FILES\n");
+        report.append("────────────────────────────────────────\n\n");
+        if (result.transformations().isEmpty()) {
+            report.append("No Java transformations were applied.\n");
+        } else {
+            result.transformations().forEach(change -> {
+                report.append(change.relativePath()).append('\n');
+                change.mappings().forEach(mapping -> report.append("  ").append(mapping).append('\n'));
+                report.append('\n');
+            });
+        }
+        report.append("REPORT      ").append(result.output().resolve("1N0F-MIGRATION-REPORT.md")).append('\n\n');
+        report.append("Validation level: TRANSFORMED. Build, startup, and gameplay parity have not been validated.");
+        activityArea.setText(report.toString());
+        activityArea.setCaretPosition(0);
+    }
+
+    private static String summaryText(MigrationPlan plan) {
+        if (plan.blockerCount() > 0) {
+            return plan.blockerCount() + " blockers · " + plan.warningCount() + " warnings";
+        }
+        return plan.knownMappings() + " exact mappings · " + plan.warningCount() + " warnings";
+    }
+
+    private void setBusy(boolean value, String message) {
+        busy = value;
+        if (!message.isBlank()) {
+            statusLabel.setText(message);
+        } else if (!value) {
+            statusLabel.setText(lastPlan == null ? "READY" : "ANALYSIS COMPLETE");
+        }
+        setCursor(value
+                ? java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.WAIT_CURSOR)
                 : java.awt.Cursor.getDefaultCursor());
+        updateActions();
+    }
+
+    private void updateActions() {
+        boolean hasPath = !projectPathField.getText().isBlank();
+        analyzeButton.setEnabled(!busy && hasPath);
+        browseButton.setEnabled(!busy);
+        migrateButton.setEnabled(!busy && lastPlan != null && lastPlan.blockerCount() == 0);
+        migrateButton.setToolTipText(lastPlan == null
+                ? "Run a project scan first"
+                : lastPlan.blockerCount() > 0
+                ? "Resolve migration blockers before creating output"
+                : "Create a new transformed copy");
     }
 
     private void showFailure(String title, Exception exception) {
         Throwable cause = exception.getCause() == null ? exception : exception.getCause();
-        JOptionPane.showMessageDialog(this, cause.getMessage(), title, JOptionPane.ERROR_MESSAGE);
-        statusLabel.setText("ACTION FAILED  •  SOURCE PROJECT UNCHANGED");
+        String message = cause.getMessage() == null ? cause.toString() : cause.getMessage();
+        JOptionPane.showMessageDialog(this, message, title, JOptionPane.ERROR_MESSAGE);
+        statusLabel.setText("ACTION FAILED  ·  SOURCE PROJECT UNCHANGED");
     }
 
     private void showPage(String page) {
         activePage = page;
-        cardLayout.show(content, page);
+        pageLayout.show(pageHost, page);
         for (int index = 0; index < navigationButtons.size(); index++) {
             JButton button = navigationButtons.get(index);
             boolean selected = navigationPages[index].equals(page);
-            button.setBackground(selected ? new Color(13, 36, 47) : SIDEBAR);
-            button.setForeground(selected ? TEXT : MUTED);
+            button.setBackground(selected ? SURFACE_HIGH : SIDEBAR);
+            button.setForeground(selected ? TEXT : SECONDARY);
             button.setBorder(selected
                     ? BorderFactory.createCompoundBorder(
-                            BorderFactory.createMatteBorder(0, 2, 0, 0, CYAN),
-                            new EmptyBorder(11, 8, 11, 10))
-                    : new EmptyBorder(11, 10, 11, 10));
+                            BorderFactory.createLineBorder(BORDER),
+                            new EmptyBorder(10, 12, 10, 11)
+                    )
+                    : new EmptyBorder(11, 13, 11, 12));
         }
     }
 
-    private final String[] navigationPages = {"overview", "scan", "mappings", "validation", "reports"};
-
-    private static String validationText() {
-        return """
-                CURRENT PROFILE: Minecraft 1.21.1 NeoForge -> Minecraft 1.20.1 Forge
-
-                STRUCTURAL
-                Project inventory, source sets, modules and file hashes.
-
-                SOURCE TRANSFORM
-                Exact Java AST mappings and unresolved source-loader imports.
-
-                BUILD
-                Not executed by this screen. Build-system conversion is not yet a supported automatic provider.
-
-                RUNTIME
-                Not checked. Client and dedicated-server startup evidence is required.
-
-                GAMEPLAY PARITY
-                Not checked. Registries, persistence, networking, world generation, resources and project-specific behavior need dedicated tests.
-
-                STRICT MODE
-                Unknown NeoForge imports, configured manual gates, parse errors and incompatible metadata stop output creation.
-                """;
-    }
-
-    private static JPanel pagePanel() {
-        JPanel page = new JPanel(new BorderLayout(0, 18));
-        page.setOpaque(false);
-        return page;
-    }
-
-    private static JComponent pageHeading(String title, String subtitle) {
+    private static JPanel pageHeading(String title, String subtitle) {
         JPanel heading = new JPanel();
         heading.setOpaque(false);
         heading.setLayout(new BoxLayout(heading, BoxLayout.Y_AXIS));
         heading.add(label(title, 27, TEXT, Font.BOLD));
-        heading.add(Box.createVerticalStrut(6));
-        heading.add(label(subtitle, 12, MUTED, Font.PLAIN));
-        heading.setBorder(new EmptyBorder(0, 0, 6, 0));
+        heading.add(Box.createVerticalStrut(5));
+        heading.add(label(subtitle, 11, SECONDARY, Font.PLAIN));
         return heading;
     }
 
     private static JPanel panelCard() {
         JPanel panel = new JPanel();
-        panel.setBackground(PANEL);
+        panel.setBackground(SURFACE);
         panel.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER),
-                new EmptyBorder(18, 18, 18, 18)
+                new EmptyBorder(15, 15, 15, 15)
         ));
         return panel;
     }
 
-    private static JPanel metricCard(String title, JLabel value, Color accent) {
+    private static JComponent sectionHeading(String title, String subtitle) {
+        JPanel heading = new JPanel();
+        heading.setOpaque(false);
+        heading.setLayout(new BoxLayout(heading, BoxLayout.Y_AXIS));
+        heading.add(label(title, 12, TEXT, Font.BOLD));
+        heading.add(Box.createVerticalStrut(3));
+        heading.add(label(subtitle, 10, SECONDARY, Font.PLAIN));
+        return heading;
+    }
+
+    private static JPanel metricCard(String title, JLabel value, String detail) {
         JPanel card = panelCard();
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-        JLabel caption = label(title, 10, MUTED, Font.BOLD);
-        value.setFont(new Font("Segoe UI", Font.BOLD, 27));
-        value.setForeground(accent);
-        card.add(caption);
-        card.add(Box.createVerticalStrut(12));
+        card.add(label(title, 9, SECONDARY, Font.BOLD));
+        card.add(Box.createVerticalStrut(9));
         card.add(value);
+        card.add(Box.createVerticalStrut(3));
+        card.add(label(detail, 10, TERTIARY, Font.PLAIN));
         return card;
     }
 
-    private static JLabel sectionLabel(String text) {
-        return label(text, 10, new Color(117, 129, 152), Font.BOLD);
+    private static JLabel metricValue() {
+        JLabel value = label("—", 25, TEXT, Font.BOLD);
+        return value;
     }
 
     private static JLabel label(String text, int size, Color color, int weight) {
@@ -717,9 +878,9 @@ public final class StudioApplication extends JFrame {
 
     private static JButton primaryButton(String text) {
         JButton button = new JButton(text);
-        button.setBackground(new Color(17, 76, 96));
-        button.setForeground(new Color(220, 250, 255));
-        button.setBorder(new EmptyBorder(10, 16, 10, 16));
+        button.setBackground(new Color(236, 236, 238));
+        button.setForeground(new Color(24, 24, 25));
+        button.setBorder(new EmptyBorder(10, 15, 10, 15));
         button.setFocusPainted(false);
         button.setFont(new Font("Segoe UI", Font.BOLD, 12));
         return button;
@@ -727,125 +888,101 @@ public final class StudioApplication extends JFrame {
 
     private static JButton secondaryButton(String text) {
         JButton button = new JButton(text);
-        button.setBackground(PANEL_HIGH);
+        button.setBackground(SURFACE_HIGH);
         button.setForeground(TEXT);
         button.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER),
-                new EmptyBorder(9, 14, 9, 14)
+                new EmptyBorder(9, 13, 9, 13)
         ));
         button.setFocusPainted(false);
-        button.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        button.setFont(new Font("Segoe UI", Font.BOLD, 11));
         return button;
     }
 
-    private static void styleTable(JTable table) {
-        table.setRowHeight(34);
-        table.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+    private static DefaultTableModel readOnlyModel(String... columns) {
+        return new DefaultTableModel(columns, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+    }
+
+    private static JTable styleTable(JTable table) {
+        table.setRowHeight(31);
+        table.setFont(new Font("Segoe UI", Font.PLAIN, 11));
         table.setForeground(TEXT);
-        table.setBackground(PANEL);
-        table.setSelectionBackground(new Color(18, 64, 86));
-        table.setSelectionForeground(Color.WHITE);
+        table.setBackground(SURFACE);
+        table.setSelectionBackground(new Color(61, 61, 65));
+        table.setSelectionForeground(TEXT);
         table.setGridColor(BORDER);
         table.setShowVerticalLines(false);
-        table.getTableHeader().setBackground(PANEL_HIGH);
-        table.getTableHeader().setForeground(MUTED);
-        table.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 10));
-        table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        table.setShowHorizontalLines(true);
+        table.setIntercellSpacing(new Dimension(0, 1));
+        table.setFillsViewportHeight(true);
+        table.setAutoResizeMode(JTable.AUTO_RESIZE_LAST_COLUMN);
+        table.getTableHeader().setReorderingAllowed(false);
+        table.getTableHeader().setBackground(SURFACE_HIGH);
+        table.getTableHeader().setForeground(SECONDARY);
+        table.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 9));
+        table.getTableHeader().setPreferredSize(new Dimension(0, 31));
+        DefaultTableCellRenderer renderer = new DefaultTableCellRenderer();
+        renderer.setBorder(new EmptyBorder(0, 8, 0, 8));
+        renderer.setForeground(TEXT);
+        renderer.setBackground(SURFACE);
+        table.setDefaultRenderer(Object.class, renderer);
+        return table;
+    }
+
+    private static void styleScrollPane(JScrollPane scroll) {
+        scroll.setBorder(BorderFactory.createLineBorder(BORDER));
+        scroll.getViewport().setBackground(SURFACE);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
     }
 
     private static String humanSize(long bytes) {
         if (bytes < 1024) return bytes + " B";
-        if (bytes < 1024 * 1024) return String.format("%.1f KB", bytes / 1024.0);
+        if (bytes < 1024L * 1024L) return String.format("%.1f KB", bytes / 1024.0);
         return String.format("%.1f MB", bytes / (1024.0 * 1024.0));
     }
 
-    private static final class BridgeMark extends JComponent {
-        @Override
-        protected void paintComponent(Graphics graphics) {
-            Graphics2D g = (Graphics2D) graphics.create();
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            int size = Math.min(getWidth(), getHeight());
-            g.setColor(new Color(10, 15, 22));
-            g.fillRoundRect(0, 0, size, size, 10, 10);
-            g.setColor(TEXT);
-            g.setStroke(new java.awt.BasicStroke(3.2f, java.awt.BasicStroke.CAP_SQUARE, java.awt.BasicStroke.JOIN_MITER));
-            Path2D left = new Path2D.Float();
-            left.moveTo(9, 12);
-            left.lineTo(17, 12);
-            left.lineTo(17, 30);
-            left.lineTo(9, 30);
-            g.draw(left);
-            Path2D right = new Path2D.Float();
-            right.moveTo(33, 12);
-            right.lineTo(25, 12);
-            right.lineTo(25, 30);
-            right.lineTo(33, 30);
-            g.draw(right);
-            g.setColor(CYAN);
-            g.setStroke(new java.awt.BasicStroke(3.2f, java.awt.BasicStroke.CAP_SQUARE, java.awt.BasicStroke.JOIN_MITER));
-            g.drawLine(15, 21, 27, 21);
-            g.drawLine(21, 16, 26, 21);
-            g.drawLine(26, 21, 21, 26);
-            g.dispose();
-        }
+    private record AnalysisResult(ProjectSnapshot snapshot, MigrationPlan plan) {
     }
 
-    private static final class AvatarBadge extends JComponent {
-        private BufferedImage avatar;
-
-        private AvatarBadge() {
-            try (InputStream input = StudioApplication.class.getResourceAsStream("/brand/XineMain.png")) {
-                if (input != null) {
-                    avatar = colorCorrect(ImageIO.read(input));
-                }
-            } catch (Exception ignored) {
-                avatar = null;
-            }
-        }
-
-        private static BufferedImage colorCorrect(BufferedImage source) {
-            if (source == null) return null;
-            int crop = Math.min(source.getWidth(), source.getHeight());
-            int x = (source.getWidth() - crop) / 2;
-            int y = (source.getHeight() - crop) / 2;
-            BufferedImage result = new BufferedImage(crop, crop, BufferedImage.TYPE_INT_ARGB);
-            for (int row = 0; row < crop; row++) {
-                for (int column = 0; column < crop; column++) {
-                    int pixel = source.getRGB(x + column, y + row);
-                    Color color = new Color(pixel, true);
-                    float[] hsb = Color.RGBtoHSB(color.getRed(), color.getGreen(), color.getBlue(), null);
-                    hsb[1] = Math.min(1f, hsb[1] * 1.18f);
-                    hsb[2] = Math.max(0f, Math.min(1f, (hsb[2] - 0.5f) * 1.08f + 0.52f));
-                    int corrected = Color.HSBtoRGB(hsb[0], hsb[1], hsb[2]);
-                    result.setRGB(column, row, (color.getAlpha() << 24) | (corrected & 0x00FFFFFF));
-                }
-            }
-            return result;
-        }
-
+    private static final class LogoMark extends JComponent {
         @Override
         protected void paintComponent(Graphics graphics) {
             Graphics2D g = (Graphics2D) graphics.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            int side = Math.min(getWidth(), getHeight()) - 4;
-            int x = (getWidth() - side) / 2;
-            int y = (getHeight() - side) / 2;
-            g.setColor(new Color(53, 216, 242, 36));
-            g.fill(new Ellipse2D.Float(x - 2, y - 2, side + 4, side + 4));
-            if (avatar != null) {
-                g.setClip(new Ellipse2D.Float(x, y, side, side));
-                g.drawImage(avatar, x, y, side, side, null);
-                g.setClip(null);
-            } else {
-                g.setColor(PANEL_HIGH);
-                g.fill(new Ellipse2D.Float(x, y, side, side));
-                g.setColor(CYAN);
-                g.setFont(new Font("Segoe UI", Font.BOLD, 15));
-                g.drawString("X", x + side / 2 - 5, y + side / 2 + 5);
-            }
-            g.setColor(CYAN);
-            g.setStroke(new java.awt.BasicStroke(1.5f));
-            g.draw(new Ellipse2D.Float(x, y, side, side));
+            g.setRenderingHint(RenderingHints.KEY_STROKE_PURE, RenderingHints.VALUE_STROKE_PURE);
+
+            int size = Math.min(getWidth(), getHeight());
+            float scale = size / 40.0f;
+            g.scale(scale, scale);
+
+            g.setColor(new Color(29, 29, 31));
+            g.fill(new RoundRectangle2D.Float(0.5f, 0.5f, 39, 39, 12, 12));
+            g.setColor(BORDER);
+            g.draw(new RoundRectangle2D.Float(0.5f, 0.5f, 39, 39, 12, 12));
+
+            Color[] colors = {
+                    new Color(204, 120, 50),
+                    new Color(187, 181, 41),
+                    new Color(106, 135, 89),
+                    new Color(104, 151, 187)
+            };
+            float[] stops = {0.0f, 0.34f, 0.68f, 1.0f};
+            g.setPaint(new LinearGradientPaint(7, 8, 33, 32, stops, colors));
+            g.setStroke(new java.awt.BasicStroke(5.2f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+
+            Path2D first = new Path2D.Float();
+            first.moveTo(10, 9);
+            first.lineTo(30, 31);
+            Path2D second = new Path2D.Float();
+            second.moveTo(30, 9);
+            second.lineTo(10, 31);
+            g.draw(first);
+            g.draw(second);
             g.dispose();
         }
     }

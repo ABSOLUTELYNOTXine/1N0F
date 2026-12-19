@@ -1,7 +1,6 @@
 # Architecture
 
 ## Dependency direction
-
 core contains shared models and profile loading. scanner depends on core. migrator depends on core and scanner. CLI and Studio depend on the same services. No engine module depends on the UI.
 
     Studio (Swing) ─┐
@@ -14,31 +13,25 @@ core contains shared models and profile loading. scanner depends on core. migrat
                                     migrator
 
 ## Core
-
 Typed records describe project files, module/source-set membership, findings, profiles, mappings, and migration reports. Profile JSON is loaded through Jackson.
 
 ## Scanner
-
 The scanner uses Java NIO file-tree traversal without following symbolic links. It excludes build caches and VCS internals from the scan boundary, but inventories ordinary source, resource, metadata, binary, and unknown files. SHA-256 is streamed from disk.
 
 Module discovery is conservative: nearest Gradle build file and conventional source-set layout are used. The scanner does not execute Gradle scripts.
 
 ## Java transformation
-
 Eclipse JDT parses Java source into a compilation unit. ASTRewrite edits exact import declarations and corresponding unambiguous type/annotation references. It does not replace strings, comments, method bodies, or similarly named symbols globally.
 
 The first profile only contains a small set of exact NeoForge/Forge import mappings. It does not transform Data Components, payload protocols, Gradle plugins, world generation, rendering APIs, mixins, access transformers, or arbitrary code.
 
 ## Migration output
-
 The source project is copied to a temporary sibling staging directory. Transformations run against that copy. The output directory must not already exist and cannot overlap the source. If a blocker or transform failure occurs in strict mode, no output is committed.
 
 ## Studio
-
-Studio is a local desktop client built on Swing and FlatLaf. It invokes the same scanner and profile model as the CLI. It never uploads project sources. The current screen set is Overview, Project Scan, Mappings, Validation, and Reports.
+Studio is a local desktop client built on Swing and FlatLaf. It invokes the same scanner and profile model as the CLI. It never uploads project sources. The three destinations are Project, Rules, and Activity. The Project page combines inventory, findings, and the strict migration action.
 
 ## Extension points
-
 Future engine work should add typed rule providers for:
 - Gradle and dependency graphs;
 - registries and event lifecycle;

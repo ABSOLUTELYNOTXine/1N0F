@@ -1,7 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
-  <title id="title">1N0F bridge mark</title>
-  <rect width="128" height="128" rx="24" fill="#050507"/>
-  <path d="M20 34H46V94H20M108 34H82V94H108" fill="none" stroke="#F4F7FC" stroke-width="8" stroke-linecap="square" stroke-linejoin="miter"/>
-  <path d="M42 64H86" fill="none" stroke="#35D8F2" stroke-width="7" stroke-linecap="square"/>
-  <path d="M64 50L78 64L64 78L50 64Z" fill="#35D8F2"/>
+  <title id="title">1N0F X mark</title>
+  <defs>
+    <linearGradient id="idea-syntax" x1="18" y1="18" x2="110" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#CC7832"/>
+      <stop offset=".34" stop-color="#BBB529"/>
+      <stop offset=".68" stop-color="#6A8759"/>
+      <stop offset="1" stop-color="#6897BB"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="27" fill="#1D1D1F" stroke="#303033" stroke-width="2"/>
+  <path d="M36 34L92 94M92 34L36 94" fill="none" stroke="url(#idea-syntax)" stroke-width="13" stroke-linecap="round"/>
 </svg>
