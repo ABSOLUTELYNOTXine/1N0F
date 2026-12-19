@@ -13,6 +13,7 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.Callable;
 
@@ -38,7 +39,20 @@ public final class Main implements Runnable {
     }
 
     private static MigrationProfile loadProfile(Path path) throws Exception {
-        return new ProfileLoader().load(path);
+        if (Files.isRegularFile(path)) {
+            return new ProfileLoader().load(path);
+        }
+        if (!path.isAbsolute()) {
+            Path directory = Path.of("").toAbsolutePath().normalize();
+            while (directory != null) {
+                Path candidate = directory.resolve(path).normalize();
+                if (Files.isRegularFile(candidate)) {
+                    return new ProfileLoader().load(candidate);
+                }
+                directory = directory.getParent();
+            }
+        }
+        return new ProfileLoader().load(path.toAbsolutePath().normalize());
     }
 
     private static void printPlan(MigrationPlan plan) {
