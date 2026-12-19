@@ -427,9 +427,10 @@ public final class StudioApplication extends JFrame {
         list.setOpaque(false);
         list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
         for (ManualGate gate : profile.manualGates()) {
-            JPanel item = new JPanel(new BorderLayout(8, 5));
-            item.setBackground(SURFACE_HIGH);
-            item.setBorder(new EmptyBorder(12, 13, 12, 13));
+            JPanel item = new RoundedPanel(
+                    SURFACE_HIGH, BORDER, 11, new EmptyBorder(12, 13, 12, 13)
+            );
+            item.setLayout(new BorderLayout(8, 5));
             JLabel title = label(gate.title(), 12, TEXT, Font.BOLD);
             JLabel classification = label(gate.classification(), 9, AMBER, Font.BOLD);
             JPanel titleRow = new JPanel(new BorderLayout());
@@ -761,7 +762,7 @@ public final class StudioApplication extends JFrame {
                 report.append('\n');
             });
         }
-        report.append("REPORT      ").append(result.output().resolve("1N0F-MIGRATION-REPORT.md")).append('\n\n');
+        report.append("REPORT      ").append(result.output().resolve("1N0F-MIGRATION-REPORT.md")).append("\n\n");
         report.append("Validation level: TRANSFORMED. Build, startup, and gameplay parity have not been validated.");
         activityArea.setText(report.toString());
         activityArea.setCaretPosition(0);
@@ -834,13 +835,7 @@ public final class StudioApplication extends JFrame {
     }
 
     private static JPanel panelCard() {
-        JPanel panel = new JPanel();
-        panel.setBackground(SURFACE);
-        panel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(BORDER),
-                new EmptyBorder(15, 15, 15, 15)
-        ));
-        return panel;
+        return new RoundedPanel(SURFACE, BORDER, 14, new EmptyBorder(15, 15, 15, 15));
     }
 
     private static JComponent sectionHeading(String title, String subtitle) {
@@ -947,6 +942,34 @@ public final class StudioApplication extends JFrame {
     }
 
     private record AnalysisResult(ProjectSnapshot snapshot, MigrationPlan plan) {
+    }
+
+    private static final class RoundedPanel extends JPanel {
+        private final Color fill;
+        private final Color stroke;
+        private final int radius;
+
+        private RoundedPanel(Color fill, Color stroke, int radius, EmptyBorder inset) {
+            this.fill = fill;
+            this.stroke = stroke;
+            this.radius = radius;
+            setOpaque(false);
+            setBorder(inset);
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            super.paintComponent(graphics);
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int width = getWidth() - 1;
+            int height = getHeight() - 1;
+            g.setColor(fill);
+            g.fillRoundRect(0, 0, width, height, radius, radius);
+            g.setColor(stroke);
+            g.drawRoundRect(0, 0, width, height, radius, radius);
+            g.dispose();
+        }
     }
 
     private static final class LogoMark extends JComponent {
