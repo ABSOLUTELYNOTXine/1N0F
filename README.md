@@ -63,7 +63,28 @@ Strict mode is the default. If unsupported NeoForge imports or configured manual
 
 ## Desktop Studio
 
-    .\gradlew.bat :studio:run
+Build locally:
+
+    .\gradlew.bat :studio:installDist
+    .\studio\build\install\studio\bin\studio.bat
+
+Download the GitHub Actions artifact named `1N0F-distributions` and extract it. The portable archive has this layout:
+
+```text
+1N0F/
+  studio/
+    bin/studio.bat
+  cli/
+    bin/cli.bat
+```
+
+Launch Studio from the extracted root:
+
+    .\studio\bin\studio.bat
+
+Launch the CLI:
+
+    .\cli\bin\cli.bat profiles
 
 Studio currently provides a local project scanner, module/file inventory, profile rule inspection, manual-gate visibility, and migration status. The UI is deliberately explicit about the difference between scanning, transformation, and validation.
 

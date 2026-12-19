@@ -36,13 +36,19 @@ jobs:
       - name: Exercise project scanner and migration planner
         run: .\gradlew.bat :cli:run --args="plan test-projects/known-imports --profile profiles/mc-1.21.1-neoforge-to-1.20.1-forge/profile.json"
 
+      - name: Prepare portable folder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/1N0F/studio | Out-Null
+          New-Item -ItemType Directory -Force -Path dist/1N0F/cli | Out-Null
+          Copy-Item -Path studio/build/install/studio/* -Destination dist/1N0F/studio -Recurse -Force
+          Copy-Item -Path cli/build/install/cli/* -Destination dist/1N0F/cli -Recurse -Force
+
       - name: Publish desktop and CLI distributions
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: 1N0F-distributions
-          path: |
-            cli/build/install/cli/
-            studio/build/install/studio/
+          path: dist/1N0F/
           if-no-files-found: error
           retention-days: 14
