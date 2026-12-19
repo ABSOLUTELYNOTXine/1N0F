@@ -119,7 +119,7 @@ public final class Main implements Runnable {
 
         @Override
         public Integer call() throws Exception {
-            MigrationPlan plan = new ProjectMigrationService().plan(project, loadProfile(profilePath));
+            MigrationPlan plan = new ProjectMigrationService().plan(resolveProject(project), loadProfile(profilePath));
             printPlan(plan);
             return plan.blockerCount() == 0 ? 0 : 3;
         }
