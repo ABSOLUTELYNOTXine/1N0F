@@ -1,0 +1,14 @@
+plugins {
+    id 'application'
+}
+
+dependencies {
+    implementation project(':core')
+    implementation project(':scanner')
+    implementation project(':migrator')
+    implementation 'info.picocli:picocli:4.7.6'
+}
+
+application {
+    mainClass = 'dev.oneof.cli.Main'
+}

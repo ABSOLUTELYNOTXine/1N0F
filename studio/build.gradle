@@ -1,0 +1,23 @@
+plugins {
+    id 'application'
+}
+
+dependencies {
+    implementation project(':core')
+    implementation project(':scanner')
+    implementation project(':migrator')
+    implementation 'com.formdev:flatlaf:3.5.4'
+}
+
+application {
+    mainClass = 'dev.oneof.studio.StudioApplication'
+}
+
+tasks.named('processResources') {
+    from(rootProject.file('profiles')) {
+        into 'profiles'
+    }
+    from(rootProject.file('XineMain.png')) {
+        into 'brand'
+    }
+}

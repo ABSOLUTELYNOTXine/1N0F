@@ -1,0 +1,6 @@
+dependencies {
+    api project(':core')
+    api project(':scanner')
+    implementation 'org.eclipse.jdt:org.eclipse.jdt.core:3.39.0'
+    implementation 'org.eclipse.platform:org.eclipse.text:3.14.300'
+}

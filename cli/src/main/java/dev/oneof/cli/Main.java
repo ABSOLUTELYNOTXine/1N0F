@@ -1,0 +1,146 @@
+package dev.oneof.cli;
+
+import dev.oneof.core.model.MigrationFinding;
+import dev.oneof.core.model.MigrationPlan;
+import dev.oneof.core.model.MigrationProfile;
+import dev.oneof.core.model.ProfileLoader;
+import dev.oneof.core.model.ProjectSnapshot;
+import dev.oneof.migrator.MigrationBlockedException;
+import dev.oneof.migrator.ProjectMigrationService;
+import dev.oneof.scanner.ProjectScanner;
+import picocli.CommandLine;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
+
+import java.nio.file.Path;
+import java.util.concurrent.Callable;
+
+@Command(
+        name = "1n0f",
+        mixinStandardHelpOptions = true,
+        version = "1N0F 0.1.0",
+        description = "Local-first Minecraft project migration workbench.",
+        subcommands = {
+                ScanCommand.class,
+                PlanCommand.class,
+                MigrateCommand.class,
+                ProfilesCommand.class
+        }
+)
+public final class Main implements Runnable {
+    public static void main(String[] args) {
+        int exitCode = new CommandLine(new Main()).execute(args);
+        System.exit(exitCode);
+    }
+
+    @Override
+    public void run() {
+        CommandLine.usage(this, System.out);
+    }
+
+    private static MigrationProfile loadProfile(Path path) throws Exception {
+        return new ProfileLoader().load(path);
+    }
+
+    private static void printPlan(MigrationPlan plan) {
+        System.out.println();
+        System.out.println("PROFILE   " + plan.profileName());
+        System.out.println("FILES     " + plan.scannedFiles());
+        System.out.println("JAVA      " + plan.javaFiles());
+        System.out.println("CANDIDATE " + plan.candidateFiles());
+        System.out.println("MAPPINGS  " + plan.knownMappings());
+        System.out.println("BLOCKERS  " + plan.blockerCount());
+        System.out.println("WARNINGS  " + plan.warningCount());
+        for (MigrationFinding finding : plan.findings()) {
+            String path = finding.relativePath().isBlank() ? "" : " [" + finding.relativePath() + "]";
+            String symbol = finding.symbol().isBlank() ? "" : " :: " + finding.symbol();
+            System.out.println(finding.severity() + " " + finding.code() + path + " - " + finding.message() + symbol);
+        }
+    }
+
+    @Command(name = "scan", description = "Inventory a local project without modifying it.")
+    static final class ScanCommand implements Callable<Integer> {
+        @Parameters(index = "0", paramLabel = "PROJECT")
+        private Path project;
+
+        @Override
+        public Integer call() throws Exception {
+            ProjectSnapshot snapshot = new ProjectScanner().scan(project);
+            System.out.println("PROJECT   " + snapshot.root());
+            System.out.println("FILES     " + snapshot.files().size());
+            System.out.println("MODULES   " + snapshot.modules().size());
+            System.out.println("JAVA      " + snapshot.javaFileCount());
+            System.out.println("ISSUES    " + snapshot.issues().size());
+            snapshot.countsByKind().entrySet().stream()
+                    .sorted(java.util.Map.Entry.comparingByKey())
+                    .forEach(entry -> System.out.println("  " + entry.getKey() + ": " + entry.getValue()));
+            for (var module : snapshot.modules()) {
+                System.out.println("MODULE    " + module.name() + " (" + module.relativeRoot() + ")");
+                module.sourceRoots().forEach(root -> System.out.println("  JAVA    " + root));
+                module.resourceRoots().forEach(root -> System.out.println("  RESOURCE " + root));
+            }
+            return 0;
+        }
+    }
+
+    @Command(name = "plan", description = "Analyze a project against a migration profile.")
+    static final class PlanCommand implements Callable<Integer> {
+        @Parameters(index = "0", paramLabel = "PROJECT")
+        private Path project;
+
+        @Option(names = "--profile", required = true, paramLabel = "FILE")
+        private Path profilePath;
+
+        @Override
+        public Integer call() throws Exception {
+            MigrationPlan plan = new ProjectMigrationService().plan(project, loadProfile(profilePath));
+            printPlan(plan);
+            return plan.blockerCount() == 0 ? 0 : 3;
+        }
+    }
+
+    @Command(name = "migrate", description = "Create a new transformed copy; the source project is never modified.")
+    static final class MigrateCommand implements Callable<Integer> {
+        @Parameters(index = "0", paramLabel = "PROJECT")
+        private Path project;
+
+        @Option(names = "--profile", required = true, paramLabel = "FILE")
+        private Path profilePath;
+
+        @Option(names = "--output", required = true, paramLabel = "DIRECTORY")
+        private Path output;
+
+        @Option(names = "--allow-manual-gates", description = "Create a report-marked working copy despite manual blockers.")
+        private boolean allowManualGates;
+
+        @Override
+        public Integer call() throws Exception {
+            MigrationProfile profile = loadProfile(profilePath);
+            try {
+                var result = new ProjectMigrationService().migrate(project, output, profile, allowManualGates);
+                System.out.println("OUTPUT      " + result.output());
+                System.out.println("CHANGED     " + result.transformations().size());
+                System.out.println("FINDINGS    " + result.findings().size());
+                System.out.println("REPORT      " + result.output().resolve("1N0F-MIGRATION-REPORT.md"));
+                System.out.println("LEVEL       TRANSFORMED - build/runtime/parity validation not implied");
+                return 0;
+            } catch (MigrationBlockedException exception) {
+                printPlan(exception.plan());
+                System.err.println("No output directory was created. Resolve the blockers or explicitly use --allow-manual-gates.");
+                return 3;
+            }
+        }
+    }
+
+    @Command(name = "profiles", description = "Show the initial migration profile.")
+    static final class ProfilesCommand implements Callable<Integer> {
+        @Override
+        public Integer call() {
+            System.out.println("mc-1.21.1-neoforge-to-1.20.1-forge");
+            System.out.println("Minecraft 1.21.1 NeoForge 21.1.x -> Minecraft 1.20.1 Forge 47.x");
+            System.out.println("Profile file: profiles/mc-1.21.1-neoforge-to-1.20.1-forge/profile.json");
+            return 0;
+        }
+    }
+}

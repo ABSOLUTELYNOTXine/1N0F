@@ -1,0 +1,9 @@
+.gradle/
+**/build/
+**/out/
+**/.idea/
+**/.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+1N0F-workspace/

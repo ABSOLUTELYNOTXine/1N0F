@@ -1,0 +1,229 @@
+package dev.oneof.migrator;
+
+import dev.oneof.core.model.ManualGate;
+import dev.oneof.core.model.MigrationProfile;
+import dev.oneof.core.model.SymbolMapping;
+import org.eclipse.jdt.core.JavaCore;
+import org.eclipse.jdt.core.compiler.IProblem;
+import org.eclipse.jdt.core.dom.AST;
+import org.eclipse.jdt.core.dom.ASTParser;
+import org.eclipse.jdt.core.dom.ASTRewrite;
+import org.eclipse.jdt.core.dom.ASTVisitor;
+import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.ImportDeclaration;
+import org.eclipse.jdt.core.dom.MarkerAnnotation;
+import org.eclipse.jdt.core.dom.NormalAnnotation;
+import org.eclipse.jdt.core.dom.SimpleName;
+import org.eclipse.jdt.core.dom.SimpleType;
+import org.eclipse.jdt.core.dom.SingleMemberAnnotation;
+import org.eclipse.jface.text.Document;
+import org.eclipse.text.edits.TextEdit;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+public final class JavaAstTransformer {
+    public TransformResult transform(String source, MigrationProfile profile) {
+        Map<String, String> mappings = new HashMap<>();
+        for (SymbolMapping mapping : profile.symbolMappings()) {
+            mappings.put(mapping.source(), mapping.target());
+        }
+
+        ASTParser parser = ASTParser.newParser(AST.getJLSLatest());
+        parser.setKind(ASTParser.K_COMPILATION_UNIT);
+        parser.setSource(source.toCharArray());
+        Map<String, String> compilerOptions = JavaCore.getOptions();
+        JavaCore.setComplianceOptions(JavaCore.VERSION_21, compilerOptions);
+        parser.setCompilerOptions(compilerOptions);
+
+        CompilationUnit unit = (CompilationUnit) parser.createAST(null);
+        List<String> parseErrors = new ArrayList<>();
+        for (IProblem problem : unit.getProblems()) {
+            if (problem.isError()) {
+                parseErrors.add("Line " + problem.getSourceLineNumber() + ": " + problem.getMessage());
+            }
+        }
+        if (!parseErrors.isEmpty()) {
+            return new TransformResult(source, List.of(), List.of(), List.of(), parseErrors);
+        }
+
+        List<String> unresolvedImports = new ArrayList<>();
+        List<String> appliedMappings = new ArrayList<>();
+        Map<String, String> simpleNameMappings = new HashMap<>();
+        Set<String> ambiguousSimpleNames = new HashSet<>();
+        AST ast = unit.getAST();
+        ASTRewrite rewrite = ASTRewrite.create(ast);
+
+        for (Object value : unit.imports()) {
+            ImportDeclaration declaration = (ImportDeclaration) value;
+            String importedName = declaration.getName().getFullyQualifiedName();
+            if (!importedName.startsWith("net.neoforged.")) {
+                continue;
+            }
+            if (declaration.isOnDemand() || declaration.isStatic()) {
+                unresolvedImports.add(importedName);
+                continue;
+            }
+            String targetName = mappings.get(importedName);
+            if (targetName == null) {
+                unresolvedImports.add(importedName);
+                continue;
+            }
+
+            rewrite.set(declaration, ImportDeclaration.NAME_PROPERTY, ast.newName(targetName), null);
+            appliedMappings.add(importedName + " -> " + targetName);
+
+            String sourceSimpleName = simpleName(importedName);
+            String targetSimpleName = simpleName(targetName);
+            String previous = simpleNameMappings.putIfAbsent(sourceSimpleName, targetSimpleName);
+            if (previous != null && !previous.equals(targetSimpleName)) {
+                ambiguousSimpleNames.add(sourceSimpleName);
+            }
+        }
+
+        ambiguousSimpleNames.forEach(simpleNameMappings::remove);
+
+        unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(SimpleType node) {
+                String typeName = node.getName().getFullyQualifiedName();
+                String targetName = mappings.get(typeName);
+                if (targetName != null) {
+                    rewrite.set(node, SimpleType.NAME_PROPERTY, ast.newName(targetName), null);
+                    addMapping(appliedMappings, typeName, targetName);
+                    return true;
+                }
+                if (typeName.startsWith("net.neoforged.")) {
+                    addUnique(unresolvedImports, typeName);
+                }
+                String targetSimpleName = simpleNameMappings.get(typeName);
+                if (targetSimpleName != null && !targetSimpleName.equals(typeName)) {
+                    rewrite.set(node, SimpleType.NAME_PROPERTY, ast.newSimpleName(targetSimpleName), null);
+                }
+                return true;
+            }
+
+            @Override
+            public boolean visit(MarkerAnnotation node) {
+                rewriteAnnotationName(node.getTypeName(), mappings, simpleNameMappings, rewrite, ast, appliedMappings, unresolvedImports);
+                return true;
+            }
+
+            @Override
+            public boolean visit(NormalAnnotation node) {
+                rewriteAnnotationName(node.getTypeName(), mappings, simpleNameMappings, rewrite, ast, appliedMappings, unresolvedImports);
+                return true;
+            }
+
+            @Override
+            public boolean visit(SingleMemberAnnotation node) {
+                rewriteAnnotationName(node.getTypeName(), mappings, simpleNameMappings, rewrite, ast, appliedMappings, unresolvedImports);
+                return true;
+            }
+        });
+
+        List<String> gateMatches = new ArrayList<>();
+        Set<String> identifiers = new HashSet<>();
+        unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(SimpleName node) {
+                identifiers.add(node.getIdentifier());
+                return true;
+            }
+        });
+        for (ManualGate gate : profile.manualGates()) {
+            for (String identifier : gate.identifiers()) {
+                if (identifiers.contains(identifier)) {
+                    gateMatches.add(gate.id() + ": " + gate.title() + " (" + identifier + ")");
+                }
+            }
+        }
+
+        if (appliedMappings.isEmpty()) {
+            return new TransformResult(source, List.of(), unresolvedImports, gateMatches, List.of());
+        }
+
+        try {
+            Document document = new Document(source);
+            TextEdit edits = rewrite.rewriteAST(document, compilerOptions);
+            edits.apply(document);
+            String transformed = document.get();
+            return new TransformResult(transformed, appliedMappings, unresolvedImports, gateMatches, List.of());
+        } catch (Exception exception) {
+            return new TransformResult(
+                    source,
+                    List.of(),
+                    unresolvedImports,
+                    gateMatches,
+                    List.of("AST rewrite failed: " + exception.getMessage())
+            );
+        }
+    }
+
+    private static void rewriteAnnotationName(
+            org.eclipse.jdt.core.dom.Name annotationName,
+            Map<String, String> mappings,
+            Map<String, String> simpleNameMappings,
+            ASTRewrite rewrite,
+            AST ast,
+            List<String> appliedMappings,
+            List<String> unresolvedImports
+    ) {
+        String currentName = annotationName.getFullyQualifiedName();
+        String targetName = mappings.get(currentName);
+        if (targetName != null) {
+            rewrite.replace(annotationName, ast.newName(targetName), null);
+            addMapping(appliedMappings, currentName, targetName);
+            return;
+        }
+        if (currentName.startsWith("net.neoforged.")) {
+            addUnique(unresolvedImports, currentName);
+        }
+        String simpleTarget = simpleNameMappings.get(currentName);
+        if (simpleTarget != null && !simpleTarget.equals(currentName)) {
+            rewrite.replace(annotationName, ast.newSimpleName(simpleTarget), null);
+            addMapping(appliedMappings, currentName, simpleTarget);
+        }
+    }
+
+    private static void addUnique(List<String> values, String value) {
+        if (!values.contains(value)) {
+            values.add(value);
+        }
+    }
+
+    private static void addMapping(List<String> mappings, String source, String target) {
+        String value = source + " -> " + target;
+        if (!mappings.contains(value)) {
+            mappings.add(value);
+        }
+    }
+
+    private static String simpleName(String qualifiedName) {
+        int separator = qualifiedName.lastIndexOf('.');
+        return separator < 0 ? qualifiedName : qualifiedName.substring(separator + 1);
+    }
+
+    public record TransformResult(
+            String source,
+            List<String> appliedMappings,
+            List<String> unresolvedImports,
+            List<String> gateMatches,
+            List<String> parseErrors
+    ) {
+        public TransformResult {
+            appliedMappings = List.copyOf(appliedMappings);
+            unresolvedImports = List.copyOf(unresolvedImports);
+            gateMatches = List.copyOf(gateMatches);
+            parseErrors = List.copyOf(parseErrors);
+        }
+
+        public boolean changed() {
+            return !appliedMappings.isEmpty() && !source.isEmpty();
+        }
+    }
+}

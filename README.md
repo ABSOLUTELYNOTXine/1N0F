@@ -1,0 +1,78 @@
+# 1N0F
+
+**1N0F** is a local-first migration workbench for Minecraft projects. Its first profile targets **Minecraft 1.21.1 NeoForge → Minecraft 1.20.1 Forge**.
+
+The project is split into one shared engine, a CLI, and a desktop Studio. The CLI and Studio use the same scanner and migration services. The desktop application does not contain a second, divergent implementation.
+
+> **Current status: foundation release.** Project scanning, module inventory, conservative Java import migration, a local CLI, and a desktop workspace are implemented. This is not a universal or behavior-preserving automatic porter yet. Build scripts, data components, networking payloads, world generation, mixins, and runtime behavior require explicit profile rules and validation before they can be considered portable.
+
+## Design principles
+
+- **No silent failures.** Unknown source-loader imports and configured manual gates are reported as blockers.
+- **No source mutation.** A migration is written to a new output directory through a staging directory. The source project is never edited in place.
+- **AST transformations only.** Java changes use Eclipse JDT and ASTRewrite; no global regular-expression replacement.
+- **Traceable changes.** Every changed file and applied symbol mapping is recorded in the migration report.
+- **Conservative by default.** Unsupported APIs stop strict migration instead of being replaced with stubs.
+- **One engine.** CLI and Studio share the same project scanner and migration service.
+- **Local-first.** Project contents are scanned on the machine where 1N0F runs.
+
+## Repository layout
+
+| Path | Responsibility |
+|---|---|
+| core/ | Project model, profiles, migration findings and report types |
+| scanner/ | Safe project inventory, source-set and module detection |
+| migrator/ | AST-based Java transformations, planning and staged output |
+| cli/ | Command-line interface |
+| studio/ | Desktop Studio |
+| profiles/ | Versioned source-to-target migration profiles |
+| docs/ | Normative standard and architecture |
+| test-projects/ | Small fixture projects for regression tests |
+| assets/brand/ | 1N0F identity artwork |
+
+## Requirements
+
+- Java 21
+- Gradle 8.10.2 or newer
+
+The engine itself runs on Java 21. A migration profile may target Java 17; the target runtime version is metadata for the migrated project and does not change the JVM running 1N0F.
+
+## Build and test
+
+    .\\gradlew.bat clean test build
+
+## CLI
+
+List bundled profile information:
+
+    .\\gradlew.bat :cli:run --args="profiles"
+
+Scan a project:
+
+    gradle :cli:run --args="scan /path/to/mod-project"
+
+Create a conservative migration plan:
+
+    gradle :cli:run --args="plan /path/to/mod-project --profile profiles/mc-1.21.1-neoforge-to-1.20.1-forge/profile.json"
+
+Run a migration into a new directory:
+
+    gradle :cli:run --args="migrate /path/to/mod-project --profile profiles/mc-1.21.1-neoforge-to-1.20.1-forge/profile.json --output /path/to/mod-project-1.20.1"
+
+Strict mode is the default. If unsupported NeoForge imports or configured manual gates are found, migration stops before creating an output directory. --allow-manual-gates allows a staged copy to be produced with unresolved items recorded in 1N0F-MIGRATION-REPORT.md; it does not claim those items are ported.
+
+## Desktop Studio
+
+    .\\gradlew.bat :studio:run
+
+Studio currently provides a local project scanner, module/file inventory, profile rule inspection, manual-gate visibility, and migration status. The UI is deliberately explicit about the difference between scanning, transformation, and validation.
+
+## First profile limits
+
+The first profile includes a small, exact list of conservative NeoForge-to-Forge Java import mappings. It does not pretend that matching package names solve the migration. Data Components, payload networking, Gradle plugin configuration, data generation, rendering, mixins, and game behavior remain gated until dedicated rules and tests exist.
+
+See the standard, architecture, rule format, and validation policy in docs/.
+
+## Brand
+
+The supplied XineMain.png is preserved unchanged. Studio renders it as a circular, contrast-adjusted avatar with a restrained cyan edge. The separate geometric 1N0F bridge mark is used for the application identity.

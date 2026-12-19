@@ -1,0 +1,56 @@
+package dev.oneof.scanner;
+
+import dev.oneof.core.model.FileKind;
+import dev.oneof.core.model.ProjectSnapshot;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ProjectScannerTest {
+    @TempDir
+    Path temporaryDirectory;
+
+    @Test
+    void inventoriesFilesAndFindsModulesAndSourceSets() throws Exception {
+        Path project = temporaryDirectory.resolve("sample");
+        Path source = project.resolve("common/src/main/java/example/Example.java");
+        Path resource = project.resolve("common/src/main/resources/data/example/test.json");
+        Files.createDirectories(source.getParent());
+        Files.createDirectories(resource.getParent());
+        Files.writeString(project.resolve("settings.gradle"), "include 'common'");
+        Files.writeString(project.resolve("common/build.gradle"), "plugins { id 'java' }");
+        Files.writeString(source, "package example; public class Example {}");
+        Files.writeString(resource, "{\"ok\":true}");
+        Files.writeString(project.resolve("notes.unknown"), "keep me");
+        Files.createDirectories(project.resolve("common/build/generated"));
+        Files.writeString(project.resolve("common/build/generated/ignored.java"), "ignored");
+
+        ProjectSnapshot snapshot = new ProjectScanner().scan(project);
+
+        assertEquals(5, snapshot.files().size());
+        assertEquals(1, snapshot.javaFileCount());
+        assertTrue(snapshot.files().stream().anyMatch(file -> file.kind() == FileKind.OTHER));
+        assertTrue(snapshot.modules().stream().anyMatch(module -> module.name().equals("common")));
+        assertTrue(snapshot.modules().stream().anyMatch(module -> module.sourceRoots().contains("common/src/main/java")));
+        assertFalse(snapshot.files().stream().anyMatch(file -> file.relativePath().contains("generated")));
+    }
+
+    @Test
+    void hashesFilesDeterministically() throws Exception {
+        Path project = temporaryDirectory.resolve("hash-project");
+        Files.createDirectories(project);
+        Files.writeString(project.resolve("data.txt"), "1N0F");
+
+        ProjectSnapshot first = new ProjectScanner().scan(project);
+        ProjectSnapshot second = new ProjectScanner().scan(project);
+
+        assertEquals(first.files().getFirst().sha256(), second.files().getFirst().sha256());
+        assertEquals(64, first.files().getFirst().sha256().length());
+    }
+}
