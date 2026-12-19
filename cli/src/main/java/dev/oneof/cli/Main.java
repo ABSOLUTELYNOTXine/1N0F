@@ -38,21 +38,34 @@ public final class Main implements Runnable {
         CommandLine.usage(this, System.out);
     }
 
-    private static MigrationProfile loadProfile(Path path) throws Exception {
-        if (Files.isRegularFile(path)) {
-            return new ProfileLoader().load(path);
+    private static Path resolveExistingPath(Path path) {
+        Path absolute = path.toAbsolutePath().normalize();
+        if (Files.isRegularFile(absolute) || Files.isDirectory(absolute)) {
+            return absolute;
         }
         if (!path.isAbsolute()) {
             Path directory = Path.of("").toAbsolutePath().normalize();
             while (directory != null) {
                 Path candidate = directory.resolve(path).normalize();
-                if (Files.isRegularFile(candidate)) {
-                    return new ProfileLoader().load(candidate);
+                if (Files.exists(candidate)) {
+                    return candidate;
                 }
                 directory = directory.getParent();
             }
         }
-        return new ProfileLoader().load(path.toAbsolutePath().normalize());
+        return absolute;
+    }
+
+    private static MigrationProfile loadProfile(Path path) throws Exception {
+        return new ProfileLoader().load(resolveExistingPath(path));
+    }
+
+    private static Path resolveProject(Path path) {
+        Path resolved = resolveExistingPath(path);
+        if (!Files.isDirectory(resolved)) {
+            throw new IllegalArgumentException("Project directory does not exist: " + resolved);
+        }
+        return resolved;
     }
 
     private static void printPlan(MigrationPlan plan) {
@@ -78,7 +91,7 @@ public final class Main implements Runnable {
 
         @Override
         public Integer call() throws Exception {
-            ProjectSnapshot snapshot = new ProjectScanner().scan(project);
+            ProjectSnapshot snapshot = new ProjectScanner().scan(resolveProject(project));
             System.out.println("PROJECT   " + snapshot.root());
             System.out.println("FILES     " + snapshot.files().size());
             System.out.println("MODULES   " + snapshot.modules().size());
