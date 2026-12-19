@@ -27,10 +27,16 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build and test
-        run: .\\gradlew.bat clean test build
+      - name: Build, test, and install distributions
+        run: .\gradlew.bat clean test build :cli:installDist :studio:installDist
 
-      - name: Publish distributions
+      - name: Exercise bundled migration profile
+        run: .\gradlew.bat :cli:run --args="profiles"
+
+      - name: Exercise project scanner and migration planner
+        run: .\gradlew.bat :cli:run --args="plan test-projects/known-imports --profile profiles/mc-1.21.1-neoforge-to-1.20.1-forge/profile.json"
+
+      - name: Publish desktop and CLI distributions
         if: success()
         uses: actions/upload-artifact@v4
         with:
@@ -38,3 +44,5 @@ jobs:
           path: |
             cli/build/install/cli/
             studio/build/install/studio/
+          if-no-files-found: error
+          retention-days: 14
