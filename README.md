@@ -39,13 +39,13 @@ The engine itself runs on Java 21. A migration profile may target Java 17; the t
 
 ## Build and test
 
-    .\\gradlew.bat clean test build
+    .\gradlew.bat clean test build
 
 ## CLI
 
 List bundled profile information:
 
-    .\\gradlew.bat :cli:run --args="profiles"
+    .\gradlew.bat :cli:run --args="profiles"
 
 Scan a project:
 
@@ -63,7 +63,7 @@ Strict mode is the default. If unsupported NeoForge imports or configured manual
 
 ## Desktop Studio
 
-    .\\gradlew.bat :studio:run
+    .\gradlew.bat :studio:run
 
 Studio currently provides a local project scanner, module/file inventory, profile rule inspection, manual-gate visibility, and migration status. The UI is deliberately explicit about the difference between scanning, transformation, and validation.
 
