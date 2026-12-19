@@ -20,7 +20,7 @@ import java.util.concurrent.Callable;
         name = "1n0f",
         mixinStandardHelpOptions = true,
         version = "1N0F 0.1.0",
-        description = "Local-first Minecraft project migration workbench.",
+        description = "Local-first Minecraft project migration workbench."
 )
 public final class Main implements Runnable {
     public static void main(String[] args) {
