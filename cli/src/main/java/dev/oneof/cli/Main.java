@@ -21,17 +21,15 @@ import java.util.concurrent.Callable;
         mixinStandardHelpOptions = true,
         version = "1N0F 0.1.0",
         description = "Local-first Minecraft project migration workbench.",
-        subcommands = {
-                ScanCommand.class,
-                PlanCommand.class,
-                MigrateCommand.class,
-                ProfilesCommand.class
-        }
 )
 public final class Main implements Runnable {
     public static void main(String[] args) {
-        int exitCode = new CommandLine(new Main()).execute(args);
-        System.exit(exitCode);
+        CommandLine commandLine = new CommandLine(new Main());
+        commandLine.addSubcommand(new ScanCommand());
+        commandLine.addSubcommand(new PlanCommand());
+        commandLine.addSubcommand(new MigrateCommand());
+        commandLine.addSubcommand(new ProfilesCommand());
+        System.exit(commandLine.execute(args));
     }
 
     @Override
