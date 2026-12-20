@@ -4,13 +4,16 @@ import dev.oneof.core.model.MigrationProfile;
 import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.ASTVisitor;
+import org.eclipse.jdt.core.dom.AnonymousClassDeclaration;
 import org.eclipse.jdt.core.dom.BooleanLiteral;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.Expression;
+import org.eclipse.jdt.core.dom.FieldAccess;
 import org.eclipse.jdt.core.dom.FieldDeclaration;
 import org.eclipse.jdt.core.dom.ImportDeclaration;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.MethodInvocation;
+import org.eclipse.jdt.core.dom.ParameterizedType;
 import org.eclipse.jdt.core.dom.ParenthesizedExpression;
 import org.eclipse.jdt.core.dom.PrefixExpression;
 import org.eclipse.jdt.core.dom.PrimitiveType;
@@ -19,6 +22,9 @@ import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
 import org.eclipse.jdt.core.dom.Type;
 import org.eclipse.jdt.core.dom.TypeDeclaration;
 import org.eclipse.jdt.core.dom.TypeLiteral;
+import org.eclipse.jdt.core.dom.ThisExpression;
+import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
+import org.eclipse.jdt.core.dom.WildcardType;
 import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 import org.eclipse.jdt.core.dom.rewrite.ListRewrite;
 
@@ -57,7 +63,7 @@ final class EventBusAddListenerRule {
 
                 if (count == 2) {
                     Expression first = (Expression) arguments.get(0);
-                    if (isClassLiteral(first)) {
+                    if (isEventTypeClassExpression(first, node, unit)) {
                         insertPriorityAndReceiveCanceled(node, rewrite, ast);
                         recordApplied(applied, unit, node,
                                 "addListener(EventType.class, consumer) -> addListener(NORMAL, false, EventType.class, consumer)");
@@ -80,13 +86,13 @@ final class EventBusAddListenerRule {
                 if (count == 3) {
                     Expression first = (Expression) arguments.get(0);
                     Expression second = (Expression) arguments.get(1);
-                    if (isEventPriorityExpression(first, node, unit) && isClassLiteral(second)) {
+                    if (isEventPriorityExpression(first, node, unit) && isEventTypeClassExpression(second, node, unit)) {
                         insertReceiveCanceledAfterFirst(node, rewrite, ast);
                         recordApplied(applied, unit, node,
                                 "addListener(priority, EventType.class, consumer) -> addListener(priority, false, EventType.class, consumer)");
                         return true;
                     }
-                    if (isBooleanExpression(first, node, unit) && isClassLiteral(second)) {
+                    if (isBooleanExpression(first, node, unit) && isEventTypeClassExpression(second, node, unit)) {
                         insertPriority(node, rewrite, ast);
                         recordApplied(applied, unit, node,
                                 "addListener(receiveCanceled, EventType.class, consumer) -> addListener(NORMAL, receiveCanceled, EventType.class, consumer)");
@@ -107,7 +113,7 @@ final class EventBusAddListenerRule {
                     Expression third = (Expression) arguments.get(2);
                     if (isEventPriorityExpression(first, node, unit)
                             && isBooleanExpression(second, node, unit)
-                            && isClassLiteral(third)) {
+                            && isEventTypeClassExpression(third, node, unit)) {
                         return true;
                     }
                     addUnique(unresolved, "IEventBus.addListener has an unverified four-argument overload at line "
@@ -124,11 +130,119 @@ final class EventBusAddListenerRule {
         return new Result(List.copyOf(applied), List.copyOf(unresolved));
     }
 
-    private static boolean isClassLiteral(Expression expression) {
+    private static boolean isEventTypeClassExpression(
+            Expression expression,
+            ASTNode invocation,
+            CompilationUnit unit
+    ) {
         while (expression instanceof ParenthesizedExpression parenthesized) {
             expression = parenthesized.getExpression();
         }
-        return expression instanceof TypeLiteral;
+        if (expression instanceof TypeLiteral) {
+            return true;
+        }
+        if (expression instanceof FieldAccess fieldAccess
+                && fieldAccess.getExpression() instanceof ThisExpression) {
+            TypeDeclaration type = enclosingType(invocation);
+            return type != null && isEventTypeClassField(
+                    type, fieldAccess.getName().getIdentifier(), unit);
+        }
+        if (expression instanceof SimpleName name) {
+            String variableName = name.getIdentifier();
+            MethodDeclaration method = enclosingMethod(invocation);
+            if (method != null) {
+                for (Object value : method.parameters()) {
+                    SingleVariableDeclaration parameter = (SingleVariableDeclaration) value;
+                    if (parameter.getName().getIdentifier().equals(variableName)) {
+                        return isEventTypeClass(parameter.getType(), unit);
+                    }
+                }
+                if (declaresLocalName(method, variableName)) {
+                    return false;
+                }
+            }
+            TypeDeclaration type = enclosingType(invocation);
+            return type != null && isEventTypeClassField(type, variableName, unit);
+        }
+        return false;
+    }
+
+    private static boolean isEventTypeClass(Type type, CompilationUnit unit) {
+        if (!(type instanceof ParameterizedType parameterizedType)) {
+            return false;
+        }
+        String rawType = parameterizedType.getType().toString();
+        if (!rawType.equals("Class") && !rawType.equals("java.lang.Class")) {
+            return false;
+        }
+        if (parameterizedType.typeArguments().size() != 1) {
+            return false;
+        }
+
+        Type argument = (Type) parameterizedType.typeArguments().get(0);
+        if (argument instanceof WildcardType wildcardType) {
+            if (!wildcardType.isUpperBound() || wildcardType.getBound() == null) {
+                return false;
+            }
+            argument = wildcardType.getBound();
+        }
+        String eventType = argument.toString();
+        return eventType.equals("net.neoforged.bus.api.Event")
+                || eventType.equals("Event") && hasImport(unit, "net.neoforged.bus.api.Event");
+    }
+
+    private static boolean isEventTypeClassField(
+            TypeDeclaration type,
+            String name,
+            CompilationUnit unit
+    ) {
+        for (Object value : type.bodyDeclarations()) {
+            if (!(value instanceof FieldDeclaration field) || !isEventTypeClass(field.getType(), unit)) {
+                continue;
+            }
+            for (Object fragmentValue : field.fragments()) {
+                VariableDeclarationFragment fragment = (VariableDeclarationFragment) fragmentValue;
+                if (fragment.getName().getIdentifier().equals(name)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean declaresLocalName(MethodDeclaration method, String name) {
+        if (method.getBody() == null) {
+            return false;
+        }
+        boolean[] found = {false};
+        method.getBody().accept(new ASTVisitor() {
+            @Override
+            public boolean visit(TypeDeclaration node) {
+                return false;
+            }
+
+            @Override
+            public boolean visit(AnonymousClassDeclaration node) {
+                return false;
+            }
+
+            @Override
+            public boolean visit(VariableDeclarationFragment node) {
+                if (node.getName().getIdentifier().equals(name)) {
+                    found[0] = true;
+                }
+                return !found[0];
+            }
+
+            @Override
+            public boolean visit(SingleVariableDeclaration node) {
+                if (node.getName().getIdentifier().equals(name)) {
+                    found[0] = true;
+                }
+                return !found[0];
+            }
+        });
+        return found[0];
     }
 
     private static boolean isBooleanExpression(
