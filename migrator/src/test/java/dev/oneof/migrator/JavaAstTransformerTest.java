@@ -3573,7 +3573,8 @@ class JavaAstTransformerTest {
         assertFalse(result.source().contains("DataComponents"));
         assertTrue(result.source().contains("appendHoverText(ItemStack stack, Level level"), result.source());
         assertTrue(result.source().contains("PotionUtils.addPotionTooltip(stack, tooltipComponents, 0.5F)"), result.source());
-        assertTrue(result.source().contains("Potion.getName(PotionUtils.getPotion(stack), \"\")"), result.source());
+        String normalized = result.source().replaceAll("\\s+", "");
+        assertTrue(normalized.contains("Potion.getName(PotionUtils.getPotion(stack),\"\")"), result.source());
         assertTrue(result.appliedMappings().stream()
                 .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_BILLOWING_POTION_TOOLTIP")));
         assertTrue(result.unresolvedApis().isEmpty());
