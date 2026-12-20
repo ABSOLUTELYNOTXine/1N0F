@@ -2210,7 +2210,7 @@ class JavaAstTransformerTest {
         assertTrue(result.unresolvedApis().stream()
                 .anyMatch(api -> api.contains("operation=ItemStack.set")
                         && api.contains("DataComponents.CUSTOM_NAME")
-                        && api.contains("valueOrFallback=null")));
+                        && api.contains("value=null")));
         assertTrue(result.parseErrors().isEmpty());
     }
 
