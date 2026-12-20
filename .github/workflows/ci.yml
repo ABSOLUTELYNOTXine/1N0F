@@ -119,7 +119,8 @@ jobs:
             "MC1211_FORGE1201_DYE_COLOR_MAP_COLOR",
             "MC1211_FORGE1201_DROP_EXPERIENCE_BLOCK_CTOR_ORDER",
             "MC1211_FORGE1201_COLORED_FALLING_BLOCK_TO_SAND_BLOCK",
-            "MC1211_FORGE1201_BLOCK_PROPERTIES_COPY_FACTORY"
+            "MC1211_FORGE1201_BLOCK_PROPERTIES_COPY_FACTORY",
+            "MC1211_FORGE1201_REMOVE_UNSUPPORTED_DIODE_BLOCK_CODEC_OVERRIDE"
           )
           foreach ($rule in $requiredRules) {
             if (!$report.Contains($rule)) { throw "Subterrous migration did not apply expected rule: $rule" }
