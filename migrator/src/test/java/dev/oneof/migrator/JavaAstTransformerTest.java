@@ -1200,7 +1200,7 @@ class JavaAstTransformerTest {
     }
 
     @Test
-    void reportsEventBusApiSemanticGateForMappedImportsAndLeavesPostCallsForReview() {
+    void reportsEventBusApiSemanticGateAndAdaptsValueReturningPostCalls() {
         MigrationProfile profile = new MigrationProfile(
                 "eventbus-semantics",
                 "eventbus-semantics",
@@ -1246,10 +1246,135 @@ class JavaAstTransformerTest {
 
         assertTrue(result.source().contains(
                 "import net.minecraftforge.eventbus.api.IEventBus;"));
-        assertTrue(result.source().contains("return bus.post(event);"));
+        assertTrue(result.source().contains("return bus.fire(event);"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_EVENTBUS_POST_RETURN")));
+        assertTrue(result.gateMatches().stream()
+                .anyMatch(match -> match.contains("neoforge-eventbus-api-semantics")));
         assertTrue(result.gateMatches().stream()
                 .anyMatch(match -> match.contains("neoforge-eventbus-api-semantics")));
         assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void leavesStatementOnlyEventBusPostCallsUnchanged() {
+        MigrationProfile profile = registryProfile(List.of(
+                new SymbolMapping(
+                        "net.neoforged.bus.api.IEventBus",
+                        "net.minecraftforge.eventbus.api.IEventBus",
+                        "CONSERVATIVE",
+                        "Event bus type mapping."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.bus.api.Event",
+                        "net.minecraftforge.eventbus.api.Event",
+                        "CONSERVATIVE",
+                        "Event type mapping."
+                )
+        ));
+        String source = """
+                package example;
+                import net.neoforged.bus.api.IEventBus;
+                import net.neoforged.bus.api.Event;
+
+                final class Example {
+                    void post(IEventBus bus, Event event) {
+                        bus.post(event);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("bus.post(event);"));
+        assertTrue(result.appliedMappings().stream()
+                .noneMatch(mapping -> mapping.contains("MC1211_FORGE1201_EVENTBUS_POST_RETURN")));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void adaptsEventBusPostCallsOnExplicitlyTypedFields() {
+        MigrationProfile profile = registryProfile(List.of(
+                new SymbolMapping(
+                        "net.neoforged.bus.api.IEventBus",
+                        "net.minecraftforge.eventbus.api.IEventBus",
+                        "CONSERVATIVE",
+                        "Event bus type mapping."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.bus.api.Event",
+                        "net.minecraftforge.eventbus.api.Event",
+                        "CONSERVATIVE",
+                        "Event type mapping."
+                )
+        ));
+        String source = """
+                package example;
+                import net.neoforged.bus.api.IEventBus;
+                import net.neoforged.bus.api.Event;
+
+                final class Example {
+                    private final IEventBus bus;
+
+                    Example(IEventBus bus) {
+                        this.bus = bus;
+                    }
+
+                    Event post(Event event) {
+                        return this.bus.post(event);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("return this.bus.fire(event);"));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void blocksUnsupportedPerPhaseEventBusPostOverload() {
+        MigrationProfile profile = registryProfile(List.of(
+                new SymbolMapping(
+                        "net.neoforged.bus.api.IEventBus",
+                        "net.minecraftforge.eventbus.api.IEventBus",
+                        "CONSERVATIVE",
+                        "Event bus type mapping."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.bus.api.Event",
+                        "net.minecraftforge.eventbus.api.Event",
+                        "CONSERVATIVE",
+                        "Event type mapping."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.bus.api.EventPriority",
+                        "net.minecraftforge.eventbus.api.EventPriority",
+                        "CONSERVATIVE",
+                        "Event priority type mapping."
+                )
+        ));
+        String source = """
+                package example;
+                import net.neoforged.bus.api.IEventBus;
+                import net.neoforged.bus.api.Event;
+                import net.neoforged.bus.api.EventPriority;
+
+                final class Example {
+                    Event post(IEventBus bus, Event event) {
+                        return bus.post(EventPriority.NORMAL, event);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("bus.post(EventPriority.NORMAL, event)"));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("IEventBus.post(EventPriority, Event)")));
         assertTrue(result.parseErrors().isEmpty());
     }
 
