@@ -44,12 +44,15 @@ The exact Forge patch is selected per project profile. Do not invent version com
 31. Source Maven dependencies may be resolved from exact quoted/named Gradle coordinates or fixed-version libraries and bundles in selected `gradle/libs.versions.toml` catalogs. `ForgeBuildProfile.dependencyMappings` is an exact source-coordinate to target-coordinate allow-list; generated output and the dependency report must retain both coordinates and the mapping rationale. Dynamic/ranged versions, unknown aliases, and unapproved coordinates remain blockers. This static inventory is not a resolved Gradle graph and does not prove transitive/variant/platform compatibility.
 32. External NeoForge mod dependencies in `neoforge.mods.toml` are separate from Maven artifacts. A profile may map only an exact `(source modId, source versionRange)` to a target Forge `modId` and version range, with explicit `mandatory`, `ordering`, `side`, and rationale. Mismatched ranges and unknown mod IDs remain blockers; do not infer an equivalent Forge mod from a similar name.
 33. `DeferredRegisterRegistryRule` is pinned to 1.21.1 NeoForge → 1.20.1 Forge. Generic `DeferredRegister.create(BuiltInRegistries.X, modId)` calls may map only to verified Forge registries; `GAME_EVENT` uses `Registries.GAME_EVENT`. Keep existing `Registries.X` ResourceKey calls unchanged. Unknown registry fields and specialized `DeferredRegister.Blocks/Items/Entities/DataComponents` APIs must remain blockers until dedicated adapters exist.
+34. `ResourceLocationFactoryRule` converts only the exact two-argument `ResourceLocation.fromNamespaceAndPath(namespace, path)` form to the 1.20.1 constructor; unrelated factories/parsers remain untouched.
+35. `EventBusSubscriberRule` may map NeoForge's top-level annotation and `Bus.GAME` enum to Forge's nested `Mod.EventBusSubscriber` and `Bus.FORGE`. The profile must retain the `neoforge-event-bus-subscriber-routing` manual gate because NeoForge routes per event type (`IModBusEvent`) while Forge 1.20.1 selects one bus per subscriber class. Do not report these classes as semantically ported until each handler's bus is checked.
+36. Exact FML type mappings may include shared `FMLEnvironment`, `FMLPaths`, and `Dist` surfaces. Do not add a blanket `FMLLoader` or `FMLJavaModLoadingContext` mapping: the 1.21.1 source and 1.20.1 target APIs differ, and the latter requires a dedicated constructor-context adapter.
 
 ## Current implementation map
 
 - core: shared models and profile loading
 - scanner: filesystem inventory, Gradle module/source-set discovery, and explicit plugin-ID loader-role classification
-- migrator: Eclipse JDT AST transformations, profile-driven module selection/assembly, five Subterrous API adaptations, and staged project output
+- migrator: Eclipse JDT AST transformations, profile-driven module selection/assembly, version-gated registry/ResourceLocation/event subscriber adapters, FML type mappings, and staged project output
 - cli: scan, plan, migrate, profiles
 - studio: Swing + FlatLaf macOS-style desktop workbench
 
