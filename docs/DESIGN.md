@@ -31,7 +31,7 @@ The project row contains only:
 - Clear, shown only after a path is selected;
 - Port to Forge.
 
-The active profile direction remains visible in the title bar. The path field placeholder is simply Project folder. The empty workspace gives one direct affordance: Drop a mod project folder here, with a short hint to use Browse.
+The active profile direction remains visible in the title bar. The path field placeholder is Mod source folder. The empty workspace gives one direct affordance: Drop a mod source folder here. State that the accepted input is a Gradle source project, not a JAR, and that unsupported changes are reported instead of guessed. Browse is already visible in the project row and must not be repeated as empty-state text. After selection, replace the drop prompt with a quiet Ready to port state; while work runs, show Porting project….
 
 Below the row, show the planned output folder name and state that the original is never changed. Once a valid folder is selected, preview the actual collision-safe destination name. Do not make the user guess where the result goes.
 
