@@ -836,6 +836,43 @@ class ProjectMigrationServiceTest {
     }
 
     @Test
+    void planLinksCustomDataComponentRegistrationToUsageInAnotherJavaFile() throws Exception {
+        Path source = temporaryDirectory.resolve("component-link-project");
+        Files.createDirectories(source.resolve("src/main/java/example/content"));
+        Files.createDirectories(source.resolve("src/main/java/example/items"));
+        Files.writeString(source.resolve("src/main/java/example/content/ModComponents.java"), """
+                package example.content;
+                import net.minecraft.core.component.DataComponentType;
+                import net.minecraft.core.registries.Registries;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+                public final class ModComponents {
+                    private static final DeferredRegister.DataComponents COMPONENTS =
+                            DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, "example");
+                    public static final DataComponentType<Integer> ENERGY = COMPONENTS.registerComponentType(
+                            "energy", builder -> builder.persistent(Codec.INT)
+                                    .networkSynchronized(ByteBufCodecs.VAR_INT));
+                }
+                """);
+        Files.writeString(source.resolve("src/main/java/example/items/EnergyReader.java"), """
+                package example.items;
+                import example.content.ModComponents;
+                import net.minecraft.world.item.ItemStack;
+                final class EnergyReader {
+                    void read(ItemStack stack) {
+                        stack.get(ModComponents.ENERGY);
+                    }
+                }
+                """);
+
+        MigrationPlan plan = new ProjectMigrationService().plan(source, profile());
+
+        assertTrue(plan.findings().stream().anyMatch(finding ->
+                finding.code().equals("DATA_COMPONENT_PROJECT_LINKED")
+                        && finding.message().contains("ModComponents.ENERGY")
+                        && finding.message().contains("EnergyReader.java")));
+    }
+
+    @Test
     void planFindsKnownMappingAndStrictMigrationPreservesSource() throws Exception {
         Path source = temporaryDirectory.resolve("source");
         Path javaFile = source.resolve("src/main/java/example/Example.java");

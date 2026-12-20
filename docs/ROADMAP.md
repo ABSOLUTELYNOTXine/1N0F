@@ -57,6 +57,7 @@
 - [ ] Networking and payload conversion
 - [x] Built-in ItemStack DataComponents read/write/update and bulk patch callsite inventory with receiver checks and value/default reporting
 - [x] Custom DataComponentType registration inventory with registration IDs, persistence codecs and network codecs
+- [x] Project-wide cross-file links from custom DataComponent registrations to ItemStack access sites, with ambiguity blockers
 - [ ] Data Components to target persistence/synchronization model
 - [ ] Rendering and model layer
 - [ ] Worldgen codecs and datapack schema
