@@ -312,6 +312,7 @@ public final class StudioApplication extends JFrame {
         openOutputButton.setEnabled(false);
         openFindingFileButton.setEnabled(false);
         copyFindingPathButton.setEnabled(false);
+        updateFindingActions();
 
         resultContent.setOpaque(false);
         panel.add(resultContent, BorderLayout.CENTER);
@@ -699,8 +700,15 @@ public final class StudioApplication extends JFrame {
 
     private void updateFindingActions() {
         MigrationFinding finding = selectedFinding();
-        openFindingFileButton.setEnabled(finding != null && hasSourceFile(finding.relativePath()));
-        copyFindingPathButton.setEnabled(finding != null && !finding.relativePath().isBlank());
+        boolean hasPath = finding != null && !finding.relativePath().isBlank();
+        boolean canOpen = hasPath && hasSourceFile(finding.relativePath());
+        openFindingFileButton.setVisible(canOpen);
+        openFindingFileButton.setEnabled(canOpen);
+        copyFindingPathButton.setVisible(hasPath);
+        copyFindingPathButton.setEnabled(hasPath);
+        if (openFindingFileButton.getParent() != null) {
+            openFindingFileButton.getParent().revalidate();
+        }
     }
 
     private boolean hasSourceFile(String relativePath) {
