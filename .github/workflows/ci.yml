@@ -30,6 +30,14 @@ jobs:
       - name: Build, test, and install distributions
         run: .\\gradlew.bat clean test build :cli:installDist :studio:installDist
 
+      - name: Publish migrator test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: migrator-test-diagnostics
+          path: migrator/build/test-results/test/*.xml
+          if-no-files-found: warn
+
       - name: Exercise bundled migration profile
         run: .\\gradlew.bat :cli:run --args="profiles"
 
