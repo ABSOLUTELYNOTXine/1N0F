@@ -43,6 +43,36 @@
       "explanation": "Exact client setup event import mapping."
     },
     {
+      "source": "net.neoforged.fml.InterModComms",
+      "target": "net.minecraftforge.fml.InterModComms",
+      "classification": "CONSERVATIVE",
+      "explanation": "Verified matching sendTo/getMessages overloads and IMCMessage record accessors for the pinned versions."
+    },
+    {
+      "source": "net.neoforged.fml.event.lifecycle.FMLDedicatedServerSetupEvent",
+      "target": "net.minecraftforge.fml.event.lifecycle.FMLDedicatedServerSetupEvent",
+      "classification": "CONSERVATIVE",
+      "explanation": "Matching dedicated-server setup event type and inherited enqueueWork API."
+    },
+    {
+      "source": "net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent",
+      "target": "net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent",
+      "classification": "CONSERVATIVE",
+      "explanation": "Matching load-complete lifecycle event type."
+    },
+    {
+      "source": "net.neoforged.fml.event.lifecycle.InterModEnqueueEvent",
+      "target": "net.minecraftforge.fml.event.lifecycle.InterModEnqueueEvent",
+      "classification": "CONSERVATIVE",
+      "explanation": "Matching inter-mod enqueue event type and inherited parallel-dispatch API."
+    },
+    {
+      "source": "net.neoforged.fml.event.lifecycle.InterModProcessEvent",
+      "target": "net.minecraftforge.fml.event.lifecycle.InterModProcessEvent",
+      "classification": "CONSERVATIVE",
+      "explanation": "Matching inter-mod process event type and inherited IMC stream API."
+    },
+    {
       "source": "net.neoforged.neoforge.registries.DeferredRegister",
       "target": "net.minecraftforge.registries.DeferredRegister",
       "classification": "CONSERVATIVE",
@@ -189,7 +219,9 @@
     "loaderVersionRange": "[47,)",
     "modVersionOverride": "1.0.0-forge-1.20.1",
     "dependencies": [],
-    "metadataPropertyPaths": ["gradle.properties"],
+    "metadataPropertyPaths": [
+      "gradle.properties"
+    ],
     "dependencyCatalogPaths": [],
     "dependencyMappings": [],
     "modDependencyMappings": []
