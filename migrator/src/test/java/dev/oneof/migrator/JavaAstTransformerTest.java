@@ -2317,6 +2317,7 @@ class JavaAstTransformerTest {
                 import net.minecraft.world.item.ItemStack;
                 import net.neoforged.neoforge.registries.DeferredHolder;
                 import net.neoforged.neoforge.registries.DeferredRegister;
+                import static example.TestMod.STORED_FLUID;
 
                 public final class TestMod {
                     private static final DeferredRegister.DataComponents COMPONENTS =
