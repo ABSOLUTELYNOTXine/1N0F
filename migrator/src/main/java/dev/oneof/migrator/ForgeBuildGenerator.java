@@ -491,7 +491,7 @@ public final class ForgeBuildGenerator {
             if (character == '/' && index + 1 < line.length() && line.charAt(index + 1) == '/') {
                 break;
             }
-            if (character == '\\'' || character == '"') {
+            if (character == '\'' || character == '"') {
                 quote = character;
             } else if (character == '(') {
                 balance++;
