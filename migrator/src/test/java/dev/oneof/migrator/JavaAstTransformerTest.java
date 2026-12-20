@@ -1256,6 +1256,91 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void adaptsOnlyVerifiedEventBusAddListenerOverloads() {
+        MigrationProfile profile = registryProfile(List.of(
+                new SymbolMapping(
+                        "net.neoforged.bus.api.IEventBus",
+                        "net.minecraftforge.eventbus.api.IEventBus",
+                        "CONSERVATIVE",
+                        "Event bus type mapping."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.bus.api.EventPriority",
+                        "net.minecraftforge.eventbus.api.EventPriority",
+                        "CONSERVATIVE",
+                        "Event priority type mapping."
+                )
+        ));
+        String source = """
+                package example;
+                import net.neoforged.bus.api.IEventBus;
+                import net.neoforged.bus.api.EventPriority;
+
+                final class Example {
+                    static final class ExampleEvent extends net.neoforged.bus.api.Event {
+                    }
+
+                    static void onEvent(ExampleEvent event) {
+                    }
+
+                    void register(IEventBus bus) {
+                        bus.addListener(ExampleEvent.class, Example::onEvent);
+                        bus.addListener(EventPriority.HIGH, ExampleEvent.class, Example::onEvent);
+                        bus.addListener(true, Example::onEvent);
+                        bus.addListener(false, ExampleEvent.class, Example::onEvent);
+                        bus.addListener(EventPriority.HIGH, true, Example::onEvent);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains(
+                "EventPriority.NORMAL, false, ExampleEvent.class, Example::onEvent"));
+        assertTrue(result.source().contains(
+                "EventPriority.HIGH, false, ExampleEvent.class, Example::onEvent"));
+        assertTrue(result.source().contains(
+                "EventPriority.NORMAL, true, Example::onEvent"));
+        assertTrue(result.source().contains(
+                "EventPriority.NORMAL, false, ExampleEvent.class, Example::onEvent"));
+        assertTrue(result.source().contains(
+                "bus.addListener(EventPriority.HIGH, true, Example::onEvent);"));
+        assertTrue(result.appliedMappings().stream()
+                .filter(mapping -> mapping.contains("MC1211_FORGE1201_EVENTBUS_ADD_LISTENER"))
+                .count() == 4);
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void blocksEventBusAddListenerWhenClassArgumentTypeCannotBeProven() {
+        MigrationProfile profile = registryProfile(List.of(
+                new SymbolMapping(
+                        "net.neoforged.bus.api.IEventBus",
+                        "net.minecraftforge.eventbus.api.IEventBus",
+                        "CONSERVATIVE",
+                        "Event bus type mapping."
+                )
+        ));
+        String source = """
+                package example;
+                import net.neoforged.bus.api.IEventBus;
+                final class Example {
+                    void register(IEventBus bus, Class<?> eventClass, java.util.function.Consumer<?> listener) {
+                        bus.addListener(eventClass, listener);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("bus.addListener(eventClass, listener);"));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("unverified two-argument overload")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void leavesStatementOnlyEventBusPostCallsUnchanged() {
         MigrationProfile profile = registryProfile(List.of(
                 new SymbolMapping(
