@@ -132,6 +132,21 @@ jobs:
           $finalHash = (Get-FileHash $originalFile -Algorithm SHA256).Hash
           if ($finalHash -ne $originalHash) { throw "The source project was modified during migration." }
 
+      - name: Configure generated ForgeGradle project with its wrapper
+        shell: pwsh
+        run: |
+          $output = Join-Path (Get-Location).Path "build/integration/Subterrous-working-copy"
+          Push-Location $output
+          try {
+            .\gradlew.bat help --no-daemon
+            if ($LASTEXITCODE -ne 0) {
+              throw "The generated ForgeGradle project failed Gradle configuration."
+            }
+          }
+          finally {
+            Pop-Location
+          }
+
       - name: Publish Subterrous migration evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -140,6 +155,13 @@ jobs:
           path: |
             build/integration/Subterrous-working-copy/1N0F-MIGRATION-REPORT.md
             build/integration/Subterrous-working-copy/1N0F-SOURCE-MANIFEST.md
+            build/integration/Subterrous-working-copy/settings.gradle
+            build/integration/Subterrous-working-copy/build.gradle
+            build/integration/Subterrous-working-copy/gradle.properties
+            build/integration/Subterrous-working-copy/gradle/wrapper/gradle-wrapper.properties
+            build/integration/Subterrous-working-copy/gradlew.bat
+            build/integration/Subterrous-working-copy/src/main/resources/META-INF/mods.toml
+            build/integration/Subterrous-working-copy/1N0F-DEPENDENCIES.md
           if-no-files-found: warn
 
       - name: Prepare portable folder

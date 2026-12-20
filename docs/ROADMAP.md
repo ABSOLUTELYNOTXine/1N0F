@@ -22,8 +22,10 @@
 - [x] Preserve profile-declared schema-sensitive resource roots as manual inputs with strict-mode blockers
 - [ ] Gradle Tooling API project model
 - [ ] Dependency graph with source/target coordinates
-- [ ] ForgeGradle and ModDevGradle profile rules
-- [ ] mods.toml and manifest transformation
+- [x] Profile-driven ForgeGradle project skeleton generation and wrapper provisioning
+- [x] Basic NeoForge mod metadata to Forge mods.toml generation
+- [ ] Target build configuration validation through the generated wrapper
+- [ ] Full NeoForge dependency graph conversion and optional dependency mapping
 - [x] Java source syntax compatibility analysis against the target language level
 
 ## 0.3 Minecraft API rules

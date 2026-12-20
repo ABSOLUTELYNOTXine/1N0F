@@ -148,7 +148,12 @@ public final class Main implements Runnable {
                 System.out.println("CHANGED     " + result.transformations().size());
                 System.out.println("FINDINGS    " + result.findings().size());
                 System.out.println("REPORT      " + result.output().resolve("1N0F-MIGRATION-REPORT.md"));
-                System.out.println("LEVEL       TRANSFORMED - build/runtime/parity validation not implied");
+                System.out.println("LEVEL       TRANSFORMED - runtime/parity validation not implied");
+                if (Files.exists(result.output().resolve("build.gradle"))) {
+                    System.out.println("BUILD MODEL GENERATED - Gradle configuration/build still require validation");
+                } else if (profile.forgeBuild() != null) {
+                    System.out.println("BUILD MODEL BLOCKED - target Gradle files were not generated");
+                }
                 return 0;
             } catch (MigrationBlockedException exception) {
                 printPlan(exception.plan());

@@ -37,6 +37,11 @@ All four rules are limited to Minecraft 1.21.1 NeoForge to Minecraft 1.20.1 Forg
 
 These three adaptations do not transform Data Components, payload protocols, Gradle plugins, world generation, rendering APIs, mixins, access transformers, or arbitrary code.
 
+## Target build model
+A profile may declare a ForgeBuildProfile with an exact Gradle wrapper version, ForgeGradle plugin selector, Forge version, mappings, Minecraft/Forge/loader ranges, mod version override, and explicitly approved dependencies. ForgeBuildGenerator reads selected source NeoForge metadata plus Gradle properties, resolves declared placeholders, and emits a new Forge settings.gradle, build.gradle, gradle.properties, wrapper, and META-INF/mods.toml. It does not copy an existing target build file as the generated build.
+
+Source Maven coordinates and non-vanilla mod IDs are compared against the profile's approved target dependencies. Unmapped coordinates and mod IDs remain blockers and are not silently inserted into the new build or metadata. The generated project is a target build skeleton, not proof that dependencies resolve, Java compiles, a JAR is produced, or the mod runs. CI must invoke the generated wrapper separately before claiming that the Gradle model configures.
+
 ## Migration output
 The source project is copied to a temporary sibling staging directory. Transformations run against that copy. The output directory must not already exist and cannot overlap the source. If a blocker or transform failure occurs in strict mode, no output is committed.
 
