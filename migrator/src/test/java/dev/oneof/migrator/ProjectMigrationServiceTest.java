@@ -127,7 +127,7 @@ class ProjectMigrationServiceTest {
         var plan = new ProjectMigrationService().plan(source, multiModuleProfile());
 
         assertTrue(plan.findings().stream().anyMatch(item -> item.code().equals("KOTLIN_SOURCE_NOT_SUPPORTED")));
-        assertTrue(plan.findings().stream().anyMatch(item -> item.code().equals("SOURCE_FILE_RETAINED_FOR_REVIEW")));
+        assertTrue(plan.findings().stream().anyMatch(item -> item.code().equals("SOURCE_FILE_PRESERVED_FOR_REVIEW")));
 
         Path output = temporaryDirectory.resolve("preserved-inputs");
         new ProjectMigrationService().migrate(source, output, multiModuleProfile(), true);
