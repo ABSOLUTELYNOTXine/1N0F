@@ -152,12 +152,6 @@ final class CancellableEventRule {
                     return true;
                 }
             }
-            /*
-            if (value instanceof org.eclipse.jdt.core.dom.Annotation annotation
-                    && annotation.getTypeName().getFullyQualifiedName().equals(TARGET_CANCELABLE)) {
-                return true;
-            }
-            */
         }
         return false;
     }
