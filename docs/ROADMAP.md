@@ -42,6 +42,8 @@
 - [x] Exact two-argument `ResourceLocation.fromNamespaceAndPath` to constructor adaptation
 - [x] `RegisterEvent`, shared FML `FMLEnvironment`/`FMLPaths`/`Dist` type mappings
 - [x] Partial `EventBusSubscriber` nested-annotation and `GAME`→`FORGE` conversion with an explicit manual routing blocker
+- [x] Version-specific manual gate for NeoForge Bus 8.0.2 vs Forge EventBus 6.2.33 (`IEventBus.post` return type and `addListener` overloads)
+- [ ] AST adapters for incompatible `IEventBus.post` and `addListener` call forms
 - [ ] Per-handler `IModBusEvent` routing equivalence and mixed subscriber splitting
 - [x] Supported `@Mod` constructor injection (`IEventBus` and/or `Dist`) adapted to Forge 1.20.1 `FMLJavaModLoadingContext`, including imported and fully-qualified parameter forms
 - [ ] `ModContainer`/`FMLModContainer` and other unsupported constructor injection shapes
