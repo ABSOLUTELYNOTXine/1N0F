@@ -16,7 +16,7 @@
       "source": "net.neoforged.bus.api.IEventBus",
       "target": "net.minecraftforge.eventbus.api.IEventBus",
       "classification": "CONSERVATIVE",
-      "explanation": "Exact event bus interface import mapping."
+      "explanation": "Package-only IEventBus import mapping; method-level compatibility is guarded by neoforge-eventbus-api-semantics."
     },
     {
       "source": "net.neoforged.bus.api.SubscribeEvent",
