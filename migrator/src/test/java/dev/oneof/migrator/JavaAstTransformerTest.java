@@ -2064,6 +2064,12 @@ class JavaAstTransformerTest {
                                 .optional()
                                 .executesOn(net.neoforged.neoforge.network.registration.HandlerThread.NETWORK)
                                 .playToServer(ServerPayload.TYPE, ServerPayload.STREAM_CODEC, ServerPayload::handle);
+                        var inferredRegistrar = event.registrar("3");
+                        inferredRegistrar.playBidirectional(
+                                BidirectionalPayload.TYPE,
+                                BidirectionalPayload.STREAM_CODEC,
+                                BidirectionalPayload::handle
+                        );
                     }
 
                     void unrelated(Object registrar) {
@@ -2075,7 +2081,7 @@ class JavaAstTransformerTest {
         var result = new JavaAstTransformer().transform(source, profile);
 
         assertEquals(source, result.source());
-        assertEquals(2, result.unresolvedApis().size());
+        assertEquals(3, result.unresolvedApis().size());
         assertTrue(result.unresolvedApis().stream()
                 .anyMatch(api -> api.contains("route=PLAY_CLIENTBOUND")
                         && api.contains("payloadType=ClientPayload.TYPE")
@@ -2086,6 +2092,10 @@ class JavaAstTransformerTest {
                         && api.contains("payloadType=ServerPayload.TYPE")
                         && api.contains("handlerThread=net.neoforged.neoforge.network.registration.HandlerThread.NETWORK")
                         && api.contains("registrarOptions=optional")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("route=PLAY_BIDIRECTIONAL")
+                        && api.contains("payloadType=BidirectionalPayload.TYPE")
+                        && api.contains("handler=BidirectionalPayload::handle")));
         assertTrue(result.unresolvedApis().stream()
                 .allMatch(api -> api.contains("SimpleChannel message ID")
                         && api.contains("FriendlyByteBuf encoder/decoder")));
