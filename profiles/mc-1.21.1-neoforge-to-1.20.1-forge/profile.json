@@ -155,7 +155,7 @@
         "StreamCodec",
         "RegisterPayloadHandlersEvent"
       ],
-      "explanation": "Payload registration, codecs, direction, execution thread, and packet semantics need a dedicated target-version adapter."
+      "explanation": "NeoForge 1.21.1 payload registration is not API-compatible with Forge 1.20.1 SimpleChannel. NetworkPayloadRule inventories recognized PayloadRegistrar calls and reports each payload type, StreamCodec expression, handler, protocol phase/direction, explicit executesOn thread choice, and optional/versioned registrar options. This inventory is report-only. A real adapter must explicitly map each payload's serialization to FriendlyByteBuf encoder/decoder functions, assign stable SimpleChannel message IDs and NetworkDirection values, preserve protocol-version acceptance, packet distribution and handler-thread behavior, and validate client/server execution. CustomPayload codec expressions cannot be converted by import or method renaming."
     },
     {
       "id": "neoforge-event-bus-subscriber-routing",
