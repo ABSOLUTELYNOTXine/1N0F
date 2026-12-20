@@ -119,6 +119,7 @@
     "dependencies": [],
     "metadataPropertyPaths": ["gradle.properties"],
     "dependencyCatalogPaths": [],
-    "dependencyMappings": []
+    "dependencyMappings": [],
+    "modDependencyMappings": []
   }
 }
