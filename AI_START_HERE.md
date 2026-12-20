@@ -75,6 +75,9 @@ The exact Forge patch is selected per project profile. Do not invent version com
 
 56. `SynchedEntityDataBuilderForgeRule` supports only a one-parameter `defineSynchedData(SynchedEntityData.Builder)` method. It removes the parameter, maps direct `builder.define` calls to `this.entityData.define`, maps `super.defineSynchedData(builder)` to the parameterless target call, and splits fluent builder chains into ordered statements. Unknown builder uses or chained statements with comments remain blockers.
 
+57. `ItemTooltipContextForgeRule` maps only `BulwarkItem.appendHoverText` with the exact four parameter signature and a single unchanged `super.appendHoverText` pass-through. It changes the source `TooltipContext` to Forge `Level`; any additional context use is a blocker.
+58. `CriterionGenericTypeForgeRule` strips only a single generic type argument from an explicitly imported Minecraft `Criterion<T>` for the 1.20.1 target. It does not alter other generic classes or guess on wildcard imports.
+
 ## Current implementation map
 
 - core: shared models and profile loading

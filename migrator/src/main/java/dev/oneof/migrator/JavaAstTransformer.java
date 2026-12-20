@@ -100,6 +100,14 @@ public final class JavaAstTransformer {
                 new SynchedEntityDataBuilderForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(syncedDataResult.appliedMappings());
         unresolvedApis.addAll(syncedDataResult.unresolvedApis());
+        CriterionGenericTypeForgeRule.Result criterionResult =
+                new CriterionGenericTypeForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(criterionResult.appliedMappings());
+        unresolvedApis.addAll(criterionResult.unresolvedApis());
+        ItemTooltipContextForgeRule.Result tooltipContextResult =
+                new ItemTooltipContextForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(tooltipContextResult.appliedMappings());
+        unresolvedApis.addAll(tooltipContextResult.unresolvedApis());
         appliedMappings.addAll(new DyeColorMapColorRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new DropExperienceBlockConstructorRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new ColoredFallingBlockSandBlockRule().apply(unit, rewrite, profile));

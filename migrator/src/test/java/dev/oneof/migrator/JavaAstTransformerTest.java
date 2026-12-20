@@ -93,6 +93,89 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void removesSourceOnlyGenericCriterionArgumentForForge1201() {
+        String source = """
+                package example;
+                import net.minecraft.advancements.Criterion;
+                import net.minecraft.advancements.critereon.InventoryChangeTrigger;
+                class Example {
+                    private static Criterion<InventoryChangeTrigger.TriggerInstance> hasItem() {
+                        return null;
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, java21To17Profile());
+
+        assertTrue(result.source().contains("Criterion hasItem()"), result.source());
+        assertFalse(result.source().contains("Criterion<"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_CRITERION_GENERIC")));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void restoresBulwarkItemTooltipOverrideToLevelParameter() {
+        String source = """
+                package example;
+                import net.minecraft.network.chat.Component;
+                import net.minecraft.world.item.Item;
+                import net.minecraft.world.item.ItemStack;
+                import net.minecraft.world.item.TooltipFlag;
+                import net.minecraft.world.level.Level;
+                import java.util.List;
+                class BulwarkItem extends Item {
+                    BulwarkItem(Properties properties) { super(properties); }
+                    @Override
+                    public void appendHoverText(ItemStack stack, TooltipContext context,
+                            List<Component> tooltipComponents, TooltipFlag tooltipFlag) {
+                        super.appendHoverText(stack, context, tooltipComponents, tooltipFlag);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, java21To17Profile());
+        String normalized = result.source().replaceAll("\\s+", "");
+
+        assertTrue(normalized.contains("appendHoverText(ItemStackstack,Levellevel,List<Component>tooltipComponents,TooltipFlagtooltipFlag)"), result.source());
+        assertTrue(normalized.contains("super.appendHoverText(stack,level,tooltipComponents,tooltipFlag)"), result.source());
+        assertFalse(result.source().contains("TooltipContext"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_ITEM_TOOLTIP_CONTEXT")));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void blocksTooltipContextWhenItIsUsedOutsideTheSuperPassThrough() {
+        String source = """
+                package example;
+                import net.minecraft.network.chat.Component;
+                import net.minecraft.world.item.Item;
+                import net.minecraft.world.item.ItemStack;
+                import net.minecraft.world.item.TooltipFlag;
+                import net.minecraft.world.level.Level;
+                import java.util.List;
+                class BulwarkItem extends Item {
+                    BulwarkItem(Properties properties) { super(properties); }
+                    @Override
+                    public void appendHoverText(ItemStack stack, TooltipContext context,
+                            List<Component> tooltipComponents, TooltipFlag tooltipFlag) {
+                        context.hashCode();
+                        super.appendHoverText(stack, context, tooltipComponents, tooltipFlag);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, java21To17Profile());
+
+        assertEquals(source, result.source());
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("TooltipContext is used outside")));
+    }
+
+    @Test
     void adaptsItemInteractionResultUseItemOnToForgeUseAndReadsTheStackFromTheHand() {
         MigrationProfile profile = java21To17Profile();
         String source = """

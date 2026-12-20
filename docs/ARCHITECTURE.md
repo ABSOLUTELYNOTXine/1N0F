@@ -76,6 +76,12 @@ The rule also adapts the exact static four-parameter `STBetaGui.render` helper w
 
 `SynchedEntityDataBuilderForgeRule` converts the exact 1.21.1 `defineSynchedData(SynchedEntityData.Builder)` override to the 1.20.1 parameterless `defineSynchedData()` form. Direct `builder.define(data, value)` calls become `this.entityData.define(data, value)`; a proven `super.defineSynchedData(builder)` becomes `super.defineSynchedData()`. Fluent 1.21 builder chains are expanded into ordered independent 1.20.1 `entityData.define` statements because the target method is not chainable. Any other use or escape of the builder parameter remains a blocker, and chained statements containing comments are not split.
 
+## Tooltip context and advancement criterion compatibility
+
+`ItemTooltipContextForgeRule` adapts only the verified `BulwarkItem.appendHoverText` override where the 1.21.1 `TooltipContext` is forwarded unchanged to its single `super.appendHoverText` call. It changes that parameter to Forge 1.20.1 `Level`; any other usage remains a blocker.
+
+`CriterionGenericTypeForgeRule` removes only the single generic argument from explicitly imported `net.minecraft.advancements.Criterion<T>`, because the pinned Forge 1.20.1 target type is raw/non-generic. Ambiguous or multi-argument forms remain blockers.
+
 ## Java 21 record-pattern compatibility
 
 A narrowly scoped AST rule converts simple Java 21 record patterns for Java 17 targets. It requires a unique matching record declaration in the same compilation unit, exact positional component-count and type agreement, explicit type patterns, and a stable receiver consisting of a local name or `this`. For a direct `if` condition it emits a classic `instanceof` test and accessor-backed local declarations at the start of the true block. For the left operand of short-circuit `&&`, it replaces pattern-variable references in the right-hand expressions (and a directly enclosing `if` true block) with cast-and-accessor expressions. This preserves short-circuit evaluation and avoids evaluating the receiver more than it already would have been evaluated.

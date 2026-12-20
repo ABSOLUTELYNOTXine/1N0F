@@ -78,6 +78,12 @@
 - [x] Split fluent builder define chains in source order
 - [ ] Verify remaining entity data serializers and runtime synchronization behavior
 
+## 0.3.2 Tooltip and criterion compatibility
+
+- [x] Convert the exact BulwarkItem TooltipContext pass-through to Forge Level
+- [x] Remove the source-only Criterion<T> type argument for the explicit Minecraft Criterion import
+- [ ] Confirm full target compile no longer reports these API mismatches
+
 ## 0.4 Resource pipeline
 
 - [ ] JSON schema-aware transformations
