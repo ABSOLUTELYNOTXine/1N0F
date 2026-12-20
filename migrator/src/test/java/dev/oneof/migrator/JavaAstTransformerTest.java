@@ -2151,6 +2151,40 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void reportsFullyQualifiedDataComponentsOnFullyQualifiedItemStackFieldsAndLocals() {
+        MigrationProfile profile = registryProfile(List.of());
+        String source = """
+                package example;
+
+                final class Example {
+                    private final net.minecraft.world.item.ItemStack stored = null;
+
+                    void inspectField() {
+                        this.stored.get(net.minecraft.core.component.DataComponents.CUSTOM_NAME);
+                    }
+
+                    void inspectLocal() {
+                        net.minecraft.world.item.ItemStack local = null;
+                        local.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, null);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertEquals(2, result.unresolvedApis().size());
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.get")
+                        && api.contains("DataComponents.CUSTOM_NAME")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.set")
+                        && api.contains("DataComponents.CUSTOM_NAME")
+                        && api.contains("valueOrFallback=null")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void mapsRegisterEventAndModBusBaseTypesWithoutChangingRegistrationCalls() {
         MigrationProfile profile = registryProfile(List.of(
                 new SymbolMapping(
