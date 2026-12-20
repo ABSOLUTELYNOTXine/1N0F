@@ -70,7 +70,25 @@ public final class ProjectLayoutSelector {
         Map<String, SelectedFile> destinations = new LinkedHashMap<>();
         for (ProjectFile file : snapshot.files()) {
             ModuleModel module = moduleFor(file.relativePath(), snapshot.modules());
-            if (module == null || !layout.sourceModuleRoles().contains(module.role())) {
+            if (module == null) {
+                continue;
+            }
+            if (!layout.sourceModuleRoles().contains(module.role())) {
+                if (module.role() == ModuleRole.BUILD_LOGIC
+                        && layout.referenceModuleRoles().contains(ModuleRole.BUILD_LOGIC)) {
+                    String moduleRelative = relativeToModule(file.relativePath(), module.relativeRoot());
+                    if (moduleRelative != null && !moduleRelative.isBlank()) {
+                        addDestination(
+                                destinations,
+                                file,
+                                new Destination(
+                                        join("1N0F-MANUAL-INPUTS/build", safeModuleName(module), moduleRelative),
+                                        false
+                                ),
+                                findings
+                        );
+                    }
+                }
                 continue;
             }
 
@@ -85,29 +103,7 @@ public final class ProjectLayoutSelector {
                 ));
                 continue;
             }
-
-            String collisionKey = destination.path().toLowerCase(Locale.ROOT);
-            SelectedFile candidate = new SelectedFile(file, destination.path(), destination.transformJava());
-            SelectedFile previous = destinations.putIfAbsent(collisionKey, candidate);
-            if (previous != null) {
-                if (!previous.sourceFile().sha256().equals(file.sha256())) {
-                    findings.add(finding(
-                            MigrationFinding.Severity.BLOCKER,
-                            "SOURCE_OUTPUT_COLLISION",
-                            "Two selected source files map to the same target path with different contents.",
-                            file.relativePath(),
-                            previous.sourceFile().relativePath() + " -> " + previous.outputPath()
-                    ));
-                } else {
-                    findings.add(finding(
-                            MigrationFinding.Severity.INFO,
-                            "IDENTICAL_SOURCE_COLLISION_DEDUPED",
-                            "An identical file from another selected module maps to the same target path and is represented once.",
-                            file.relativePath(),
-                            previous.sourceFile().relativePath() + " -> " + previous.outputPath()
-                    ));
-                }
-            }
+            addDestination(destinations, file, destination, findings);
         }
 
         if (destinations.isEmpty()) {
@@ -124,6 +120,37 @@ public final class ProjectLayoutSelector {
                 .sorted(Comparator.comparing(SelectedFile::outputPath))
                 .toList();
         return new Selection(selected, sourceModules, omittedModules.stream().sorted().toList(), findings);
+    }
+
+    private static void addDestination(
+            Map<String, SelectedFile> destinations,
+            ProjectFile file,
+            Destination destination,
+            List<MigrationFinding> findings
+    ) {
+        String collisionKey = destination.path().toLowerCase(Locale.ROOT);
+        SelectedFile candidate = new SelectedFile(file, destination.path(), destination.transformJava());
+        SelectedFile previous = destinations.putIfAbsent(collisionKey, candidate);
+        if (previous == null) {
+            return;
+        }
+        if (!previous.sourceFile().sha256().equals(file.sha256())) {
+            findings.add(finding(
+                    MigrationFinding.Severity.BLOCKER,
+                    "SOURCE_OUTPUT_COLLISION",
+                    "Two selected source files map to the same target path with different contents.",
+                    file.relativePath(),
+                    previous.sourceFile().relativePath() + " -> " + previous.outputPath()
+            ));
+        } else {
+            findings.add(finding(
+                    MigrationFinding.Severity.INFO,
+                    "IDENTICAL_SOURCE_COLLISION_DEDUPED",
+                    "An identical file from another selected module maps to the same target path and is represented once.",
+                    file.relativePath(),
+                    previous.sourceFile().relativePath() + " -> " + previous.outputPath()
+            ));
+        }
     }
 
     private static Destination destinationFor(
