@@ -96,9 +96,9 @@ public final class StudioApplication extends JFrame {
     private static final Color MINT = new Color(99, 230, 190);
     private static final int SURFACE_RADIUS = 14;
     private static final String UI_FONT_FAMILY = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")
-            ? "Helvetica Neue" : UI_FONT_FAMILY;
+            ? "Helvetica Neue" : "Segoe UI";
     private static final String MONO_FONT_FAMILY = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")
-            ? "SF Mono" : MONO_FONT_FAMILY;
+            ? "SF Mono" : "Consolas";
 
     private final CardLayout pageLayout = new CardLayout();
     private final JPanel pageHost = new JPanel(pageLayout);
@@ -135,9 +135,9 @@ public final class StudioApplication extends JFrame {
     private final JTextArea fileDetailArea = detailArea();
     private final JTextArea ruleDetailArea = detailArea();
     private final JLabel findingStatusLabel = label("NO SELECTION", 10, SECONDARY, Font.BOLD);
-    private final JLabel findingTitleLabel = label("Select an item", 18, TEXT, Font.BOLD);
-    private final JLabel fileTitleLabel = label("Select a file", 18, TEXT, Font.BOLD);
-    private final JLabel ruleTitleLabel = label("Select a rule", 18, TEXT, Font.BOLD);
+    private final JLabel findingTitleLabel = label("No selection", 18, TEXT, Font.BOLD);
+    private final JLabel fileTitleLabel = label("No selection", 18, TEXT, Font.BOLD);
+    private final JLabel ruleTitleLabel = label("No selection", 18, TEXT, Font.BOLD);
     private final JButton openFindingFileButton = secondaryButton("Open file");
     private final JButton copyFindingPathButton = secondaryButton("Copy path");
     private final JButton openSelectedFileButton = secondaryButton("Open file");
@@ -472,7 +472,7 @@ public final class StudioApplication extends JFrame {
             }
         });
 
-        JScrollPane scroll = new JScrollPane(findingsTable);
+        JScrollPane scroll = new RoundedScrollPane(findingsTable);
         styleScrollPane(scroll);
         findingsContent.setOpaque(false);
         findingsContent.add(emptyState("No project selected"), "start");
@@ -510,7 +510,7 @@ public final class StudioApplication extends JFrame {
         details.add(detailSection("Why it matters", findingWhyArea));
         details.add(Box.createVerticalStrut(14));
         details.add(detailSection("What to do next", findingNextArea));
-        JScrollPane detailScroll = new JScrollPane(details);
+        JScrollPane detailScroll = new RoundedScrollPane(details);
         styleScrollPane(detailScroll);
         panel.add(detailScroll, BorderLayout.CENTER);
 
@@ -559,7 +559,7 @@ public final class StudioApplication extends JFrame {
             }
         });
 
-        JScrollPane scroll = new JScrollPane(inventoryTable);
+        JScrollPane scroll = new RoundedScrollPane(inventoryTable);
         styleScrollPane(scroll);
         filesContent.setOpaque(false);
         filesContent.add(emptyState("No project selected"), "start");
@@ -588,7 +588,7 @@ public final class StudioApplication extends JFrame {
         heading.add(fileTitleLabel);
         panel.add(heading, BorderLayout.NORTH);
 
-        JScrollPane detailScroll = new JScrollPane(fileDetailArea);
+        JScrollPane detailScroll = new RoundedScrollPane(fileDetailArea);
         styleScrollPane(detailScroll);
         panel.add(detailScroll, BorderLayout.CENTER);
 
@@ -641,7 +641,7 @@ public final class StudioApplication extends JFrame {
         mappingsTable.getSelectionModel().addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting()) updateMappingInspector();
         });
-        JScrollPane scroll = new JScrollPane(mappingsTable);
+        JScrollPane scroll = new RoundedScrollPane(mappingsTable);
         styleScrollPane(scroll);
         panel.add(scroll, BorderLayout.CENTER);
         return panel;
@@ -664,7 +664,7 @@ public final class StudioApplication extends JFrame {
             list.add(item);
             list.add(Box.createVerticalStrut(6));
         }
-        JScrollPane scroll = new JScrollPane(list);
+        JScrollPane scroll = new RoundedScrollPane(list);
         scroll.setBorder(null);
         scroll.getViewport().setOpaque(false);
         scroll.setOpaque(false);
@@ -678,7 +678,7 @@ public final class StudioApplication extends JFrame {
         panel.setLayout(new BorderLayout(0, 12));
         panel.add(ruleTitleLabel, BorderLayout.NORTH);
         setDetailText(ruleDetailArea, "");
-        JScrollPane scroll = new JScrollPane(ruleDetailArea);
+        JScrollPane scroll = new RoundedScrollPane(ruleDetailArea);
         scroll.setBorder(null);
         scroll.setOpaque(false);
         scroll.getViewport().setOpaque(false);
@@ -733,7 +733,7 @@ public final class StudioApplication extends JFrame {
         activityArea.setFont(new Font(MONO_FONT_FAMILY, Font.PLAIN, 12));
         activityArea.setBorder(new EmptyBorder(14, 15, 14, 15));
         activityArea.setText("No report.");
-        JScrollPane scroll = new JScrollPane(activityArea);
+        JScrollPane scroll = new RoundedScrollPane(activityArea);
         scroll.setBorder(null);
         scroll.getViewport().setBackground(SURFACE);
         page.add(scroll, BorderLayout.CENTER);
@@ -1488,7 +1488,7 @@ public final class StudioApplication extends JFrame {
         field.setPreferredSize(new Dimension(220, 34));
         field.setOpaque(false);
         field.setBorder(BorderFactory.createCompoundBorder(
-                new RoundedLineBorder(BORDER, 18, 1, 10),
+                new RoundedLineBorder(BORDER, SURFACE_RADIUS, 1, 10),
                 new EmptyBorder(0, 4, 0, 4)
         ));
         return field;
@@ -1533,7 +1533,7 @@ public final class StudioApplication extends JFrame {
     }
 
     private static JPanel panelCard() {
-        return new RoundedPanel(SURFACE, BORDER, 20, new EmptyBorder(17, 17, 17, 17));
+        return new RoundedPanel(SURFACE, BORDER, SURFACE_RADIUS, new EmptyBorder(17, 17, 17, 17));
     }
 
     private static JComponent sectionHeading(String title, String subtitle) {
@@ -1696,7 +1696,7 @@ public final class StudioApplication extends JFrame {
 
     private static void styleScrollPane(JScrollPane scroll) {
         scroll.setOpaque(false);
-        scroll.setBorder(new RoundedLineBorder(BORDER, 18, 1, 1));
+        scroll.setBorder(new RoundedLineBorder(BORDER, SURFACE_RADIUS, 1, 1));
         scroll.getViewport().setBackground(SURFACE);
         scroll.getViewport().setOpaque(false);
         scroll.getVerticalScrollBar().setUnitIncrement(16);
