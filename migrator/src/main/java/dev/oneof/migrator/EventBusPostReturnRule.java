@@ -66,7 +66,7 @@ final class EventBusPostReturnRule {
         return new Result(List.copyOf(applied), List.copyOf(unresolved));
     }
 
-    private static boolean isKnownEventBusReceiver(
+    static boolean isKnownEventBusReceiver(
             Expression expression,
             ASTNode invocation,
             CompilationUnit unit
