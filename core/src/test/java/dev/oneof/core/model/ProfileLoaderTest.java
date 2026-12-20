@@ -87,9 +87,10 @@ class ProfileLoaderTest {
                     "loaderVersionRange": "[47,)",
                     "dependencies": [],
                     "metadataPropertyPaths": ["%s"],
-                    "dependencyCatalogPaths": ["%s"]
+                    "dependencyCatalogPaths": [%s]
                   }
                 }
-                """.formatted(metadataPropertyPath, dependencyCatalogPath);
+                """.formatted(metadataPropertyPath,
+                dependencyCatalogPath.isBlank() ? "" : "\"" + dependencyCatalogPath + "\"");
     }
 }
