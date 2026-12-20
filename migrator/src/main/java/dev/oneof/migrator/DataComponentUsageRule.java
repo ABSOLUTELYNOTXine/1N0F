@@ -218,9 +218,12 @@ final class DataComponentUsageRule {
     private static boolean hasStaticImport(CompilationUnit unit, String exactName) {
         for (Object value : unit.imports()) {
             ImportDeclaration declaration = (ImportDeclaration) value;
-            if (declaration.isStatic()
-                    && !declaration.isOnDemand()
-                    && declaration.getName().getFullyQualifiedName().equals(exactName)) {
+            if (!declaration.isStatic()) {
+                continue;
+            }
+            String importedName = declaration.getName().getFullyQualifiedName();
+            if (!declaration.isOnDemand() && importedName.equals(exactName)
+                    || declaration.isOnDemand() && exactName.startsWith(importedName + ".")) {
                 return true;
             }
         }
