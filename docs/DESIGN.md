@@ -2,43 +2,51 @@
 
 ## Product principle
 
-Studio exists to make the NeoForge 1.21.1 → Forge 1.20.1 migration workflow understandable without requiring users to know loader internals. Every visible item must answer one of three questions: what was found, why it matters, and what can be done next.
+Studio must guide someone who does not know Minecraft loader terminology. The first screen explains the complete task in three visible steps: choose the mod folder, check it, create a separate Forge copy. Every finding explains what happened, why it matters, and what to do next.
 
 ## Visual direction
 
-Use the interaction language of current iOS and macOS system applications, adapted to a Windows desktop engineering tool. The canvas remains Onyx: near-black background, several restrained graphite surface levels, thin separators, precise alignment, and consistent corner geometry. Use Segoe UI as the Windows fallback.
+Use current iOS/macOS interaction language adapted to a Windows desktop tool. Keep the Onyx palette: near-black canvas, layered graphite surfaces, soft separators, and generous spacing. Corners are visibly rounded throughout, not only on large cards: controls, search fields, buttons, list containers, and workflow steps all use the same rounded geometry.
 
-Use a restrained iOS-like semantic palette: warm orange for primary actions and review-required states, green for clear/success states, yellow for warnings, red for operations that cannot proceed, and pink/mint for distinct file categories. Do not use blue or violet as decorative accents. The multicolor IntelliJ IDEA syntax gradient belongs only to the standalone X logo.
+Use a restrained iOS-like semantic palette: warm orange for the next action, green for completed/ready, yellow for review, red for actions that cannot proceed, and pink/mint for file categories. Do not use blue or violet as decorative accents. The IntelliJ IDEA syntax gradient belongs only to the standalone X logo.
 
-## Information architecture
+## First-run experience
 
-One active source project and one primary workflow. The main workspace contains the source path and actions, factual scan metrics, and segmented views for Analysis, Files, Rules, and Report.
+The main screen tells the user exactly what to do:
+1. Choose the folder containing the mod's source code.
+2. Check the project to see what needs attention.
+3. Create a separate Forge copy when the check allows it.
 
-- Analysis lists actionable findings. Selecting one opens a plain-language explanation with its impact, exact file, and next step. Avoid unexplained severity jargon.
-- Files offers search, selectable rows, file metadata, path copying, and opening files through the operating system's associated application.
-- Rules makes mappings and manual gates selectable, showing what each rule changes and why it is safe or requires manual work.
-- Report supports copying the report and opening the generated report file after a migration.
+Each step is visible, has a short explanation, and is clickable when its action is available. The source folder is read-only. The output chooser explains that a separate copy will be created.
+
+## Navigation
+
+Keep one project workspace with Check, Files, Changes, and Summary.
+
+- Check lists findings in plain language. Selecting one shows what was found, why it matters, and what to do next. Avoid unexplained severity jargon.
+- Files offers search, selectable rows, file metadata, path copying, and opening a file through its associated desktop application.
+- Changes shows which exact symbol rewrites are available and which API families need a developer's change.
+- Summary supports copying the report and opening the generated report after migration.
 
 A compiled JAR is not a substitute for source code and is not a separate migration mode.
 
 ## Interaction contract
 
-- Every row that represents an item is selectable. Double-clicking a source-file row opens that file when the operating system supports it.
-- Search fields filter the corresponding table as the user types.
-- Copy path and copy report actions write the exact content to the system clipboard and update the status line.
-- The source project is read-only. Opening a source file does not modify it.
-- A finding that prevents copy must say what cannot be created and why. It must provide a concrete next step based on the finding code and the actual symbol/file.
-- Warnings must clearly say whether the project copy can still be created and what remains unverified.
-- A clean analysis means only that the current profile found no configured stopping issue. It is not build, runtime, or gameplay parity.
-- The create-copy action remains disabled until analysis completes and no stopping findings exist.
-- All long-running operations run off the UI thread and report their actual result.
-- The report view can copy its current contents. After migration, it can open the generated report file.
+- Empty states explain the next useful action and provide a working button.
+- Every finding and file row is selectable. Double-clicking a source file opens it when supported by the operating system.
+- Search fields filter results as the user types.
+- Copy path and copy report actions write their exact contents to the clipboard.
+- Findings use plain language in lists and details. Technical API names remain available in the details.
+- A warning says the copy is still allowed and what remains unverified. A finding that prevents copy says what must be fixed.
+- A clean check only means that the current profile found no configured stopping issue. It is not proof of build, runtime, or gameplay compatibility.
+- The create-copy action remains unavailable until a check completes with no stopping findings.
+- Long-running operations show progress and report the actual result.
 
 ## Layout contract
 
-Use one consistent content inset and alignment axis. Keep the top brand strip flush to the window edge and the status footer flush to the bottom. The source field uses flexible width; its actions share one baseline. Segmented navigation sits above the active work area.
+Use a consistent alignment grid and spacing scale. Keep the top brand strip flush to the top and status footer flush to the bottom. The path field flexes; its actions share one baseline. Three rounded workflow cards sit immediately beneath it. Navigation sits above the active work area.
 
-Analysis and Files use a balanced split view: searchable results on the left, contextual inspector on the right. The inspector explains the currently selected item. Rules use a similarly purposeful split layout. Tables expand to available space. Avoid nested decorative cards, arbitrary split panes, repeated explanatory subtitles, and floating elements.
+Check and Files use a balanced split view: searchable results on the left, contextual explanation on the right. Tables fill available space. Avoid nested decorative cards, square input borders, unexplained jargon, or floating controls.
 
 ## Brand
 

@@ -86,7 +86,7 @@ Launch the CLI:
 
     .\cli\bin/cli.bat profiles
 
-Studio is a single project workspace. Choose the source mod folder, run Analyze, then switch between Analysis, Files, Rules, and Report. Select a finding or file to see its explanation and available actions. Search filters results as you type; double-click a file to open it, or copy its full path. Reports can be copied, and a generated migration report can be opened after a copy is created. The source folder is never modified. A compiled JAR is not a substitute for source code and is not a separate migration mode.
+Studio guides the first run in three steps: choose your mod folder, check the project, then create a separate Forge copy. Empty screens include a working next-step button. Select a finding or file to see its explanation and available actions. Search filters results as you type; double-click a file to open it, or copy its full path. Reports can be copied, and a generated migration report can be opened after a copy is created. Your original source folder is never modified. A compiled JAR is not a substitute for source code and is not a separate migration mode.
 
 ## First profile limits
 
