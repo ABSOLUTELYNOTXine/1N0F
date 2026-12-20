@@ -2,11 +2,11 @@
 
 ## Product principle
 
-Studio must guide someone who does not know Minecraft loader terminology. The first screen explains the complete task in three visible steps: choose the mod folder, check it, create a separate Forge copy. Every finding explains what happened, why it matters, and what to do next.
+Studio must guide someone who does not know Minecraft loader terminology. The first screen explains the complete task in three visible steps using everyday language: choose the folder with the mod's files, check it, and create a separate Forge copy. Every finding explains what happened, why it matters, and what to do next.
 
 ## Visual direction
 
-Use current iOS/macOS interaction language adapted to a Windows desktop tool. Keep the Onyx palette: near-black canvas, layered graphite surfaces, soft separators, and generous spacing. Corners are visibly rounded throughout, not only on large cards: controls, search fields, buttons, list containers, and workflow steps all use the same rounded geometry.
+Use current iOS/macOS interaction language adapted to a Windows desktop tool. Keep the Onyx palette: near-black canvas, layered graphite surfaces, soft separators, and generous spacing. Corners are visibly rounded throughout, not only on large cards: controls, search fields, buttons, list containers, and workflow steps all use the same rounded geometry. The first screen uses plain-language action labels and does not expect users to know what a source set, blocker, or migration profile is.
 
 Use a restrained iOS-like semantic palette: warm orange for the next action, green for completed/ready, yellow for review, red for actions that cannot proceed, and pink/mint for file categories. Do not use blue or violet as decorative accents. The IntelliJ IDEA syntax gradient belongs only to the standalone X logo.
 

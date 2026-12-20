@@ -280,7 +280,7 @@ public final class StudioApplication extends JFrame {
         titleBlock.add(titleRow);
         titleBlock.add(Box.createVerticalStrut(5));
         titleBlock.add(label(
-                "Choose your mod's source folder. 1N0F will check what needs to change before making a separate copy.",
+                "Choose the folder where your mod's files are stored. 1N0F will check it before making a separate Forge copy.",
                 12, SECONDARY, Font.PLAIN
         ));
         header.add(titleBlock, BorderLayout.NORTH);
@@ -290,8 +290,8 @@ public final class StudioApplication extends JFrame {
 
         projectPathField.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         projectPathField.setPreferredSize(new Dimension(240, 42));
-        projectPathField.setToolTipText("Choose the folder that contains your mod's source code.");
-        projectPathField.putClientProperty("JTextField.placeholderText", "Your mod project folder");
+        projectPathField.setToolTipText("Choose the folder where your mod's project files are stored.");
+        projectPathField.putClientProperty("JTextField.placeholderText", "Choose your mod folder");
         projectPathField.setOpaque(false);
         projectPathField.setBorder(BorderFactory.createCompoundBorder(
                 new RoundedLineBorder(BORDER, 20, 1, 11),
@@ -363,12 +363,12 @@ public final class StudioApplication extends JFrame {
         checkStepState = label("WAITING", 9, TERTIARY, Font.BOLD);
         copyStepState = label("WAITING", 9, TERTIARY, Font.BOLD);
 
-        chooseStepCard = workflowStep("1", "Choose your mod folder", "Pick the folder with your mod source.", chooseStepState);
+        chooseStepCard = workflowStep("1", "Choose your mod folder", "Pick the folder with your mod's files.", chooseStepState);
         checkStepCard = workflowStep("2", "Check the project", "See what needs attention before copying.", checkStepState);
         copyStepCard = workflowStep("3", "Create a Forge copy", "Your original project stays untouched.", copyStepState);
 
         installStepAction(chooseStepCard, this::browseProject, true,
-                "Choose the folder containing your mod source code.");
+                "Choose the folder where your mod's files are stored.");
         installStepAction(checkStepCard, this::analyzeProject, false,
                 "Check your mod for changes needed for Forge.");
         installStepAction(copyStepCard, this::createMigration, false,
@@ -433,7 +433,7 @@ public final class StudioApplication extends JFrame {
         boolean canCopy = checked && lastPlan.blockerCount() == 0;
 
         setWorkflowStep(chooseStepCard, chooseStepState,
-                hasFolder ? "SELECTED" : "START HERE",
+                hasFolder ? "DONE" : "START HERE",
                 hasFolder ? GREEN : ORANGE,
                 hasFolder ? GREEN_SOFT : ORANGE_SOFT,
                 hasFolder ? GREEN : ORANGE,
@@ -596,7 +596,7 @@ public final class StudioApplication extends JFrame {
         findingsContent.add(buildEmptyState(
                 "YOUR FIRST STEP",
                 "Start with your mod folder",
-                "Choose the folder that contains your mod's source code. Then press “Check project” to see what needs to change.",
+                "Choose the folder where your mod's files are stored. Then press “Check project” to see what needs to change.",
                 "Choose mod folder",
                 this::browseProject,
                 ORANGE
@@ -951,10 +951,10 @@ public final class StudioApplication extends JFrame {
             findingStatusLabel.setForeground(SECONDARY);
             boolean filtered = !findingsFilterField.getText().isBlank();
             findingTitleLabel.setText(lastPlan == null
-                    ? "Select a project to begin"
+                    ? "Choose your mod folder to begin"
                     : filtered ? "No matching findings" : "No known issues found");
             setDetailText(findingWhatArea, lastPlan == null
-                    ? "Choose the source folder and run Analyze. 1N0F will inspect the project locally."
+                    ? "Choose your mod folder and press Check project. 1N0F will inspect it on this computer."
                     : filtered
                     ? "No finding matches this search. Clear or change the search field to see the other results."
                     : "The current profile did not match any configured migration issues."
@@ -964,7 +964,7 @@ public final class StudioApplication extends JFrame {
                     ? "After analysis, select any result to see what it means and how to address it."
                     : filtered
                     ? "Clear the search to return to the full findings list."
-                    : "Review the Files and Rules views. A separate copy can be created only when no known stopping issue remains.");
+                    : "Open Files to browse your mod, or Changes to see what 1N0F can update. Create a copy only when the check allows it.");
             return;
         }
         FindingExplanation explanation = explainFinding(finding);
@@ -1069,7 +1069,7 @@ public final class StudioApplication extends JFrame {
         copySelectedFilePathButton.setEnabled(selected);
         if (!selected) {
             fileTitleLabel.setText("Select a file");
-            setDetailText(fileDetailArea, "Choose a row to see its type, Gradle module, source set, file size, and fingerprint."
+            setDetailText(fileDetailArea, "Choose a file to see what kind of file it is, where it belongs in the project, and its size."
                     + "\n\nDouble-click a row to open that file with its associated desktop application.");
             return;
         }
@@ -1182,7 +1182,7 @@ public final class StudioApplication extends JFrame {
 
     private void browseProject() {
         JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Choose your mod's source folder");
+        chooser.setDialogTitle("Choose the folder where your mod's files are stored");
         chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
         chooser.setAcceptAllFileFilterUsed(false);
         chooser.setApproveButtonText("Use this folder");
@@ -1551,9 +1551,9 @@ public final class StudioApplication extends JFrame {
     private static String summaryText(MigrationPlan plan) {
         long stops = plan.blockerCount();
         long review = plan.warningCount();
-        if (stops > 0) return stops + " items prevent copy · " + review + " to review";
-        if (review > 0) return "No known stopping issues · " + review + " to review";
-        return plan.knownMappings() + " known changes · no configured issues found";
+        if (stops > 0) return stops + " things must be fixed · " + review + " worth checking";
+        if (review > 0) return "No known stopping issues · " + review + " worth checking";
+        return plan.knownMappings() + " automatic changes · no configured issues found";
     }
 
     private void setBusy(boolean value, String message) {
@@ -1570,7 +1570,7 @@ public final class StudioApplication extends JFrame {
     }
 
     private void updateActions() {
-        boolean hasPath = !projectPathField.getText().isBlank();
+        boolean hasPath = hasProjectFolder();
         analyzeButton.setEnabled(!busy && hasPath);
         browseButton.setEnabled(!busy);
         migrateButton.setEnabled(!busy && lastPlan != null && lastPlan.blockerCount() == 0);
