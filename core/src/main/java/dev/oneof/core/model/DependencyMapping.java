@@ -14,7 +14,7 @@ public record DependencyMapping(
     public DependencyMapping {
         configuration = configuration == null ? "" : configuration.strip();
         repositoryUrl = repositoryUrl == null ? "" : repositoryUrl.strip();
-        rationale = rationale == null ? "" : rationale.strip();
+        rationale = rationale == null ? "" : rationale.replaceAll("\\s+", " ").strip();
     }
 
     public String sourceCoordinate() {
