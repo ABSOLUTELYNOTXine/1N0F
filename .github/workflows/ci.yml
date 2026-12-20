@@ -28,13 +28,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build, test, and install distributions
-        run: .\gradlew.bat clean test build :cli:installDist :studio:installDist
+        run: .\\gradlew.bat clean test build :cli:installDist :studio:installDist
 
       - name: Exercise bundled migration profile
-        run: .\gradlew.bat :cli:run --args="profiles"
+        run: .\\gradlew.bat :cli:run --args="profiles"
 
       - name: Exercise project scanner and migration planner
-        run: .\gradlew.bat :cli:run --args="plan test-projects/known-imports --profile test-projects/known-imports/profile.json"
+        run: .\\gradlew.bat :cli:run --args="plan test-projects/known-imports --profile test-projects/known-imports/profile.json"
 
       - name: Checkout pinned Subterrous reference workspace
         uses: actions/checkout@v4
@@ -54,7 +54,7 @@ jobs:
           $originalHash = (Get-FileHash $originalFile -Algorithm SHA256).Hash
           $arguments = "migrate `"$source`" --profile `"$profile`" --output `"$output`" --allow-manual-gates"
 
-          .\gradlew.bat :cli:run --args="$arguments"
+          .\\gradlew.bat :cli:run --args="$arguments"
           if ($LASTEXITCODE -ne 0) {
             throw "Subterrous source assembly command failed with exit code $LASTEXITCODE"
           }
@@ -132,13 +132,19 @@ jobs:
           $finalHash = (Get-FileHash $originalFile -Algorithm SHA256).Hash
           if ($finalHash -ne $originalHash) { throw "The source project was modified during migration." }
 
+      - name: Set up Java 17 for generated Forge target
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Configure generated ForgeGradle project with its wrapper
         shell: pwsh
         run: |
           $output = Join-Path (Get-Location).Path "build/integration/Subterrous-working-copy"
           Push-Location $output
           try {
-            .\gradlew.bat help --no-daemon
+            .\\gradlew.bat help --no-daemon --stacktrace
             if ($LASTEXITCODE -ne 0) {
               throw "The generated ForgeGradle project failed Gradle configuration."
             }
