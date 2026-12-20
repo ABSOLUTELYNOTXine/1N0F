@@ -744,6 +744,7 @@ public final class ForgeBuildGenerator {
     private static void collectCatalogDependencies(
             String line,
             String sourcePath,
+            ForgeBuildProfile build,
             VersionCatalogModel catalogs,
             Set<String> allowed,
             Map<String, SourceDependency> found,
@@ -779,11 +780,11 @@ public final class ForgeBuildGenerator {
                 }
                 for (String member : members) {
                     addCatalogLibraryDependency(configuration, member, "libs.bundles." + bundleName,
-                            sourcePath, catalogs, allowed, found, findings);
+                            sourcePath, build, catalogs, allowed, found, findings);
                 }
             } else {
                 addCatalogLibraryDependency(configuration, normalizeCatalogAlias(accessor),
-                        "libs." + accessor, sourcePath, catalogs, allowed, found, findings);
+                        "libs." + accessor, sourcePath, build, catalogs, allowed, found, findings);
             }
         }
     }
@@ -793,6 +794,7 @@ public final class ForgeBuildGenerator {
             String alias,
             String sourceReference,
             String sourcePath,
+            ForgeBuildProfile build,
             VersionCatalogModel catalogs,
             Set<String> allowed,
             Map<String, SourceDependency> found,
@@ -823,7 +825,7 @@ public final class ForgeBuildGenerator {
         }
         String[] coordinate = library.coordinate().split(":", -1);
         addSourceDependency(configuration, coordinate[0], coordinate[1], coordinate[2],
-                sourcePath + " via " + sourceReference, allowed, found, findings);
+                sourcePath + " via " + sourceReference, build, allowed, found, findings);
     }
 
     private static String normalizeCatalogAlias(String alias) {
@@ -837,6 +839,7 @@ public final class ForgeBuildGenerator {
     private static void collectQuotedDependencies(
             String line,
             String sourcePath,
+            ForgeBuildProfile build,
             Set<String> allowed,
             Map<String, SourceDependency> found,
             List<MigrationFinding> findings
@@ -845,13 +848,14 @@ public final class ForgeBuildGenerator {
         while (matcher.find()) {
             addSourceDependency(configurationBefore(line, matcher.start()),
                     matcher.group(1), matcher.group(2), matcher.group(3),
-                    sourcePath, allowed, found, findings);
+                    sourcePath, build, allowed, found, findings);
         }
     }
 
     private static void collectNamedDependency(
             String line,
             String sourcePath,
+            ForgeBuildProfile build,
             Set<String> allowed,
             Map<String, SourceDependency> found,
             List<MigrationFinding> findings
@@ -859,7 +863,7 @@ public final class ForgeBuildGenerator {
         Matcher matcher = NAMED_COORDINATE.matcher(line);
         if (matcher.find()) {
             addSourceDependency(matcher.group(1), matcher.group(2), matcher.group(3), matcher.group(4),
-                    sourcePath, allowed, found, findings);
+                    sourcePath, build, allowed, found, findings);
         }
     }
 
@@ -869,18 +873,33 @@ public final class ForgeBuildGenerator {
             String artifact,
             String version,
             String sourcePath,
+            ForgeBuildProfile build,
             Set<String> allowed,
             Map<String, SourceDependency> found,
             List<MigrationFinding> findings
     ) {
         String coordinate = group + ":" + artifact + ":" + version;
+        DependencyMapping mapping = build.dependencyMappings().stream()
+                .filter(candidate -> candidate.sourceCoordinate().equals(coordinate))
+                .findFirst()
+                .orElse(null);
+        boolean exactProfileApproval = build.dependencies().stream().anyMatch(dependency ->
+                (dependency.groupId() + ":" + dependency.artifactId() + ":" + dependency.version())
+                        .equals(coordinate));
+        String targetCoordinate = mapping != null
+                ? mapping.targetCoordinate()
+                : exactProfileApproval ? coordinate : "";
+        String resolution = mapping != null
+                ? "PROFILE_MAPPING" : exactProfileApproval ? "PROFILE_APPROVED" : "UNMAPPED";
+        String rationale = mapping == null ? "" : mapping.rationale();
         String key = sourcePath + "|" + configuration + "|" + coordinate;
-        found.putIfAbsent(key, new SourceDependency(configuration, coordinate, sourcePath));
+        found.putIfAbsent(key, new SourceDependency(
+                configuration, coordinate, sourcePath, targetCoordinate, resolution, rationale));
         if (!allowed.contains(coordinate)) {
             findings.add(finding(
                     MigrationFinding.Severity.BLOCKER,
                     "SOURCE_DEPENDENCY_REQUIRES_TARGET_MAPPING",
-                    "This source dependency has not been approved for the target Forge build profile.",
+                    "This source dependency has not been approved or mapped to a target Forge coordinate.",
                     sourcePath,
                     configuration + " " + coordinate
             ));
@@ -1204,7 +1223,19 @@ public final class ForgeBuildGenerator {
     ) {
     }
 
-    public record SourceDependency(String configuration, String coordinate, String sourcePath) {
+    public record SourceDependency(
+            String configuration,
+            String coordinate,
+            String sourcePath,
+            String targetCoordinate,
+            String resolution,
+            String rationale
+    ) {
+        public SourceDependency {
+            targetCoordinate = targetCoordinate == null ? "" : targetCoordinate;
+            resolution = resolution == null ? "UNMAPPED" : resolution;
+            rationale = rationale == null ? "" : rationale;
+        }
     }
 
     private record CatalogLibrary(String coordinate, String problem) {
