@@ -1,6 +1,7 @@
 package dev.oneof.migrator;
 
 import dev.oneof.core.model.EnvironmentDescriptor;
+import dev.oneof.core.model.ForgeBuildProfile;
 import dev.oneof.core.model.ManualGate;
 import dev.oneof.core.model.MigrationProfile;
 import dev.oneof.core.model.SymbolMapping;
@@ -3412,4 +3413,91 @@ class JavaAstTransformerTest {
         assertEquals(List.of("net.neoforged.unknown.Api"), result.unresolvedImports());
         assertTrue(result.appliedMappings().isEmpty());
     }
+    @Test
+    void replacesSupportedNexusLibUtilityImportsWithGeneratedLocalAdaptersInNoLibraryMode() {
+        String source = """
+                package example;
+                import net.hecco.nexuslib.lib.util.NLMath;
+                import net.hecco.nexuslib.lib.util.NLParticleRenderTypes;
+                class Example {
+                    double smooth(float delta) {
+                        return NLMath.berp(delta, 0.0F, 0.1F, 5.0F);
+                    }
+                    Object cloudRenderType() {
+                        return NLParticleRenderTypes.PARTICLE_SHEET_CLOUD;
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, noExternalLibrariesProfile());
+
+        assertTrue(result.source().contains(
+                "import dev.oneof.generated.compat.nexuslib.NLMath;"), result.source());
+        assertTrue(result.source().contains(
+                "import dev.oneof.generated.compat.nexuslib.NLParticleRenderTypes;"), result.source());
+        assertFalse(result.source().contains("net.hecco.nexuslib"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("NO_LIB_NEXUSLIB_NLMATH_BERP")));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("NO_LIB_NEXUSLIB_PARTICLE_SHEET_CLOUD")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void keepsUnknownNexusLibUtilityCallsAsNoLibraryBlockers() {
+        String source = """
+                package example;
+                import net.hecco.nexuslib.lib.util.NLMath;
+                class Example {
+                    double unsupported(float value) {
+                        return NLMath.ease(value);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, noExternalLibrariesProfile());
+
+        assertEquals(source, result.source());
+        assertTrue(result.unresolvedImports().stream()
+                .anyMatch(item -> item.contains("NLMath")
+                        && item.contains("exact four-argument NLMath.berp")));
+        assertTrue(result.appliedMappings().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    private static MigrationProfile noExternalLibrariesProfile() {
+        MigrationProfile base = java21To17Profile();
+        ForgeBuildProfile build = new ForgeBuildProfile(
+                "8.10",
+                "[6.0,6.2)",
+                "47.4.28",
+                "official",
+                "1.20.1",
+                "[1.20.1,1.21)",
+                "[47,)",
+                "[47,)",
+                "1.0.0-forge-1.20.1",
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                true,
+                List.of()
+        );
+        return new MigrationProfile(
+                base.id(),
+                base.name(),
+                base.source(),
+                base.target(),
+                base.javaSource(),
+                base.javaTarget(),
+                base.symbolMappings(),
+                base.manualGates(),
+                base.projectLayout(),
+                build
+        );
+    }
+
 }
