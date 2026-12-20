@@ -2366,18 +2366,18 @@ class JavaAstTransformerTest {
 
         assertTrue(registrations.stream()
                 .anyMatch(api -> api.contains("symbol=example.TestMod.STORED_FLUID")
-                        && api.contains("id=\\"stored_fluid\\"")
+                        && api.contains("id=\"stored_fluid\"")
                         && api.contains("persistentCodec=Codec.INT")
                         && api.contains("networkCodec=ByteBufCodecs.VAR_INT")));
         assertTrue(registrations.stream()
                 .anyMatch(api -> api.contains("symbol=example.TestMod.local")
-                        && api.contains("id=\\"local_counter\\"")
+                        && api.contains("id=\"local_counter\"")
                         && api.contains("persistentCodec=Codec.LONG")));
         assertEquals(7, accesses.size());
         assertTrue(accesses.stream()
                 .anyMatch(api -> api.contains("operation=ItemStack.get")
                         && api.contains("component=example.TestMod.STORED_FLUID")
-                        && api.contains("registrationId=\\"stored_fluid\\"")));
+                        && api.contains("registrationId=\"stored_fluid\"")));
         assertTrue(accesses.stream()
                 .anyMatch(api -> api.contains("operation=ItemStack.getOrDefault")
                         && api.contains("defaultValue=0")));
@@ -2390,7 +2390,7 @@ class JavaAstTransformerTest {
                 .anyMatch(api -> api.contains("operation=ItemStack.update")
                         && api.contains("defaultValue=0")));
         assertTrue(accesses.stream()
-                .anyMatch(api -> api.contains("registrationId=\\"local_counter\\"")
+                .anyMatch(api -> api.contains("registrationId=\"local_counter\"")
                         && api.contains("value=7L")));
         assertTrue(result.unresolvedApis().stream()
                 .noneMatch(api -> api.contains("operation=Other.get")));
