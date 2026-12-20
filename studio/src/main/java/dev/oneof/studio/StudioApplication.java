@@ -973,6 +973,7 @@ public final class StudioApplication extends JFrame {
         busy = value;
         if (!message.isBlank()) setStatus(message, ORANGE);
         portButton.setText(value ? "Porting…" : "Port to Forge");
+        updateLandingState();
         progressBar.setVisible(value);
         setCursor(value
                 ? java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.WAIT_CURSOR)
