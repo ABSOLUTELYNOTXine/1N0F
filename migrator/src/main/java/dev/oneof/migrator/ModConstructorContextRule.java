@@ -133,7 +133,7 @@ final class ModConstructorContextRule {
                     }
                     fragment.setInitializer(initializer);
                     VariableDeclarationStatement local = ast.newVariableDeclarationStatement(fragment);
-                    local.setType((org.eclipse.jdt.core.dom.Type) ASTNode.copySubtree(ast, parameter.typeNode()));
+                    local.setType(localType(ast, parameter));
                     if (parameter.isFinal()) {
                         local.modifiers().add(ast.newModifier(Modifier.ModifierKeyword.FINAL_KEYWORD));
                     }
@@ -156,6 +156,17 @@ final class ModConstructorContextRule {
         }
 
         return new Result(List.copyOf(applied), List.copyOf(unresolved));
+    }
+
+    private static org.eclipse.jdt.core.dom.Type localType(AST ast, InjectedParameter parameter) {
+        if (parameter.typeNode() instanceof org.eclipse.jdt.core.dom.SimpleType simpleType
+                && simpleType.getName().getFullyQualifiedName().equals(parameter.sourceType())) {
+            String targetType = parameter.sourceType().equals(SOURCE_EVENT_BUS)
+                    ? "net.minecraftforge.eventbus.api.IEventBus"
+                    : "net.minecraftforge.api.distmarker.Dist";
+            return ast.newSimpleType(ast.newName(targetType));
+        }
+        return (org.eclipse.jdt.core.dom.Type) ASTNode.copySubtree(ast, parameter.typeNode());
     }
 
     private static String qualifiedTypeName(String typeName, CompilationUnit unit) {
