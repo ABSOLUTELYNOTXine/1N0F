@@ -92,6 +92,39 @@ class DataComponentProjectLinkRuleTest {
     }
 
     @Test
+    void treatsFullyConvertedSameFileComponentAccessAsHandled() {
+        String source = """
+                package example.content;
+                import com.mojang.serialization.Codec;
+                import net.minecraft.core.component.DataComponentType;
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.network.codec.ByteBufCodecs;
+                import net.minecraft.world.item.ItemStack;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+
+                final class SameFileComponents {
+                    private static final DeferredRegister.DataComponents COMPONENTS =
+                            DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, "example");
+                    static final DataComponentType<Integer> ENERGY = COMPONENTS.registerComponentType(
+                            "energy", builder -> builder.persistent(Codec.INT)
+                                    .networkSynchronized(ByteBufCodecs.VAR_INT));
+
+                    void read(ItemStack stack) {
+                        stack.get(ENERGY);
+                        stack.set(ENERGY, 17);
+                    }
+                }
+                """;
+
+        List<MigrationFinding> findings = new DataComponentProjectLinkRule().analyze(List.of(
+                new DataComponentProjectLinkRule.SourceFile(
+                        "src/main/java/example/content/SameFileComponents.java", source)
+        ), profile());
+
+        assertTrue(findings.isEmpty(), findings.toString());
+    }
+
+    @Test
     void reportsAmbiguousStaticWildcardComponentReferencesInsteadOfGuessing() {
         String firstRegistration = """
                 package example.first;

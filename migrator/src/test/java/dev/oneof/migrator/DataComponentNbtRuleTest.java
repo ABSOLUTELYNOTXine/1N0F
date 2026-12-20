@@ -2,6 +2,7 @@ package dev.oneof.migrator;
 
 import dev.oneof.core.model.EnvironmentDescriptor;
 import dev.oneof.core.model.MigrationProfile;
+import dev.oneof.core.model.ManualGate;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -25,7 +26,13 @@ class DataComponentNbtRuleTest {
                         "CONSERVATIVE",
                         "Test registration holder import mapping"
                 )),
-                List.of()
+                List.of(new ManualGate(
+                        "minecraft-data-components",
+                        "Minecraft Data Components",
+                        "BLOCKED",
+                        List.of("DataComponentType", "DataComponents", "DataComponentPatch"),
+                        "Test manual gate."
+                ))
         );
     }
 
@@ -66,6 +73,7 @@ class DataComponentNbtRuleTest {
 
         assertTrue(result.parseErrors().isEmpty(), result.parseErrors().toString());
         assertTrue(result.unresolvedApis().isEmpty(), result.unresolvedApis().toString());
+        assertTrue(result.gateMatches().isEmpty(), result.gateMatches().toString());
         assertTrue(result.source().contains("oneof.generated.DataComponentNbt.Key<Integer>"));
         assertTrue(result.source().contains("DataComponentNbt.key(\"example.content.EnergyComponents#energy\", Codec.INT)"));
         assertTrue(result.source().contains("DataComponentNbt.get(stack, ENERGY)"));
@@ -111,6 +119,7 @@ class DataComponentNbtRuleTest {
         assertTrue(result.source().contains("stack.get(LABEL)"));
         assertTrue(result.appliedMappings().stream()
                 .noneMatch(mapping -> mapping.startsWith(DataComponentNbtSupport.MAPPING_PREFIX)));
+        assertTrue(result.gateMatches().stream().anyMatch(match -> match.contains("DataComponentType")));
     }
 
     @Test

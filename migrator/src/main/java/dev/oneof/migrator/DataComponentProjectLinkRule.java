@@ -7,12 +7,16 @@ import org.eclipse.jdt.core.compiler.IProblem;
 import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.ASTParser;
 import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 final class DataComponentProjectLinkRule {
@@ -24,6 +28,7 @@ final class DataComponentProjectLinkRule {
 
         List<ParsedSource> parsedSources = new ArrayList<>();
         List<LocatedRegistration> locatedRegistrations = new ArrayList<>();
+        Map<String, List<String>> registrationUnresolvedBySource = new HashMap<>();
         DataComponentRegistrationRule registrationRule = new DataComponentRegistrationRule();
 
         for (SourceFile sourceFile : sourceFiles) {
@@ -33,6 +38,7 @@ final class DataComponentProjectLinkRule {
             }
             parsedSources.add(new ParsedSource(sourceFile, unit));
             DataComponentRegistrationRule.Result registrationResult = registrationRule.apply(unit, profile);
+            registrationUnresolvedBySource.put(sourceFile.relativePath(), registrationResult.unresolvedApis());
             for (DataComponentRegistrationRule.Registration registration : registrationResult.registrations()) {
                 locatedRegistrations.add(new LocatedRegistration(sourceFile.relativePath(), registration));
             }
@@ -56,9 +62,31 @@ final class DataComponentProjectLinkRule {
 
         List<MigrationFinding> findings = new ArrayList<>();
         DataComponentUsageRule usageRule = new DataComponentUsageRule();
+        Map<String, Set<String>> convertedKeysBySource = new HashMap<>();
         for (ParsedSource parsed : parsedSources) {
             DataComponentUsageRule.Result usageResult =
                     usageRule.apply(parsed.unit(), profile, allRegistrations);
+
+            List<DataComponentRegistrationRule.Registration> localRegistrations = locatedRegistrations.stream()
+                    .filter(located -> located.relativePath().equals(parsed.sourceFile().relativePath()))
+                    .map(LocatedRegistration::registration)
+                    .toList();
+            List<String> unresolvedForSource = new ArrayList<>(
+                    registrationUnresolvedBySource.getOrDefault(parsed.sourceFile().relativePath(), List.of()));
+            unresolvedForSource.addAll(usageResult.unresolvedApis());
+            DataComponentNbtRule.Result conversion = new DataComponentNbtRule().apply(
+                    parsed.unit(),
+                    profile,
+                    localRegistrations,
+                    usageResult.customAccesses(),
+                    unresolvedForSource,
+                    ASTRewrite.create(parsed.unit().getAST())
+            );
+            Set<String> locallyConverted = conversion.specializedApisHandled()
+                    && conversion.unresolvedApis().isEmpty()
+                    ? conversion.convertedRegistrationKeys()
+                    : Set.of();
+            convertedKeysBySource.put(parsed.sourceFile().relativePath(), locallyConverted);
 
             for (DataComponentUsageRule.CustomAccess access : usageResult.customAccesses()) {
                 List<LocatedAccess> accesses = linkedAccesses.get(access.registration());
@@ -109,6 +137,15 @@ final class DataComponentProjectLinkRule {
                             + " ItemStack." + access.access().operation())
                     .distinct()
                     .collect(Collectors.joining("; "));
+            boolean allAccessesLocal = accesses.stream()
+                    .allMatch(access -> access.relativePath().equals(located.relativePath()));
+            boolean convertedInOwnerFile = convertedKeysBySource
+                    .getOrDefault(located.relativePath(), Set.of())
+                    .contains(DataComponentNbtSupport.registrationKey(registration));
+            if (allAccessesLocal && convertedInOwnerFile) {
+                continue;
+            }
+
             findings.add(new MigrationFinding(
                     MigrationFinding.Severity.BLOCKER,
                     "DATA_COMPONENT_PROJECT_LINKED",
@@ -117,8 +154,7 @@ final class DataComponentProjectLinkRule {
                             + "; persistence codec=" + registration.persistentCodec()
                             + "; network codec=" + registration.networkCodec()
                             + ". Linked ItemStack access sites (" + accesses.size() + "): " + usageSummary
-                            + ". This is a cross-file inventory only; an NBT adapter must still preserve "
-                            + "the codec, type checks, absence/default behavior, patch semantics, copying and synchronization.",
+                            + ". This registration has references outside the verified same-file NBT adapter or its access set remains unsupported. Cross-file references, other codecs and bulk patch semantics remain manual.",
                     located.relativePath(),
                     registration.displayName() + " -> " + registration.id()
             ));

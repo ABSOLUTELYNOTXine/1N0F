@@ -193,8 +193,18 @@ public final class JavaAstTransformer {
                 return true;
             }
         });
+        boolean customDataComponentGateCovered = dataComponentNbtResult.specializedApisHandled()
+                && dataComponentRegistrationResult.unresolvedApis().isEmpty()
+                && dataComponentInventory.unresolvedApis().isEmpty()
+                && dataComponentNbtResult.unresolvedApis().isEmpty()
+                && dataComponentResult.unresolvedApis().isEmpty();
         for (ManualGate gate : profile.manualGates()) {
             for (String identifier : gate.identifiers()) {
+                if (customDataComponentGateCovered
+                        && gate.id().equals("minecraft-data-components")
+                        && (identifier.equals("DataComponentType") || identifier.equals("DataComponents"))) {
+                    continue;
+                }
                 if (identifiers.contains(identifier)) {
                     gateMatches.add(gate.id() + ": " + gate.title() + " (" + identifier + ")");
                 }

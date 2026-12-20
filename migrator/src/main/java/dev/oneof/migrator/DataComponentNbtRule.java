@@ -129,6 +129,7 @@ final class DataComponentNbtRule {
         boolean specializedApisHandled = !registrations.isEmpty()
                 && convertedKeys.size() == registrations.size()
                 && holderStructureRemoved
+                && !hasExternalDataComponentsReferences(unit)
                 && unresolved.isEmpty();
         return new Result(applied, unresolved, convertedKeys, specializedApisHandled);
     }
@@ -246,18 +247,56 @@ final class DataComponentNbtRule {
         return valid[0];
     }
 
+    private static boolean hasExternalDataComponentsReferences(CompilationUnit unit) {
+        boolean[] externalUse = {false};
+        unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(SimpleName node) {
+                if (!node.getIdentifier().equals("DataComponents")) {
+                    return true;
+                }
+                for (ASTNode current = node; current != null; current = current.getParent()) {
+                    if (current instanceof ImportDeclaration declaration) {
+                        String importedName = declaration.getName().getFullyQualifiedName();
+                        if (importedName.equals(
+                                "net.neoforged.neoforge.registries.DeferredRegister.DataComponents")) {
+                            return true;
+                        }
+                        externalUse[0] = true;
+                        return false;
+                    }
+                    if (current instanceof FieldDeclaration field
+                            && isDataComponentsRegisterType(field.getType(), unit)) {
+                        return true;
+                    }
+                }
+                externalUse[0] = true;
+                return false;
+            }
+        });
+        return externalUse[0];
+    }
+
     private static void removeDataComponentTypeImport(CompilationUnit unit, ASTRewrite rewrite,
                                                        Set<SimpleType> convertedRawTypes,
                                                        List<String> unresolved) {
         boolean[] externalUse = {false};
         unit.accept(new ASTVisitor() {
             @Override
-            public boolean visit(SimpleType node) {
-                if (node.getName().getFullyQualifiedName().endsWith("DataComponentType")
-                        && !convertedRawTypes.contains(node)) {
-                    externalUse[0] = true;
+            public boolean visit(SimpleName node) {
+                if (!node.getIdentifier().equals("DataComponentType")) {
+                    return true;
                 }
-                return true;
+                for (ASTNode current = node; current != null; current = current.getParent()) {
+                    if (current instanceof ImportDeclaration) {
+                        return true;
+                    }
+                    if (current instanceof SimpleType simpleType && convertedRawTypes.contains(simpleType)) {
+                        return true;
+                    }
+                }
+                externalUse[0] = true;
+                return false;
             }
         });
         for (Object value : unit.imports()) {
