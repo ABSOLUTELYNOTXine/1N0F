@@ -114,7 +114,7 @@ public final class StudioApplication extends JFrame {
     private final JLabel javaValue = metricValue();
     private final JLabel mappingValue = metricValue();
     private final JPanel metricsStrip = new JPanel(new GridLayout(1, 4, 0, 0));
-    private final JLabel analysisSummary = label("Not analyzed", 11, SECONDARY, Font.PLAIN);
+    private final JLabel analysisSummary = label("No project", 11, SECONDARY, Font.PLAIN);
 
     private final JButton browseButton = secondaryButton("Browse");
     private final JButton clearButton = secondaryButton("Clear");
@@ -144,7 +144,7 @@ public final class StudioApplication extends JFrame {
     private final JButton copySelectedFilePathButton = secondaryButton("Copy path");
     private final JButton copyReportButton = secondaryButton("Copy report");
     private final JButton openReportButton = secondaryButton("Open report");
-    private final JTextField findingsFilterField = searchField("Search findings");
+    private final JTextField findingsFilterField = searchField("Search issues");
     private final JTextField filesFilterField = searchField("Search project files");
     private final List<MigrationFinding> displayedFindings = new ArrayList<>();
     private final List<ProjectFile> displayedFiles = new ArrayList<>();
@@ -447,7 +447,7 @@ public final class StudioApplication extends JFrame {
         JPanel listHeader = new JPanel();
         listHeader.setOpaque(false);
         listHeader.setLayout(new BoxLayout(listHeader, BoxLayout.Y_AXIS));
-        listHeader.add(label("Findings", 15, TEXT, Font.BOLD));
+        listHeader.add(label("Issues", 15, TEXT, Font.BOLD));
 
         JPanel headerRow = new JPanel(new BorderLayout(10, 0));
         headerRow.setOpaque(false);
@@ -1251,7 +1251,7 @@ public final class StudioApplication extends JFrame {
         activityArea.setCaretPosition(0);
         findingsFilterField.setText("");
         filesFilterField.setText("");
-        analysisSummary.setText("Not analyzed");
+        analysisSummary.setText("No project");
         updateActions();
     }
 

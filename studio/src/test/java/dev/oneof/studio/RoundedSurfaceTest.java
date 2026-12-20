@@ -56,6 +56,7 @@ class RoundedSurfaceTest {
             scroll.paint(graphics);
             graphics.dispose();
 
+            assertEquals(Color.RED.getRGB(), image.getRGB(60, 40));
             assertNotEquals(Color.RED.getRGB(), image.getRGB(0, 0));
         });
     }
