@@ -94,12 +94,13 @@ public final class JavaAstTransformer {
                         unit, profile, dataComponentRegistrationResult.registrations());
         DataComponentNbtRule.Result dataComponentNbtResult = new DataComponentNbtRule().apply(
                 unit, profile, dataComponentRegistrationResult.registrations(),
-                dataComponentInventory.customAccesses(), rewrite);
+                dataComponentInventory.customAccesses(), dataComponentInventory.unresolvedApis(), rewrite);
         appliedMappings.addAll(dataComponentNbtResult.appliedMappings());
         unresolvedApis.addAll(dataComponentNbtResult.unresolvedApis());
         DataComponentUsageRule.Result dataComponentResult =
                 new DataComponentUsageRule().apply(
-                        unit, profile, dataComponentRegistrationResult.registrations(), rewrite);
+                        unit, profile, dataComponentRegistrationResult.registrations(), rewrite,
+                        dataComponentNbtResult.convertedRegistrationKeys());
         unresolvedApis.addAll(dataComponentResult.unresolvedApis());
         ModConstructorContextRule.Result constructorResult =
                 new ModConstructorContextRule().apply(unit, rewrite, profile);

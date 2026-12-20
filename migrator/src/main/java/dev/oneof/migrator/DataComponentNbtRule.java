@@ -27,7 +27,7 @@ import java.util.Set;
 
 final class DataComponentNbtRule {
     Result apply(CompilationUnit unit, MigrationProfile profile, List<Registration> registrations,
-                 List<DataComponentUsageRule.CustomAccess> accesses, ASTRewrite rewrite) {
+                 List<DataComponentUsageRule.CustomAccess> accesses, List<String> inventoryUnresolved, ASTRewrite rewrite) {
         if (!MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile)
                 || registrations.isEmpty() || accesses.isEmpty()) {
             return new Result(List.of(), List.of(), Set.of());
@@ -46,6 +46,18 @@ final class DataComponentNbtRule {
                             .equals(DataComponentNbtSupport.registrationKey(access.registration())))
                     .toList();
             if (componentAccesses.isEmpty()) {
+                continue;
+            }
+            boolean unresolvedReference = inventoryUnresolved.stream().anyMatch(message ->
+                    message.contains(registration.displayName())
+                            || message.contains("holder name " + registration.fieldName() + " is shadowed"));
+            if (unresolvedReference) {
+                addUnique(unresolved, "NeoForge DataComponentType registration at line " + registration.line()
+                        + ": symbol=" + registration.displayName()
+                        + ", id=" + registration.id()
+                        + ", persistentCodec=" + registration.persistentCodec()
+                        + ", networkCodec=" + registration.networkCodec()
+                        + "; one or more references are shadowed or unresolved, so the registration is not rewritten.");
                 continue;
             }
             if (!DataComponentNbtSupport.supports(registration)) {
@@ -73,7 +85,7 @@ final class DataComponentNbtRule {
                         + " must be a field registration with a literal string ID.");
                 continue;
             }
-            FieldDeclaration field = (FieldDeclaration) fragment.getParent().getParent();
+            FieldDeclaration field = (FieldDeclaration) fragment.getParent();
             if (!(field.getType() instanceof ParameterizedType componentType)
                     || componentType.typeArguments().size() != 1
                     || !isDataComponentType(componentType.getType())) {

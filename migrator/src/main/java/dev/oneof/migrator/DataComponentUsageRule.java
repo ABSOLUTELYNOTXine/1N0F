@@ -53,6 +53,16 @@ final class DataComponentUsageRule {
             List<DataComponentRegistrationRule.Registration> registrations,
             ASTRewrite rewrite
     ) {
+        return apply(unit, profile, registrations, rewrite, Set.of());
+    }
+
+    Result apply(
+            CompilationUnit unit,
+            MigrationProfile profile,
+            List<DataComponentRegistrationRule.Registration> registrations,
+            ASTRewrite rewrite,
+            Set<String> convertedRegistrationKeys
+    ) {
         if (!MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile)) {
             return new Result(List.of());
         }
@@ -128,7 +138,9 @@ final class DataComponentUsageRule {
                             customRegistration, operation, unit.getLineNumber(node.getStartPosition()),
                             component.toString(), arguments.size(), supportedShape
                     ));
-                    if (rewrite != null && DataComponentNbtSupport.supports(customRegistration) && supportedShape) {
+                    boolean registrationConverted = convertedRegistrationKeys.contains(
+                            DataComponentNbtSupport.registrationKey(customRegistration));
+                    if (rewrite != null && registrationConverted && supportedShape) {
                         MethodInvocation adapterCall = ast.newMethodInvocation();
                         adapterCall.setExpression(ast.newName(DataComponentNbtSupport.HELPER));
                         adapterCall.setName(ast.newSimpleName(operation));
@@ -138,7 +150,7 @@ final class DataComponentUsageRule {
                         }
                         rewrite.replace(node, adapterCall, null);
                         convertedAccesses[0]++;
-                    } else if (!DataComponentNbtSupport.supports(customRegistration) || !supportedShape) {
+                    } else if (rewrite != null && (!registrationConverted || !supportedShape)) {
                         addUnique(unresolved, "Minecraft Custom DataComponent access at line "
                                 + unit.getLineNumber(node.getStartPosition())
                                 + ": operation=ItemStack." + operation
