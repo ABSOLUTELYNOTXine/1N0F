@@ -2065,12 +2065,17 @@ class JavaAstTransformerTest {
                                 .executesOn(net.neoforged.neoforge.network.registration.HandlerThread.NETWORK)
                                 .playToServer(ServerPayload.TYPE, ServerPayload.STREAM_CODEC, ServerPayload::handle);
                     }
+
+                    void unrelated(Object registrar) {
+                        registrar.playToClient(null, null, null);
+                    }
                 }
                 """;
 
         var result = new JavaAstTransformer().transform(source, profile);
 
         assertEquals(source, result.source());
+        assertEquals(2, result.unresolvedApis().size());
         assertTrue(result.unresolvedApis().stream()
                 .anyMatch(api -> api.contains("route=PLAY_CLIENTBOUND")
                         && api.contains("payloadType=ClientPayload.TYPE")
