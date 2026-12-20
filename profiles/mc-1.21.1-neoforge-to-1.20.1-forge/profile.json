@@ -242,6 +242,10 @@
       "META-INF/accesstransformer.cfg",
       "subterrous.mixins.json",
       "subterrous.neoforge.mixins.json"
+    ],
+    "excludedOptionalSourcePaths": [
+      "common/src/main/java/net/hecco/subterrous/definition/compat/jei",
+      "neoforge/src/main/java/net/hecco/subterrous/mixin/sodium"
     ]
   },
   "forgeBuild": {

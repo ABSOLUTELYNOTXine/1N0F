@@ -73,13 +73,16 @@ jobs:
           .\\gradlew.bat :cli:run --args="$arguments"
           $migrationExitCode = $LASTEXITCODE
           if (!(Test-Path $output)) {
-            throw "Subterrous source assembly command failed with exit code $migrationExitCode and did not create output."
+            throw "Subterrous source migration failed with exit code $migrationExitCode and did not create output."
           }
-          if ($migrationExitCode -ne 0 -and $migrationExitCode -ne 4) {
-            throw "Subterrous source migration failed with exit code $migrationExitCode."
+          $migrationReportPath = Join-Path $output "1N0F-MIGRATION-REPORT.md"
+          $targetBuildReportPath = Join-Path $output "1N0F-BUILD-REPORT.md"
+          if (!(Test-Path $migrationReportPath) -or !(Test-Path $targetBuildReportPath)) {
+            throw "The CLI did not preserve both migration and target-build reports."
           }
-          if ($migrationExitCode -eq 4 -and !(Test-Path (Join-Path $output "1N0F-BUILD-REPORT.md"))) {
-            throw "CLI reported a target build failure without preserving a build report."
+          $targetBuildReport = Get-Content $targetBuildReportPath -Raw
+          if ($migrationExitCode -ne 0 -and !$targetBuildReport.Contains("Result: **FAILED**")) {
+            throw "The CLI returned a non-zero exit code before recording a target JAR build failure."
           }
 
 

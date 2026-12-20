@@ -28,7 +28,14 @@ class ProfileLoaderTest {
             throw new IOException("Could not locate bundled profile from the test working directory.");
         }
         try (var input = Files.newInputStream(bundledProfile)) {
-            assertDoesNotThrow(() -> new ProfileLoader().load(input));
+            MigrationProfile profile = assertDoesNotThrow(() -> new ProfileLoader().load(input));
+            assertTrue(profile.forgeBuild().noExternalLibraries());
+            assertTrue(profile.forgeBuild().excludedSourceDependencyCoordinates().contains(
+                    "curse.maven:jei-238222:7420587"));
+            assertTrue(profile.projectLayout().excludedOptionalSourcePaths().contains(
+                    "common/src/main/java/net/hecco/subterrous/definition/compat/jei"));
+            assertTrue(profile.projectLayout().excludedOptionalSourcePaths().contains(
+                    "neoforge/src/main/java/net/hecco/subterrous/mixin/sodium"));
         }
     }
 
