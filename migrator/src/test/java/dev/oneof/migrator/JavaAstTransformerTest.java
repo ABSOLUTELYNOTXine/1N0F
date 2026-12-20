@@ -1802,6 +1802,88 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void mapsVerifiedFmlLifecycleEventsAndInterModCommsTypes() {
+        MigrationProfile profile = registryProfile(List.of(
+                new SymbolMapping(
+                        "net.neoforged.fml.InterModComms",
+                        "net.minecraftforge.fml.InterModComms",
+                        "CONSERVATIVE",
+                        "Matching IMC sendTo, getMessages, and IMCMessage record accessors."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.fml.event.lifecycle.FMLDedicatedServerSetupEvent",
+                        "net.minecraftforge.fml.event.lifecycle.FMLDedicatedServerSetupEvent",
+                        "CONSERVATIVE",
+                        "Matching dedicated-server lifecycle event type and inherited enqueueWork API."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent",
+                        "net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent",
+                        "CONSERVATIVE",
+                        "Matching load-complete lifecycle event type."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.fml.event.lifecycle.InterModEnqueueEvent",
+                        "net.minecraftforge.fml.event.lifecycle.InterModEnqueueEvent",
+                        "CONSERVATIVE",
+                        "Matching inter-mod enqueue event type and inherited parallel-dispatch API."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.fml.event.lifecycle.InterModProcessEvent",
+                        "net.minecraftforge.fml.event.lifecycle.InterModProcessEvent",
+                        "CONSERVATIVE",
+                        "Matching inter-mod process event type and inherited IMC stream API."
+                )
+        ));
+        String source = """
+                package example;
+                import net.neoforged.fml.InterModComms;
+                import net.neoforged.fml.event.lifecycle.FMLDedicatedServerSetupEvent;
+                import net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent;
+                import net.neoforged.fml.event.lifecycle.InterModEnqueueEvent;
+                import net.neoforged.fml.event.lifecycle.InterModProcessEvent;
+                import java.util.stream.Stream;
+
+                final class Example {
+                    void enqueue(InterModEnqueueEvent event) {
+                        InterModComms.sendTo("target", "example", () -> "message");
+                    }
+
+                    Stream<InterModComms.IMCMessage> process(InterModProcessEvent event) {
+                        return event.getIMCStream(method -> method.equals("example"));
+                    }
+
+                    void dedicatedSetup(FMLDedicatedServerSetupEvent event) {
+                        event.enqueueWork(() -> {});
+                    }
+
+                    void loadingComplete(FMLLoadCompleteEvent event) {
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("import net.minecraftforge.fml.InterModComms;"));
+        assertTrue(result.source().contains(
+                "import net.minecraftforge.fml.event.lifecycle.FMLDedicatedServerSetupEvent;"));
+        assertTrue(result.source().contains(
+                "import net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent;"));
+        assertTrue(result.source().contains(
+                "import net.minecraftforge.fml.event.lifecycle.InterModEnqueueEvent;"));
+        assertTrue(result.source().contains(
+                "import net.minecraftforge.fml.event.lifecycle.InterModProcessEvent;"));
+        assertTrue(result.source().contains("InterModComms.sendTo("));
+        assertTrue(result.source().contains("event.getIMCStream("));
+        assertTrue(result.source().contains("event.enqueueWork("));
+        assertEquals(5, result.appliedMappings().stream()
+                .filter(mapping -> mapping.contains("net.neoforged.fml"))
+                .count());
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void mapsRegisterEventAndModBusBaseTypesWithoutChangingRegistrationCalls() {
         MigrationProfile profile = registryProfile(List.of(
                 new SymbolMapping(
