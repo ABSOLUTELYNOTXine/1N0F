@@ -16,7 +16,7 @@ import org.eclipse.jdt.core.dom.SimpleType;
 import org.eclipse.jdt.core.dom.Statement;
 import org.eclipse.jdt.core.dom.Type;
 import org.eclipse.jdt.core.dom.TypeDeclaration;
-import org.eclipse.jdt.core.dom.TypeMethodReference;
+import org.eclipse.jdt.core.dom.CreationReference;
 import org.eclipse.jdt.core.dom.WildcardType;
 import org.eclipse.jdt.core.dom.Comment;
 import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
@@ -113,8 +113,8 @@ final class DiodeBlockCodecRule {
                 || invocation.getExpression() != null
                 || !invocation.getName().getIdentifier().equals("simpleCodec")
                 || invocation.arguments().size() != 1
-                || !(invocation.arguments().get(0) instanceof TypeMethodReference constructorReference)
-                || !constructorReference.getName().getIdentifier().equals("new")
+                || !(invocation.arguments().get(0) instanceof CreationReference constructorReference)
+                || !constructorReference.typeArguments().isEmpty()
                 || !(constructorReference.getType() instanceof SimpleType constructorType)) {
             return false;
         }
