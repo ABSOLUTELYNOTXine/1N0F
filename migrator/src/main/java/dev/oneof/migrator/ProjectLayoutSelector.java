@@ -22,7 +22,7 @@ public final class ProjectLayoutSelector {
     public Selection select(ProjectSnapshot snapshot, ProjectLayoutProfile layout) {
         if (!layout.roleBased()) {
             List<SelectedFile> files = snapshot.files().stream()
-                    .map(file -> new SelectedFile(file, file.relativePath()))
+                    .map(file -> new SelectedFile(file, file.relativePath(), file.kind() == FileKind.JAVA))
                     .toList();
             return new Selection(files, List.of(), List.of(), List.of());
         }
@@ -74,21 +74,39 @@ public final class ProjectLayoutSelector {
                 continue;
             }
 
-            String destination = destinationFor(file, module, layout, findings);
+            Destination destination = destinationFor(file, module, layout, findings);
             if (destination == null) {
-                continue;
-            }
-            String collisionKey = destination.toLowerCase(Locale.ROOT);
-            SelectedFile candidate = new SelectedFile(file, destination);
-            SelectedFile previous = destinations.putIfAbsent(collisionKey, candidate);
-            if (previous != null && !previous.sourceFile().sha256().equals(file.sha256())) {
                 findings.add(finding(
                         MigrationFinding.Severity.BLOCKER,
-                        "SOURCE_OUTPUT_COLLISION",
-                        "Two selected source files map to the same target path with different contents.",
+                        "SOURCE_FILE_NOT_ACCOUNTED_FOR",
+                        "The selected file could not be assigned to a target path or a manual-input path.",
                         file.relativePath(),
-                        previous.sourceFile().relativePath() + " -> " + previous.outputPath()
+                        module.role().name()
                 ));
+                continue;
+            }
+
+            String collisionKey = destination.path().toLowerCase(Locale.ROOT);
+            SelectedFile candidate = new SelectedFile(file, destination.path(), destination.transformJava());
+            SelectedFile previous = destinations.putIfAbsent(collisionKey, candidate);
+            if (previous != null) {
+                if (!previous.sourceFile().sha256().equals(file.sha256())) {
+                    findings.add(finding(
+                            MigrationFinding.Severity.BLOCKER,
+                            "SOURCE_OUTPUT_COLLISION",
+                            "Two selected source files map to the same target path with different contents.",
+                            file.relativePath(),
+                            previous.sourceFile().relativePath() + " -> " + previous.outputPath()
+                    ));
+                } else {
+                    findings.add(finding(
+                            MigrationFinding.Severity.INFO,
+                            "IDENTICAL_SOURCE_COLLISION_DEDUPED",
+                            "An identical file from another selected module maps to the same target path and is represented once.",
+                            file.relativePath(),
+                            previous.sourceFile().relativePath() + " -> " + previous.outputPath()
+                    ));
+                }
             }
         }
 
@@ -108,7 +126,7 @@ public final class ProjectLayoutSelector {
         return new Selection(selected, sourceModules, omittedModules.stream().sorted().toList(), findings);
     }
 
-    private static String destinationFor(
+    private static Destination destinationFor(
             ProjectFile file,
             ModuleModel module,
             ProjectLayoutProfile layout,
@@ -121,28 +139,15 @@ public final class ProjectLayoutSelector {
 
         if (module.buildFiles().contains(file.relativePath())
                 || moduleRelative.equals("gradle.properties")) {
-            return join("1N0F-MANUAL-INPUTS/build", safeModuleName(module), fileName(moduleRelative));
+            return manualInput(module, moduleRelative, "BUILD_INPUT_RETAINED");
         }
 
         String lower = moduleRelative.toLowerCase(Locale.ROOT);
         if (lower.endsWith("meta-inf/neoforge.mods.toml")) {
-            return join("1N0F-MANUAL-INPUTS/metadata", safeModuleName(module), "META-INF/neoforge.mods.toml");
-        }
-
-        if (file.kind() == FileKind.JAVA || file.kind() == FileKind.KOTLIN) {
-            for (String sourceSet : layout.sourceSets()) {
-                String prefix = "src/" + sourceSet + "/java/";
-                if (moduleRelative.startsWith(prefix)) {
-                    return join(layout.javaDestination(), moduleRelative.substring(prefix.length()));
-                }
-            }
-        }
-
-        for (String sourceSet : layout.sourceSets()) {
-            String prefix = "src/" + sourceSet + "/resources/";
-            if (moduleRelative.startsWith(prefix)) {
-                return join(layout.resourceDestination(), moduleRelative.substring(prefix.length()));
-            }
+            return new Destination(
+                    join("1N0F-MANUAL-INPUTS/metadata", safeModuleName(module), "META-INF/neoforge.mods.toml"),
+                    false
+            );
         }
 
         for (String generatedRoot : layout.generatedResourceRoots()) {
@@ -153,16 +158,74 @@ public final class ProjectLayoutSelector {
                     findings.add(finding(
                             MigrationFinding.Severity.BLOCKER,
                             "GENERATED_SOURCE_NOT_SUPPORTED",
-                            "Generated Java/Kotlin sources require an explicit source-generation migration rule.",
+                            "Generated Java/Kotlin sources are preserved as manual inputs because their generator is not migrated.",
                             file.relativePath(),
                             generatedRoot
                     ));
-                    return null;
+                    return manualInput(module, moduleRelative, "GENERATED_SOURCE_RETAINED");
                 }
-                return join(layout.resourceDestination(), relative);
+                return new Destination(join(layout.resourceDestination(), relative), false);
             }
         }
-        return null;
+
+        if (file.kind() == FileKind.JAVA || file.kind() == FileKind.KOTLIN) {
+            for (String sourceSet : layout.sourceSets()) {
+                String prefix = "src/" + sourceSet + "/java/";
+                if (moduleRelative.startsWith(prefix)) {
+                    if (file.kind() == FileKind.KOTLIN) {
+                        findings.add(finding(
+                                MigrationFinding.Severity.BLOCKER,
+                                "KOTLIN_SOURCE_NOT_SUPPORTED",
+                                "Kotlin source is preserved separately because no Kotlin source transformer or Kotlin Forge build support is configured.",
+                                file.relativePath(),
+                                sourceSet
+                        ));
+                        return manualInput(module, moduleRelative, "KOTLIN_SOURCE_RETAINED");
+                    }
+                    return new Destination(
+                            join(layout.javaDestination(), moduleRelative.substring(prefix.length())),
+                            true
+                    );
+                }
+            }
+
+            findings.add(finding(
+                    MigrationFinding.Severity.BLOCKER,
+                    "UNSELECTED_JAVA_SOURCE_SET",
+                    "Java/Kotlin source is outside the source sets selected by this profile and has been preserved as a manual input.",
+                    file.relativePath(),
+                    ""
+            ));
+            return manualInput(module, moduleRelative, "UNSELECTED_SOURCE_SET_RETAINED");
+        }
+
+        for (String sourceSet : layout.sourceSets()) {
+            String prefix = "src/" + sourceSet + "/resources/";
+            if (moduleRelative.startsWith(prefix)) {
+                return new Destination(
+                        join(layout.resourceDestination(), moduleRelative.substring(prefix.length())),
+                        false
+                );
+            }
+        }
+
+        if (moduleRelative.startsWith("src/")) {
+            findings.add(finding(
+                    MigrationFinding.Severity.BLOCKER,
+                    "UNSELECTED_RESOURCE_SOURCE_SET",
+                    "Resource files are outside the source sets selected by this profile and have been preserved as manual inputs.",
+                    file.relativePath(),
+                    ""
+            ));
+            return manualInput(module, moduleRelative, "UNSELECTED_SOURCE_SET_RETAINED");
+        }
+
+        return manualInput(module, moduleRelative, "SOURCE_FILE_RETAINED_FOR_REVIEW");
+    }
+
+    private static Destination manualInput(ModuleModel module, String moduleRelative, String reason) {
+        String path = join("1N0F-MANUAL-INPUTS/source", safeModuleName(module), moduleRelative);
+        return new Destination(path, false);
     }
 
     private static boolean hasRelevantSource(ProjectSnapshot snapshot, ModuleModel module) {
@@ -218,11 +281,6 @@ public final class ProjectLayoutSelector {
         return root.isEmpty() ? module.name() : root.replace('/', '_');
     }
 
-    private static String fileName(String path) {
-        int separator = path.lastIndexOf('/');
-        return separator < 0 ? path : path.substring(separator + 1);
-    }
-
     private static String join(String first, String second) {
         return normalizeRelativeDirectory(first + "/" + second);
     }
@@ -241,7 +299,13 @@ public final class ProjectLayoutSelector {
         return new MigrationFinding(severity, code, message, path, symbol);
     }
 
-    public record SelectedFile(ProjectFile sourceFile, String outputPath) {
+    private record Destination(String path, boolean transformJava) {
+    }
+
+    public record SelectedFile(ProjectFile sourceFile, String outputPath, boolean transformJava) {
+        public SelectedFile(ProjectFile sourceFile, String outputPath) {
+            this(sourceFile, outputPath, sourceFile.kind() == FileKind.JAVA);
+        }
     }
 
     public record Selection(

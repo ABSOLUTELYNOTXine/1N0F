@@ -115,6 +115,48 @@ class ProjectMigrationServiceTest {
     }
 
     @Test
+    void preservesUnsupportedSelectedSourceAndNonResourceFilesInsteadOfDroppingThem() throws Exception {
+        Path source = createMixedLoaderProject();
+        Path kotlin = source.resolve("common/src/main/kotlin/example/Extra.kt");
+        Path config = source.resolve("common/config/subterrous-extra.json");
+        Files.createDirectories(kotlin.getParent());
+        Files.createDirectories(config.getParent());
+        Files.writeString(kotlin, "package example; class Extra");
+        Files.writeString(config, "{\"setting\":true}");
+
+        var plan = new ProjectMigrationService().plan(source, multiModuleProfile());
+
+        assertTrue(plan.findings().stream().anyMatch(item -> item.code().equals("KOTLIN_SOURCE_NOT_SUPPORTED")));
+        assertTrue(plan.findings().stream().anyMatch(item -> item.code().equals("SOURCE_FILE_RETAINED_FOR_REVIEW")));
+
+        Path output = temporaryDirectory.resolve("preserved-inputs");
+        new ProjectMigrationService().migrate(source, output, multiModuleProfile(), true);
+
+        assertTrue(Files.exists(output.resolve(
+                "1N0F-MANUAL-INPUTS/source/common/src/main/kotlin/example/Extra.kt")));
+        assertTrue(Files.exists(output.resolve(
+                "1N0F-MANUAL-INPUTS/source/common/config/subterrous-extra.json")));
+        assertTrue(Files.readString(output.resolve(
+                "1N0F-MANUAL-INPUTS/source/common/src/main/kotlin/example/Extra.kt")).contains("class Extra"));
+    }
+
+    @Test
+    void blocksDifferentFilesThatMergeToTheSameTargetPath() throws Exception {
+        Path source = createMixedLoaderProject();
+        Path common = source.resolve("common/src/main/java/example/Collision.java");
+        Path neo = source.resolve("neoforge/src/main/java/example/Collision.java");
+        Files.createDirectories(common.getParent());
+        Files.createDirectories(neo.getParent());
+        Files.writeString(common, "package example; final class Collision { int value = 1; }");
+        Files.writeString(neo, "package example; final class Collision { int value = 2; }");
+
+        var plan = new ProjectMigrationService().plan(source, multiModuleProfile());
+
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_OUTPUT_COLLISION") && item.relativePath().contains("Collision.java")));
+    }
+
+    @Test
     void roleBasedSelectionBlocksUnclassifiedModulesWithSourceCode() throws Exception {
         Path source = createMixedLoaderProject();
         Path unknown = source.resolve("mystery/src/main/java/example/Mystery.java");

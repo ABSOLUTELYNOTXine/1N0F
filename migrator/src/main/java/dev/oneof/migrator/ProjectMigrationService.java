@@ -229,7 +229,7 @@ public final class ProjectMigrationService {
             }
             for (ProjectLayoutSelector.SelectedFile selectedFile : selection.files()) {
                 ProjectFile file = selectedFile.sourceFile();
-                if (file.kind() != FileKind.JAVA) {
+                if (file.kind() != FileKind.JAVA || !selectedFile.transformJava()) {
                     continue;
                 }
                 Path sourceFile = sourceRoot.resolve(file.relativePath());
@@ -409,7 +409,7 @@ public final class ProjectMigrationService {
         manifest.append("- Scanned files: ").append(snapshot.files().size()).append('\n');
         manifest.append("- Selected files: ").append(selection.files().size()).append('\n');
         manifest.append("- Selected Java files: ")
-                .append(selection.files().stream().filter(item -> item.sourceFile().kind() == FileKind.JAVA).count())
+                .append(selection.files().stream().filter(item -> item.transformJava()).count())
                 .append("\n\n");
         manifest.append("## Source modules\n\n");
         if (selection.sourceModules().isEmpty()) {
