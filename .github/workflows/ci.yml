@@ -144,7 +144,7 @@ jobs:
           $output = Join-Path (Get-Location).Path "build/integration/Subterrous-working-copy"
           Push-Location $output
           try {
-            .\\gradlew.bat help --no-daemon --stacktrace
+            .\gradlew.bat help --no-daemon --stacktrace
             if ($LASTEXITCODE -ne 0) {
               throw "The generated ForgeGradle project failed Gradle configuration."
             }
