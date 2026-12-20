@@ -10,7 +10,6 @@ import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.MethodInvocation;
 import org.eclipse.jdt.core.dom.Modifier;
 import org.eclipse.jdt.core.dom.ParameterizedType;
-import org.eclipse.jdt.core.dom.QualifiedName;
 import org.eclipse.jdt.core.dom.ReturnStatement;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.SimpleType;
@@ -139,9 +138,6 @@ final class DiodeBlockCodecRule {
         if (type instanceof SimpleType simpleType) {
             String name = simpleType.getName().getFullyQualifiedName();
             return name.equals(qualifiedName) || hasImport && name.equals(simpleName);
-        }
-        if (type instanceof QualifiedName qualifiedNameType) {
-            return qualifiedNameType.getFullyQualifiedName().equals(qualifiedName);
         }
         return false;
     }
