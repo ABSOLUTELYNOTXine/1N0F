@@ -2209,6 +2209,49 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void reportsCustomDataComponentRegistrationNamesAndPersistenceCodecs() {
+        MigrationProfile profile = registryProfile(List.of());
+        String source = """
+                package example;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+                import net.minecraft.core.registries.Registries;
+
+                final class Example {
+                    private static final DeferredRegister.DataComponents COMPONENTS =
+                            DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, "example");
+
+                    static final Object ENERGY = COMPONENTS.registerComponentType(
+                            "energy",
+                            builder -> builder.persistent(ExtraCodecs.NON_NEGATIVE_INT)
+                                    .networkSynchronized(ByteBufCodecs.VAR_INT)
+                    );
+                    static final Object LOCAL_ONLY = COMPONENTS.registerComponentType(
+                            "local_only",
+                            builder -> builder.persistent(Codec.INT)
+                    );
+
+                    void unrelated(Object registry) {
+                        registry.registerComponentType("not_a_component", builder -> builder.persistent(Codec.INT));
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertEquals(2, result.unresolvedApis().size());
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("id=\"energy\"")
+                        && api.contains("persistentCodec=ExtraCodecs.NON_NEGATIVE_INT")
+                        && api.contains("networkCodec=ByteBufCodecs.VAR_INT")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("id=\"local_only\"")
+                        && api.contains("persistentCodec=Codec.INT")
+                        && api.contains("networkCodec=not declared")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void mapsRegisterEventAndModBusBaseTypesWithoutChangingRegistrationCalls() {
         MigrationProfile profile = registryProfile(List.of(
                 new SymbolMapping(
