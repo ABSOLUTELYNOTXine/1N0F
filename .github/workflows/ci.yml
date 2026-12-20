@@ -36,6 +36,65 @@ jobs:
       - name: Exercise project scanner and migration planner
         run: .\gradlew.bat :cli:run --args="plan test-projects/known-imports --profile test-projects/known-imports/profile.json"
 
+      - name: Checkout pinned Subterrous reference workspace
+        uses: actions/checkout@v4
+        with:
+          repository: ABSOLUTELYNOTXine/Subterrous-PORT
+          ref: bd31289d91aa5f88d515562ecbe543268111ed0b
+          path: integration/Subterrous-PORT
+
+      - name: Exercise Subterrous multi-module source assembly
+        shell: pwsh
+        run: |
+          $source = "integration/Subterrous-PORT"
+          $output = "build/integration/Subterrous-working-copy"
+          $originalFile = Join-Path $source "common/src/main/java/net/hecco/subterrous/Subterrous.java"
+          $originalHash = (Get-FileHash $originalFile -Algorithm SHA256).Hash
+
+          .\gradlew.bat :cli:run --args="migrate $source --profile profiles/mc-1.21.1-neoforge-to-1.20.1-forge/profile.json --output $output --allow-manual-gates"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Subterrous source assembly command failed with exit code $LASTEXITCODE"
+          }
+
+          if (!(Test-Path $output)) { throw "Subterrous migration output was not created." }
+          $javaFiles = @(Get-ChildItem (Join-Path $output "src/main/java") -Recurse -File -Filter "*.java")
+          if ($javaFiles.Count -ne 415) {
+            throw "Expected 415 selected Java files from common + NeoForge, found $($javaFiles.Count)."
+          }
+
+          $requiredFiles = @(
+            "src/main/java/net/hecco/subterrous/Subterrous.java",
+            "src/main/java/net/hecco/subterrous/SubterrousNeoforge.java",
+            "1N0F-MANUAL-INPUTS/build/common/build.gradle",
+            "1N0F-MANUAL-INPUTS/build/neoforge/build.gradle",
+            "1N0F-MANUAL-INPUTS/metadata/neoforge/META-INF/neoforge.mods.toml",
+            "1N0F-SOURCE-MANIFEST.md",
+            "1N0F-MIGRATION-REPORT.md"
+          )
+          foreach ($relative in $requiredFiles) {
+            if (!(Test-Path (Join-Path $output $relative))) {
+              throw "Required assembled file is missing: $relative"
+            }
+          }
+
+          $forbiddenFiles = @(
+            "src/main/java/net/hecco/subterrous/SubterrousFabric.java",
+            "src/main/java/net/hecco/subterrous/SubterrousForge.java"
+          )
+          foreach ($relative in $forbiddenFiles) {
+            if (Test-Path (Join-Path $output $relative)) {
+              throw "Excluded/reference code leaked into the Forge source set: $relative"
+            }
+          }
+
+          $manifest = Get-Content (Join-Path $output "1N0F-SOURCE-MANIFEST.md") -Raw
+          foreach ($expected in @("common [COMMON]", "neoforge [NEOFORGE]", "fabric [FABRIC] (fabric)", "Subterrous [FORGE] (.)")) {
+            if (!$manifest.Contains($expected)) { throw "Source manifest is missing module accounting: $expected" }
+          }
+
+          $finalHash = (Get-FileHash $originalFile -Algorithm SHA256).Hash
+          if ($finalHash -ne $originalHash) { throw "The source project was modified during migration." }
+
       - name: Prepare portable folder
         shell: pwsh
         run: |
