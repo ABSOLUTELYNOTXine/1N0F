@@ -139,7 +139,7 @@ public final class ProjectLayoutSelector {
 
         if (module.buildFiles().contains(file.relativePath())
                 || moduleRelative.equals("gradle.properties")) {
-            return manualInput(module, moduleRelative, "BUILD_INPUT_RETAINED");
+            return manualInput(module, moduleRelative);
         }
 
         String lower = moduleRelative.toLowerCase(Locale.ROOT);
@@ -162,7 +162,7 @@ public final class ProjectLayoutSelector {
                             file.relativePath(),
                             generatedRoot
                     ));
-                    return manualInput(module, moduleRelative, "GENERATED_SOURCE_RETAINED");
+                    return manualInput(module, moduleRelative);
                 }
                 return new Destination(join(layout.resourceDestination(), relative), false);
             }
@@ -180,7 +180,7 @@ public final class ProjectLayoutSelector {
                                 file.relativePath(),
                                 sourceSet
                         ));
-                        return manualInput(module, moduleRelative, "KOTLIN_SOURCE_RETAINED");
+                        return manualInput(module, moduleRelative);
                     }
                     return new Destination(
                             join(layout.javaDestination(), moduleRelative.substring(prefix.length())),
@@ -196,7 +196,7 @@ public final class ProjectLayoutSelector {
                     file.relativePath(),
                     ""
             ));
-            return manualInput(module, moduleRelative, "UNSELECTED_SOURCE_SET_RETAINED");
+            return manualInput(module, moduleRelative);
         }
 
         for (String sourceSet : layout.sourceSets()) {
@@ -217,13 +217,20 @@ public final class ProjectLayoutSelector {
                     file.relativePath(),
                     ""
             ));
-            return manualInput(module, moduleRelative, "UNSELECTED_SOURCE_SET_RETAINED");
+            return manualInput(module, moduleRelative);
         }
 
-        return manualInput(module, moduleRelative, "SOURCE_FILE_RETAINED_FOR_REVIEW");
+        findings.add(finding(
+                MigrationFinding.Severity.WARNING,
+                "SOURCE_FILE_PRESERVED_FOR_REVIEW",
+                "This selected module file is outside the target source/resource roots and was preserved as a manual input.",
+                moduleRelative,
+                module.role().name()
+        ));
+        return manualInput(module, moduleRelative);
     }
 
-    private static Destination manualInput(ModuleModel module, String moduleRelative, String reason) {
+    private static Destination manualInput(ModuleModel module, String moduleRelative) {
         String path = join("1N0F-MANUAL-INPUTS/source", safeModuleName(module), moduleRelative);
         return new Destination(path, false);
     }

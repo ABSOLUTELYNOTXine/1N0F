@@ -71,7 +71,7 @@ public final class ProjectMigrationService {
         for (ProjectLayoutSelector.SelectedFile selectedFile : selection.files()) {
             ProjectFile file = selectedFile.sourceFile();
             Path filePath = snapshot.root().resolve(file.relativePath());
-            if (file.kind() == FileKind.JAVA) {
+            if (file.kind() == FileKind.JAVA && selectedFile.transformJava()) {
                 selectedJavaFiles++;
                 String source = Files.readString(filePath, StandardCharsets.UTF_8);
                 JavaAstTransformer.TransformResult result = transformer.transform(source, profile);
