@@ -50,6 +50,14 @@ Loader matching accepts the production profile labels `NeoForge 21.1.x` and `For
 
 These rules do not transform Data Components, payload protocols, constructor-injected mod contexts, full event routing, Gradle plugins, world generation, rendering APIs, mixins, access transformers, or arbitrary code.
 
+## Adaptive migration planner
+
+The migrator includes a local feed-forward strategy ranker with a fixed 128-feature input, two 64-unit tanh hidden layers, and one sigmoid output per strategy family. The input is derived from the selected project model: module roles, Java/resource counts, Gradle/build metadata, detected API families, data-pack/worldgen/mixin signals, and existing blockers. A small curated expert fixture corpus bootstraps the model with deterministic backpropagation training on first use. Its measured training loss is useful for regression tests only; it is not a validation score and does not establish generalization to unseen mods.
+
+The neural output ranks candidate work only when corresponding evidence exists. The ranker cannot authorize a transformation, suppress a blocker, select an unverified adapter, or change AST preconditions. Existing rule providers remain responsible for exact semantic matching and atomicity. Current integration emits strategy priorities and training metadata into the normal migration findings.
+
+Project Java AST transformations run concurrently in a fixed worker pool. By default the pool may use all detected logical processors; the oneof.cpu.workers system property or ONEOF_CPU_WORKERS environment variable can cap it. Each task owns one selected source file and writes only its corresponding staged output. Planning/scanning and Gradle's own build parallelism remain separate controls. A later training phase must learn from recorded BUILT/RUNTIME_CHECKED/PARITY_VALIDATED outcomes, not from an assumed-success TRANSFORMED copy.
+
 ## Target build model
 A profile may declare a ForgeBuildProfile with an exact Gradle wrapper version, ForgeGradle plugin selector, Forge version, mappings, Minecraft/Forge/loader ranges, mod version override, explicitly approved dependencies, and exact `metadataPropertyPaths`. ForgeBuildGenerator reads selected source NeoForge metadata plus selected source Gradle properties and only the extra property paths explicitly whitelisted by the profile. This allows a paired reference workspace to expose truly shared metadata without implicitly trusting every reference file. Conflicting values for the same property produce a blocker and suppress build generation. The generator resolves declared placeholders and emits a new Forge settings.gradle, build.gradle, gradle.properties, wrapper, and META-INF/mods.toml. It does not copy an existing target build file as the generated build.
 

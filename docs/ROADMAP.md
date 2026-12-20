@@ -79,6 +79,18 @@
 - [ ] Registry and worldgen parity manifests
 - [ ] Validation dashboard and signed reports
 
+## 0.6 Adaptive planning and execution
+
+- [x] Fixed 128-feature project representation and evidence-gated strategy ranking
+- [x] Two-hidden-layer 64/64 feed-forward model with deterministic local bootstrap training
+- [x] Expert-fixture corpus and training-loss regression visibility
+- [x] Neural strategy recommendations integrated into normal migration findings
+- [x] Parallel Java AST transformation using all detected logical processors by default, with an explicit worker cap
+- [ ] Collect verified BUILT/RUNTIME_CHECKED/PARITY_VALIDATED experiences locally
+- [ ] Train and evaluate against a held-out corpus of real migration outcomes
+- [ ] Let strategy providers consume planner ordering and project-specific execution plans
+- [ ] Persist versioned model weights and training provenance
+
 ## 1.0
 
 A profile is release-ready only when its documented feature coverage is backed by fixtures, target builds, runtime tests, and project-specific regression evidence.

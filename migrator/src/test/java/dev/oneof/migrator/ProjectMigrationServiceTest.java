@@ -928,6 +928,10 @@ class ProjectMigrationServiceTest {
         assertEquals(1, plan.candidateFiles());
         assertEquals(1, plan.knownMappings());
         assertEquals(0, plan.blockerCount());
+        assertTrue(plan.findings().stream().anyMatch(finding ->
+                finding.code().equals("ADAPTIVE_MODEL_TRAINING")));
+        assertTrue(plan.findings().stream().anyMatch(finding ->
+                finding.code().equals("ADAPTIVE_CPU_BUDGET")));
 
         Path output = temporaryDirectory.resolve("ported");
         var result = service.migrate(source, output, profile(), false);

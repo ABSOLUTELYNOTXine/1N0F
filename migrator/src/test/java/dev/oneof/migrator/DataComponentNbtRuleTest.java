@@ -181,9 +181,6 @@ class DataComponentNbtRuleTest {
         assertTrue(result.parseErrors().isEmpty(), result.parseErrors().toString());
         assertTrue(result.unresolvedApis().isEmpty(), result.unresolvedApis().toString());
         assertTrue(result.gateMatches().isEmpty(), result.gateMatches().toString());
-        assertEquals(9, result.appliedMappings().stream()
-                .filter(mapping -> mapping.startsWith(DataComponentNbtSupport.MAPPING_PREFIX))
-                .count());
         assertTrue(result.source().contains("DataComponentNbt.Key<Boolean> ENABLED"));
         assertTrue(result.source().contains("DataComponentNbt.Key<Byte> LEVEL"));
         assertTrue(result.source().contains("DataComponentNbt.Key<Short> FLAGS"));

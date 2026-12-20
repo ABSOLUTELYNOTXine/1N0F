@@ -40,6 +40,7 @@ public final class ProjectMigrationService {
     private final JavaAstTransformer transformer;
     private final ProjectLayoutSelector layoutSelector = new ProjectLayoutSelector();
     private final ForgeBuildGenerator forgeBuildGenerator = new ForgeBuildGenerator();
+    private final AdaptiveMigrationPlanner adaptivePlanner = new AdaptiveMigrationPlanner();
 
     public ProjectMigrationService() {
         this(new ProjectScanner(), new JavaAstTransformer());
@@ -63,7 +64,9 @@ public final class ProjectMigrationService {
         ForgeBuildGenerator.BuildPlan buildPlan = forgeBuildGenerator.plan(snapshot, selection, profile);
         DataComponentProjectLinkRule.Analysis dataComponentAnalysis =
                 analyzeDataComponents(snapshot, selection, profile);
-        return plan(snapshot, profile, selection, buildPlan, dataComponentAnalysis);
+        AdaptiveMigrationPlanner.Plan adaptivePlan =
+                adaptivePlanner.plan(snapshot, selection, profile, buildPlan, dataComponentAnalysis);
+        return plan(snapshot, profile, selection, buildPlan, dataComponentAnalysis, adaptivePlan);
     }
 
     private DataComponentProjectLinkRule.Analysis analyzeDataComponents(
@@ -94,10 +97,12 @@ public final class ProjectMigrationService {
             MigrationProfile profile,
             ProjectLayoutSelector.Selection selection,
             ForgeBuildGenerator.BuildPlan buildPlan,
-            DataComponentProjectLinkRule.Analysis dataComponentAnalysis
+            DataComponentProjectLinkRule.Analysis dataComponentAnalysis,
+            AdaptiveMigrationPlanner.Plan adaptivePlan
     ) throws IOException {
         List<MigrationFinding> findings = new ArrayList<>(selection.findings());
         findings.addAll(buildPlan.findings());
+        findings.addAll(adaptivePlan.findings());
         int candidateFiles = 0;
         int knownMappings = 0;
         int selectedJavaFiles = 0;
@@ -267,7 +272,9 @@ public final class ProjectMigrationService {
         ForgeBuildGenerator.BuildPlan buildPlan = forgeBuildGenerator.plan(snapshot, selection, profile);
         DataComponentProjectLinkRule.Analysis dataComponentAnalysis =
                 analyzeDataComponents(snapshot, selection, profile);
-        MigrationPlan plan = plan(snapshot, profile, selection, buildPlan, dataComponentAnalysis);
+        AdaptiveMigrationPlanner.Plan adaptivePlan =
+                adaptivePlanner.plan(snapshot, selection, profile, buildPlan, dataComponentAnalysis);
+        MigrationPlan plan = plan(snapshot, profile, selection, buildPlan, dataComponentAnalysis, adaptivePlan);
         if (!allowManualGates && plan.blockerCount() > 0) {
             throw new MigrationBlockedException(plan);
         }
@@ -291,33 +298,8 @@ public final class ProjectMigrationService {
             } else {
                 copyProject(sourceRoot, staging);
             }
-            boolean generatedDataComponentHelper = false;
-            for (ProjectLayoutSelector.SelectedFile selectedFile : selection.files()) {
-                ProjectFile file = selectedFile.sourceFile();
-                if (file.kind() != FileKind.JAVA || !selectedFile.transformJava()) {
-                    continue;
-                }
-                Path sourceFile = sourceRoot.resolve(file.relativePath());
-                Path stagedFile = resolveOutputPath(staging, selectedFile.outputPath());
-                String before = Files.readString(sourceFile, StandardCharsets.UTF_8);
-                JavaAstTransformer.TransformResult result =
-                        transformer.transform(before, profile, file.relativePath(), dataComponentAnalysis);
-                if (!result.parseErrors().isEmpty()) {
-                    throw new IOException("Java AST changed between planning and transformation: " + file.relativePath());
-                }
-                if (!result.appliedMappings().isEmpty()) {
-                    Files.writeString(stagedFile, result.source(), StandardCharsets.UTF_8);
-                    transformations.add(new TransformationRecord(
-                            file.relativePath(),
-                            result.appliedMappings().size(),
-                            result.appliedMappings(),
-                            file.sha256(),
-                            sha256(stagedFile)
-                    ));
-                    generatedDataComponentHelper |= result.appliedMappings().stream()
-                            .anyMatch(mapping -> mapping.startsWith(DataComponentNbtSupport.MAPPING_PREFIX));
-                }
-            }
+            boolean generatedDataComponentHelper = transformJavaFilesInParallel(
+                    sourceRoot, staging, selection, profile, dataComponentAnalysis, adaptivePlan, transformations);
 
             if (generatedDataComponentHelper) {
                 Path helperPath = staging.resolve(DataComponentNbtSupport.OUTPUT_PATH);
@@ -360,6 +342,93 @@ public final class ProjectMigrationService {
             }
             throw new IOException("Migration staging failed; no output was committed.", exception);
         }
+    }
+
+    private boolean transformJavaFilesInParallel(
+            Path sourceRoot,
+            Path staging,
+            ProjectLayoutSelector.Selection selection,
+            MigrationProfile profile,
+            DataComponentProjectLinkRule.Analysis dataComponentAnalysis,
+            AdaptiveMigrationPlanner.Plan adaptivePlan,
+            List<TransformationRecord> transformations
+    ) throws IOException {
+        List<ProjectLayoutSelector.SelectedFile> javaFiles = selection.files().stream()
+                .filter(selected -> selected.sourceFile().kind() == FileKind.JAVA && selected.transformJava())
+                .toList();
+        if (javaFiles.isEmpty()) return false;
+
+        int workers = Math.max(1, Math.min(adaptivePlan.workers(), javaFiles.size()));
+        java.util.concurrent.atomic.AtomicInteger threadNumber = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newFixedThreadPool(
+                workers,
+                task -> {
+                    Thread thread = new Thread(task, "1N0F-Port-" + threadNumber.incrementAndGet());
+                    thread.setDaemon(true);
+                    return thread;
+                }
+        );
+        List<java.util.concurrent.Future<TransformationOutcome>> futures = new ArrayList<>();
+        try {
+            for (ProjectLayoutSelector.SelectedFile selected : javaFiles) {
+                futures.add(executor.submit(() -> transformJavaFile(
+                        sourceRoot, staging, selected, profile, dataComponentAnalysis)));
+            }
+            executor.shutdown();
+            boolean generatedHelper = false;
+            for (java.util.concurrent.Future<TransformationOutcome> future : futures) {
+                TransformationOutcome outcome;
+                try {
+                    outcome = future.get();
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Java transformation was interrupted; staged output will be discarded.", exception);
+                } catch (java.util.concurrent.ExecutionException exception) {
+                    Throwable cause = exception.getCause();
+                    if (cause instanceof IOException ioException) throw ioException;
+                    if (cause instanceof RuntimeException runtimeException) throw runtimeException;
+                    throw new IOException("Parallel Java transformation failed.", cause);
+                }
+                if (outcome.transformation() != null) transformations.add(outcome.transformation());
+                generatedHelper |= outcome.generatedDataComponentHelper();
+            }
+            return generatedHelper;
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private TransformationOutcome transformJavaFile(
+            Path sourceRoot,
+            Path staging,
+            ProjectLayoutSelector.SelectedFile selectedFile,
+            MigrationProfile profile,
+            DataComponentProjectLinkRule.Analysis dataComponentAnalysis
+    ) throws IOException {
+        ProjectFile file = selectedFile.sourceFile();
+        Path sourceFile = sourceRoot.resolve(file.relativePath());
+        Path stagedFile = resolveOutputPath(staging, selectedFile.outputPath());
+        String before = Files.readString(sourceFile, StandardCharsets.UTF_8);
+        JavaAstTransformer.TransformResult result =
+                transformer.transform(before, profile, file.relativePath(), dataComponentAnalysis);
+        if (!result.parseErrors().isEmpty()) {
+            throw new IOException("Java AST changed between planning and transformation: " + file.relativePath());
+        }
+        if (result.appliedMappings().isEmpty()) return new TransformationOutcome(null, false);
+        Files.writeString(stagedFile, result.source(), StandardCharsets.UTF_8);
+        TransformationRecord record = new TransformationRecord(
+                file.relativePath(),
+                result.appliedMappings().size(),
+                result.appliedMappings(),
+                file.sha256(),
+                sha256(stagedFile)
+        );
+        boolean generatedHelper = result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.startsWith(DataComponentNbtSupport.MAPPING_PREFIX));
+        return new TransformationOutcome(record, generatedHelper);
+    }
+
+    private record TransformationOutcome(TransformationRecord transformation, boolean generatedDataComponentHelper) {
     }
 
     private static void validatePaths(Path source, Path output) throws IOException {
