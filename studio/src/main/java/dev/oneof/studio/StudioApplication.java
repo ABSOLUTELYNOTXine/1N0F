@@ -978,7 +978,7 @@ public final class StudioApplication extends JFrame {
         if (lastPlan == null || snapshot == null) {
             JOptionPane.showMessageDialog(
                     this,
-                    "Scan and analyze the project before creating a migrated copy.",
+                    "Analyze this project before creating a copy.",
                     "Analysis required",
                     JOptionPane.INFORMATION_MESSAGE
             );
@@ -1021,7 +1021,7 @@ public final class StudioApplication extends JFrame {
                 try {
                     MigrationResult result = get();
                     updateActivityForMigration(result);
-                    statusLabel.setText("COPY CREATED  ·  BUILD AND RUNTIME VALIDATION NOT IMPLIED");
+                    statusLabel.setText("COPY CREATED  ·  NOT YET BUILD OR RUNTIME TESTED");
                     statusLabel.setForeground(GREEN);
                     showPage("activity");
 
@@ -1032,8 +1032,13 @@ public final class StudioApplication extends JFrame {
                         updateFindings();
                         updateActivityForPlan(lastPlan);
                         analysisSummary.setText(summaryText(lastPlan));
+                        updateActions();
+                        showPage("findings");
+                        statusLabel.setText("COPY NOT CREATED  ·  NEW ITEMS NEED ATTENTION");
+                        statusLabel.setForeground(RED);
+                    } else {
+                        showFailure("Could not create copy", exception);
                     }
-                    showFailure("Strict migration did not create output", exception);
                 } finally {
                     setBusy(false, "");
                 }
