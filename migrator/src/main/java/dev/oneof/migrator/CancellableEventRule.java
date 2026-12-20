@@ -136,8 +136,7 @@ final class CancellableEventRule {
         if (sourceImport != null) {
             rewrite.remove(sourceImport, null);
         }
-        List<String> handledImports = sourceImport == null ? List.of() : List.of(SOURCE_INTERFACE);
-        return new Result(List.copyOf(applied), List.of(), handledImports);
+        return new Result(List.copyOf(applied), List.of(), List.of(SOURCE_INTERFACE));
     }
 
     private static boolean isSourceInterfaceName(String name, CompilationUnit unit) {
