@@ -107,6 +107,9 @@ public final class StudioApplication extends JFrame {
             "The original folder stays untouched. A new copy will be created beside it.",
             10, SECONDARY, Font.PLAIN
     );
+    private final JLabel landingTitleLabel = label("Drop a mod source folder here", 17, TEXT, Font.PLAIN);
+    private final JLabel landingDetailLabel = label("Gradle source project · not a JAR", 11, SECONDARY, Font.PLAIN);
+    private final JLabel landingNoteLabel = label("Unsupported changes are reported instead of being guessed.", 10, TERTIARY, Font.PLAIN);
     private final JLabel statusLabel = label("Ready", 10, SECONDARY, Font.PLAIN);
     private final JProgressBar progressBar = new JProgressBar();
 
@@ -245,8 +248,10 @@ public final class StudioApplication extends JFrame {
         brand.add(mark, BorderLayout.WEST);
         brand.add(label("1N0F", 19, TEXT, Font.BOLD), BorderLayout.CENTER);
         top.add(brand, BorderLayout.WEST);
-        profileLabel.setText("Minecraft " + profile.source().minecraft() + " " + profile.source().loader()
-                + "  →  Minecraft " + profile.target().minecraft() + " " + profile.target().loader());
+        profileLabel.setFont(new Font(UI_FONT_FAMILY, Font.PLAIN, 12));
+        profileLabel.setHorizontalAlignment(SwingConstants.RIGHT);
+        profileLabel.setText("MC " + profile.source().minecraft() + " · " + profile.source().loader()
+                + "  →  MC " + profile.target().minecraft() + " · " + profile.target().loader());
         top.add(profileLabel, BorderLayout.EAST);
         return top;
     }
@@ -258,7 +263,7 @@ public final class StudioApplication extends JFrame {
         projectPathField.setFont(new Font(UI_FONT_FAMILY, Font.PLAIN, 13));
         projectPathField.setPreferredSize(new Dimension(260, 40));
         projectPathField.setToolTipText("Project folder");
-        projectPathField.putClientProperty("JTextField.placeholderText", "Mod project folder");
+        projectPathField.putClientProperty("JTextField.placeholderText", "Mod source folder");
         projectPathField.setOpaque(true);
         projectPathField.setBackground(SURFACE_HIGH);
         projectPathField.setForeground(TEXT);
@@ -493,10 +498,10 @@ public final class StudioApplication extends JFrame {
 
     private void browseProject() {
         JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Choose a project folder");
+        chooser.setDialogTitle("Choose a NeoForge source project");
         chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
         chooser.setAcceptAllFileFilterUsed(false);
-        chooser.setApproveButtonText("Choose");
+        chooser.setApproveButtonText("Choose folder");
         String current = projectPathField.getText().trim();
         if (!current.isEmpty()) {
             try {
@@ -977,37 +982,87 @@ public final class StudioApplication extends JFrame {
 
     private void updateActions() {
         boolean hasPath = !projectPathField.getText().isBlank();
+        boolean hasProjectFolder = hasProjectFolder();
         projectPathField.setEnabled(!busy);
         browseButton.setEnabled(!busy);
         clearButton.setVisible(hasPath);
         clearButton.setEnabled(!busy && hasPath);
-        boolean canPort = !busy && hasPath;
+        boolean canPort = !busy && hasProjectFolder;
         portButton.setEnabled(canPort);
         portButton.setBackground(canPort ? ORANGE : SURFACE_HIGH);
         portButton.setForeground(canPort ? new Color(27, 20, 10) : TERTIARY);
+        portButton.setToolTipText(canPort ? "Create a Forge-target copy of this source project."
+                : "Choose an existing project folder first.");
         clearButton.getParent().revalidate();
+    }
+
+    private boolean hasProjectFolder() {
+        String value = projectPathField.getText().trim();
+        if (value.isEmpty()) return false;
+        try {
+            return Files.isDirectory(Path.of(value));
+        } catch (RuntimeException exception) {
+            return false;
+        }
     }
 
     private void updateOutputHint() {
         String value = projectPathField.getText().trim();
         if (value.isEmpty()) {
-            outputHintLabel.setText("The original folder stays untouched. A new copy will be created beside it.");
+            outputHintLabel.setText("Output: beside the source · original unchanged");
             outputHintLabel.setToolTipText(null);
+        } else {
+            try {
+                Path source = Path.of(value).toAbsolutePath().normalize();
+                if (!Files.isDirectory(source)) {
+                    outputHintLabel.setText("Choose an existing project folder.");
+                    outputHintLabel.setToolTipText(null);
+                } else {
+                    Path output = nextOutputPath(source);
+                    outputHintLabel.setText("Output: " + output.getFileName()
+                            + " · beside source · original unchanged");
+                    outputHintLabel.setToolTipText(output.toString());
+                }
+            } catch (RuntimeException exception) {
+                outputHintLabel.setText("Choose an existing project folder.");
+                outputHintLabel.setToolTipText(null);
+            }
+        }
+        updateLandingState();
+    }
+
+    private void updateLandingState() {
+        if (busy) {
+            landingTitleLabel.setText("Porting project…");
+            landingDetailLabel.setText("Checking and converting supported source changes.");
+            landingNoteLabel.setText("The source folder remains untouched.");
             return;
         }
+
+        String value = projectPathField.getText().trim();
+        if (value.isEmpty()) {
+            landingTitleLabel.setText("Drop a mod source folder here");
+            landingDetailLabel.setText("Gradle source project · " + profile.source().loader() + " · not a JAR");
+            landingNoteLabel.setText("Unsupported changes are reported instead of being guessed.");
+            return;
+        }
+
         try {
             Path source = Path.of(value).toAbsolutePath().normalize();
-            if (!Files.isDirectory(source)) {
-                outputHintLabel.setText("Choose an existing project folder. The original is never changed.");
-                outputHintLabel.setToolTipText(null);
-                return;
+            if (Files.isDirectory(source)) {
+                Path name = source.getFileName();
+                landingTitleLabel.setText("Ready to port");
+                landingDetailLabel.setText(name == null ? source.toString() : name.toString());
+                landingNoteLabel.setText("Press Port to Forge to start.");
+            } else {
+                landingTitleLabel.setText("Folder not found");
+                landingDetailLabel.setText("Choose or drop an existing source folder.");
+                landingNoteLabel.setText("Nothing in the original project has been changed.");
             }
-            Path output = nextOutputPath(source);
-            outputHintLabel.setText("New copy: " + output.getFileName() + " · saved beside source · original unchanged");
-            outputHintLabel.setToolTipText(output.toString());
         } catch (RuntimeException exception) {
-            outputHintLabel.setText("Choose an existing project folder. The original is never changed.");
-            outputHintLabel.setToolTipText(null);
+            landingTitleLabel.setText("Invalid folder path");
+            landingDetailLabel.setText("Choose or drop an existing source folder.");
+            landingNoteLabel.setText("Nothing in the original project has been changed.");
         }
     }
 
@@ -1054,20 +1109,27 @@ public final class StudioApplication extends JFrame {
         };
     }
 
-    private static JPanel emptyProjectState() {
+    private JPanel emptyProjectState() {
         JPanel panel = new JPanel(new GridBagLayout());
         panel.setOpaque(false);
 
         JPanel message = new JPanel();
         message.setOpaque(false);
         message.setLayout(new BoxLayout(message, BoxLayout.Y_AXIS));
-        JLabel title = label("Drop a mod project folder here", 17, TEXT, Font.PLAIN);
-        JLabel detail = label("or choose Browse above", 11, SECONDARY, Font.PLAIN);
-        title.setAlignmentX(Component.CENTER_ALIGNMENT);
-        detail.setAlignmentX(Component.CENTER_ALIGNMENT);
-        message.add(title);
+
+        FolderDropMark mark = new FolderDropMark();
+        mark.setAlignmentX(Component.CENTER_ALIGNMENT);
+        landingTitleLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
+        landingDetailLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
+        landingNoteLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        message.add(mark);
+        message.add(Box.createVerticalStrut(15));
+        message.add(landingTitleLabel);
         message.add(Box.createVerticalStrut(7));
-        message.add(detail);
+        message.add(landingDetailLabel);
+        message.add(Box.createVerticalStrut(10));
+        message.add(landingNoteLabel);
         panel.add(message);
         return panel;
     }
@@ -1225,6 +1287,38 @@ public final class StudioApplication extends JFrame {
         if (severity.contains("REVIEW")) return ORANGE;
         if (severity.contains("INFO")) return MINT;
         return SECONDARY;
+    }
+
+    private static final class FolderDropMark extends JComponent {
+        private FolderDropMark() {
+            setPreferredSize(new Dimension(42, 34));
+            setMinimumSize(new Dimension(42, 34));
+            setMaximumSize(new Dimension(42, 34));
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(SECONDARY);
+            g.setStroke(new java.awt.BasicStroke(1.8f,
+                    java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+
+            Path2D folder = new Path2D.Float();
+            folder.moveTo(4, 11);
+            folder.lineTo(15, 11);
+            folder.lineTo(19, 15);
+            folder.lineTo(38, 15);
+            folder.lineTo(38, 29);
+            folder.lineTo(4, 29);
+            folder.closePath();
+            g.draw(folder);
+
+            g.drawLine(21, 2, 21, 19);
+            g.drawLine(16, 14, 21, 19);
+            g.drawLine(26, 14, 21, 19);
+            g.dispose();
+        }
     }
 
     private static final class LogoMark extends JComponent {
