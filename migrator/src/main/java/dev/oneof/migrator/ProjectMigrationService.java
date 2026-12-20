@@ -322,7 +322,36 @@ public final class ProjectMigrationService {
         List<ProjectLayoutSelector.SelectedFile> files = new ArrayList<>(selection.files());
         List<MigrationFinding> findings = new ArrayList<>(selection.findings());
         for (String configuredPath : profile.forgeBuild().dependencyCatalogPaths()) {
-            String normalized = configuredPath.replace('\\', '/');
+            String normalized = configuredPath == null ? "" : configuredPath.replace('\\', '/');
+            Path relativePath;
+            try {
+                relativePath = Path.of(normalized).normalize();
+            } catch (RuntimeException exception) {
+                findings.add(new MigrationFinding(
+                        MigrationFinding.Severity.BLOCKER,
+                        "SOURCE_VERSION_CATALOG_INPUT_INVALID",
+                        "The profile-declared version catalog path is invalid.",
+                        normalized,
+                        "gradle/libs.versions.toml"
+                ));
+                continue;
+            }
+            String normalizedPath = relativePath.toString().replace('\\', '/');
+            boolean validPath = !relativePath.isAbsolute()
+                    && !relativePath.startsWith("..")
+                    && normalized.equals(normalizedPath)
+                    && (normalized.equals("gradle/libs.versions.toml")
+                    || normalized.endsWith("/gradle/libs.versions.toml"));
+            if (!validPath) {
+                findings.add(new MigrationFinding(
+                        MigrationFinding.Severity.BLOCKER,
+                        "SOURCE_VERSION_CATALOG_INPUT_INVALID",
+                        "The profile-declared version catalog path must be a normalized relative gradle/libs.versions.toml path.",
+                        normalized,
+                        "gradle/libs.versions.toml"
+                ));
+                continue;
+            }
             ProjectFile sourceFile = snapshot.files().stream()
                     .filter(file -> file.relativePath().equals(normalized))
                     .findFirst()
