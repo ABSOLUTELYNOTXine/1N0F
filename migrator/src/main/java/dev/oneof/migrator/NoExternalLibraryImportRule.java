@@ -195,12 +195,20 @@ final class NoExternalLibraryImportRule {
         List<MethodInvocation> supportedCalls = new ArrayList<>();
         List<SimpleName> serviceReferences = new ArrayList<>();
         List<String> unsupportedCalls = new ArrayList<>();
+        List<String> otherServiceCalls = new ArrayList<>();
 
         unit.accept(new ASTVisitor() {
             @Override
             public boolean visit(MethodInvocation node) {
-                if (node.getExpression() == null
-                        || !node.getExpression().toString().equals("NLServices.PLATFORM")) {
+                if (node.getExpression() == null) {
+                    return true;
+                }
+                String receiver = node.getExpression().toString();
+                if (!receiver.equals("NLServices.PLATFORM")) {
+                    if (receiver.startsWith("NLServices.")) {
+                        addUnique(otherServiceCalls, receiver + "." + node.getName().getIdentifier()
+                                + " at line " + unit.getLineNumber(node.getStartPosition()));
+                    }
                     return true;
                 }
                 String method = node.getName().getIdentifier();
@@ -209,7 +217,7 @@ final class NoExternalLibraryImportRule {
                 } else if (method.equals("isDevelopmentEnvironment") && node.arguments().isEmpty()) {
                     supportedCalls.add(node);
                 } else {
-                    unsupportedCalls.add("NLServices.PLATFORM." + method + " at line "
+                    addUnique(unsupportedCalls, "NLServices.PLATFORM." + method + " at line "
                             + unit.getLineNumber(node.getStartPosition()));
                 }
                 return true;
@@ -262,9 +270,11 @@ final class NoExternalLibraryImportRule {
                 ensurePlatformImport(unit, rewrite, ast);
             }
             List<String> reasons = new ArrayList<>(unsupportedCalls);
-            if (unhandledReferences > unsupportedCalls.size()) {
-                reasons.add("other NLServices fields or methods (" + unhandledReferences
-                        + " remaining references)");
+            reasons.addAll(otherServiceCalls);
+            int detailedReferences = unsupportedCalls.size() + otherServiceCalls.size();
+            if (unhandledReferences > detailedReferences) {
+                reasons.add("other NLServices fields or methods (" + (unhandledReferences - detailedReferences)
+                        + " unclassified references)");
             }
             addUnique(unresolved, NL_SERVICES_IMPORT
                     + " is only partially supported. Replaced calls: " + supportedCalls.size()

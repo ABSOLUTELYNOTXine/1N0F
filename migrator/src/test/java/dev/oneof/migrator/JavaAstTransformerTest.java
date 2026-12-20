@@ -3510,6 +3510,9 @@ class JavaAstTransformerTest {
                     boolean datagen() {
                         return NLServices.PLATFORM.isDatagen();
                     }
+                    Object registry() {
+                        return NLServices.REGISTRY.registerItem("subterrous", "example", () -> null);
+                    }
                 }
                 """;
 
@@ -3527,6 +3530,8 @@ class JavaAstTransformerTest {
                 .anyMatch(item -> item.contains("NLServices")
                         && item.contains("only partially supported")
                         && item.contains("isDatagen")));
+        assertTrue(result.unresolvedImports().stream()
+                .anyMatch(item -> item.contains("NLServices.REGISTRY.registerItem")));
         assertTrue(result.parseErrors().isEmpty());
     }
 
