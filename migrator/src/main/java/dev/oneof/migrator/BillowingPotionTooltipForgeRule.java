@@ -21,20 +21,26 @@ import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 final class BillowingPotionTooltipForgeRule {
     private static final String ID = "MC1211_FORGE1201_BILLOWING_POTION_TOOLTIP";
 
-    record Result(List<String> appliedMappings, List<String> unresolvedApis) {
+    record Result(
+            List<String> appliedMappings,
+            List<String> unresolvedApis,
+            Set<MethodInvocation> handledDataComponentCalls
+    ) {
         Result {
             appliedMappings = List.copyOf(appliedMappings);
             unresolvedApis = List.copyOf(unresolvedApis);
+            handledDataComponentCalls = Set.copyOf(handledDataComponentCalls);
         }
     }
 
     Result apply(CompilationUnit unit, ASTRewrite rewrite, MigrationProfile profile) {
         if (!MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile)) {
-            return new Result(List.of(), List.of());
+            return new Result(List.of(), List.of(), Set.of());
         }
 
         List<TypeDeclaration> owners = new ArrayList<>();
@@ -48,7 +54,7 @@ final class BillowingPotionTooltipForgeRule {
             }
         });
         if (owners.isEmpty()) {
-            return new Result(List.of(), List.of());
+            return new Result(List.of(), List.of(), Set.of());
         }
         if (owners.size() != 1) {
             return blocker("multiple BillowingPotionItem declarations were found");
@@ -77,6 +83,12 @@ final class BillowingPotionTooltipForgeRule {
         if (potionName == null || potionName.arguments().size() != 2) {
             return blocker("getName must contain one two-argument Potion.getName call");
         }
+        Set<MethodInvocation> handledDataComponentCalls =
+                findPotionContentsAccessCalls(tooltipMethod, nameMethod);
+        if (handledDataComponentCalls.size() != 2) {
+            return blocker("expected exactly two proven ItemStack POTION_CONTENTS lookups across appendHoverText and getName");
+        }
+
         String potionExpression = potionName.arguments().get(0).toString();
         if (!potionExpression.contains("getOrDefault")
                 || !potionExpression.contains("DataComponents.POTION_CONTENTS")
@@ -141,8 +153,33 @@ final class BillowingPotionTooltipForgeRule {
 
         return new Result(
                 List.of(ID + ": converted PotionContents tooltip/name access to the Forge 1.20.1 PotionUtils API"),
-                List.of()
+                List.of(),
+                handledDataComponentCalls
         );
+    }
+
+    private static Set<MethodInvocation> findPotionContentsAccessCalls(
+            MethodDeclaration tooltipMethod,
+            MethodDeclaration nameMethod
+    ) {
+        Set<MethodInvocation> calls = new java.util.LinkedHashSet<>();
+        for (MethodDeclaration method : List.of(tooltipMethod, nameMethod)) {
+            method.getBody().accept(new ASTVisitor() {
+                @Override
+                public boolean visit(MethodInvocation node) {
+                    if (node.getName().getIdentifier().equals("getOrDefault")
+                            && node.getExpression() instanceof SimpleName receiver
+                            && receiver.getIdentifier().equals("stack")
+                            && node.arguments().size() == 2
+                            && node.arguments().get(0).toString().equals("DataComponents.POTION_CONTENTS")
+                            && node.arguments().get(1).toString().equals("PotionContents.EMPTY")) {
+                        calls.add(node);
+                    }
+                    return true;
+                }
+            });
+        }
+        return Set.copyOf(calls);
     }
 
     private static String validateTooltipMethod(MethodDeclaration method) {
@@ -239,6 +276,6 @@ final class BillowingPotionTooltipForgeRule {
     private static Result blocker(String reason) {
         return new Result(List.of(), List.of(
                 "BillowingPotionItem PotionContents API needs manual review: " + reason
-        ));
+        ), Set.of());
     }
 }
