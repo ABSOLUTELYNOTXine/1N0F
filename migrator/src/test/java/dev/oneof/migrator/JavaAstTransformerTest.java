@@ -1199,6 +1199,14 @@ class JavaAstTransformerTest {
                 public final class ExampleEvent
                         extends net.neoforged.bus.api.Event
                         implements net.neoforged.bus.api.ICancellableEvent {
+                    @Override
+                    public void setCanceled(boolean canceled) {
+                        net.neoforged.bus.api.ICancellableEvent.super.setCanceled(canceled);
+                    }
+
+                    public boolean canceled() {
+                        return net.neoforged.bus.api.ICancellableEvent.super.isCanceled();
+                    }
                 }
                 """;
 
@@ -1208,6 +1216,8 @@ class JavaAstTransformerTest {
         assertTrue(result.source().contains("extends net.minecraftforge.eventbus.api.Event"));
         assertFalse(result.source().contains("net.neoforged.bus.api.ICancellableEvent"));
         assertFalse(result.source().contains("implements "));
+        assertTrue(result.source().contains("super.setCanceled(canceled)"));
+        assertTrue(result.source().contains("super.isCanceled()"));
         assertTrue(result.appliedMappings().stream()
                 .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_CANCELLABLE_EVENT")));
         assertTrue(result.unresolvedImports().isEmpty());
