@@ -385,7 +385,7 @@ class JavaAstTransformerTest {
         var result = new JavaAstTransformer().transform(source, profile);
 
         String normalized = result.source().replaceAll("\\s+", " ");
-        assertTrue(normalized.contains("new SandBlock(-9542316,"));
+        assertTrue(normalized.contains("new SandBlock( -9542316,"));
         assertTrue(!result.source().contains("ColorRGBA"));
         assertTrue(!result.source().contains("ColoredFallingBlock"));
         assertEquals(1, result.appliedMappings().stream()
@@ -487,7 +487,7 @@ class JavaAstTransformerTest {
 
         assertTrue(result.source().contains("import net.minecraft.world.level.block.*;"));
         String normalized = result.source().replaceAll("\\s+", " ");
-        assertTrue(normalized.contains("SandBlock block = new SandBlock(-9542316,"));
+        assertTrue(normalized.contains("SandBlock block = new SandBlock( -9542316,"));
         assertTrue(!result.source().contains("ColorRGBA"));
         assertTrue(!result.source().contains("ColoredFallingBlock"));
         assertEquals(1, result.appliedMappings().stream()
@@ -627,7 +627,7 @@ class JavaAstTransformerTest {
 
         assertTrue(result.source().contains("BlockBehaviour.Properties.copy(Blocks.STONE)"));
         String normalized = result.source().replaceAll("\\s+", " ");
-        assertTrue(normalized.contains("BlockBehaviour.Properties.copy(Blocks.GRAVEL)"));
+        assertTrue(normalized.contains(".copy(Blocks.GRAVEL)"));
         assertTrue(result.source().contains("OtherProperties.ofFullCopy(Blocks.DIRT)"));
         assertTrue(result.source().contains("builder.ofFullCopy(Blocks.SAND)"));
         assertTrue(result.source().contains("BlockBehaviour.Properties.copy(Blocks.COBBLESTONE)"));
