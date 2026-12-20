@@ -2103,6 +2103,54 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void reportsBuiltinDataComponentReadsAndWritesOnTypedItemStacks() {
+        MigrationProfile profile = registryProfile(List.of());
+        String source = """
+                package example;
+                import net.minecraft.core.component.DataComponents;
+                import net.minecraft.world.item.ItemStack;
+                import static net.minecraft.core.component.DataComponents.CUSTOM_NAME;
+
+                final class Example {
+                    void inspect(ItemStack stack) {
+                        stack.get(DataComponents.CUSTOM_NAME);
+                        stack.getOrDefault(DataComponents.ENCHANTMENTS, null);
+                        stack.has(DataComponents.CUSTOM_NAME);
+                        stack.set(DataComponents.CUSTOM_NAME, null);
+                        stack.remove(DataComponents.CUSTOM_NAME);
+                        stack.get(CUSTOM_NAME);
+                    }
+
+                    void unrelated(Other other) {
+                        other.get(DataComponents.CUSTOM_NAME);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertEquals(6, result.unresolvedApis().size());
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.get")
+                        && api.contains("component=DataComponents.CUSTOM_NAME")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.getOrDefault")
+                        && api.contains("component=DataComponents.ENCHANTMENTS")
+                        && api.contains("valueOrFallback=null")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.has")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.set")
+                        && api.contains("valueOrFallback=null")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.remove")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("component=CUSTOM_NAME")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void mapsRegisterEventAndModBusBaseTypesWithoutChangingRegistrationCalls() {
         MigrationProfile profile = registryProfile(List.of(
                 new SymbolMapping(
