@@ -1085,7 +1085,7 @@ public final class ForgeBuildGenerator {
 
     private static String dependencyReport(BuildPlan plan) {
         StringBuilder report = new StringBuilder("# 1N0F Dependency Mapping Report\n\n");
-        report.append("Source dependency declarations are never copied into the Forge build unless the target profile explicitly approves the exact coordinate.\n\n");
+        report.append("Source dependency declarations are never copied into the Forge build unless the profile explicitly approves the exact coordinate or maps that exact source coordinate to a target Forge coordinate.\n\n");
         if (plan.sourceDependencies().isEmpty()) {
             report.append("No Maven coordinates were detected in selected source build files.\n");
         } else {
