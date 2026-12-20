@@ -1200,6 +1200,60 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void rewritesFullyQualifiedEventBusSubscriberAndGameBusReferences() {
+        MigrationProfile profile = new MigrationProfile(
+                "event-bus-subscriber-qualified",
+                "event-bus-subscriber-qualified",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(
+                        new SymbolMapping(
+                                "net.neoforged.fml.common.EventBusSubscriber",
+                                "net.minecraftforge.fml.common.Mod.EventBusSubscriber",
+                                "CONSERVATIVE",
+                                "Top-level NeoForge annotation to nested Forge annotation."
+                        ),
+                        new SymbolMapping(
+                                "net.neoforged.fml.common.EventBusSubscriber.Bus",
+                                "net.minecraftforge.fml.common.Mod.EventBusSubscriber.Bus",
+                                "CONSERVATIVE",
+                                "Nested bus enum type mapping."
+                        )
+                ),
+                List.of(new ManualGate(
+                        "neoforge-event-bus-subscriber-routing",
+                        "NeoForge automatic event subscriber routing",
+                        "BLOCKED",
+                        List.of("EventBusSubscriber"),
+                        "NeoForge routes listeners per event type, while Forge chooses one bus per annotated class."
+                ))
+        );
+        String source = """
+                package example;
+
+                @net.neoforged.fml.common.EventBusSubscriber(
+                        bus = net.neoforged.fml.common.EventBusSubscriber.Bus.GAME
+                )
+                final class Example {
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains(
+                "@net.minecraftforge.fml.common.Mod.EventBusSubscriber"));
+        assertTrue(result.source().contains(
+                "net.minecraftforge.fml.common.Mod.EventBusSubscriber.Bus.FORGE"));
+        assertFalse(result.source().contains("net.neoforged.fml.common.EventBusSubscriber"));
+        assertTrue(result.gateMatches().stream()
+                .anyMatch(match -> match.contains("neoforge-event-bus-subscriber-routing")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void mapsSharedPhysicalDistAndFmlEnvironmentTypes() {
         MigrationProfile profile = registryProfile(List.of(
                 new SymbolMapping(
