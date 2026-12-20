@@ -845,7 +845,6 @@ class ProjectMigrationServiceTest {
     }
 
     @Test
-    @Test
     void migratesCustomDataComponentRegistrationAndUsageAcrossJavaFiles() throws Exception {
         Path source = temporaryDirectory.resolve("component-link-project");
         Files.createDirectories(source.resolve("src/main/java/example/content"));
