@@ -1,0 +1,66 @@
+package dev.oneof.core.model;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class ProfileLoaderTest {
+    @Test
+    void acceptsNormalizedRelativeGradlePropertiesPaths() {
+        String json = profile("shared/gradle.properties");
+
+        assertDoesNotThrow(() -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void rejectsMetadataPropertyPathsThatTraverseOutsideTheProject() {
+        String json = profile("../gradle.properties");
+
+        assertThrows(IllegalArgumentException.class, () -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void rejectsMetadataPropertyPathsThatAreNotGradlePropertiesFiles() {
+        String json = profile("build.gradle");
+
+        assertThrows(IllegalArgumentException.class, () -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    private static String profile(String metadataPropertyPath) {
+        return """
+                {
+                  "id": "metadata-path-test",
+                  "name": "Metadata path test",
+                  "source": {
+                    "minecraft": "1.21.1",
+                    "loader": "NeoForge 21.1.x"
+                  },
+                  "target": {
+                    "minecraft": "1.20.1",
+                    "loader": "Forge 47.x"
+                  },
+                  "javaSource": 21,
+                  "javaTarget": 17,
+                  "forgeBuild": {
+                    "gradleVersion": "8.10",
+                    "forgeGradlePluginVersion": "[6.0,6.2)",
+                    "forgeVersion": "47.4.28",
+                    "mappingChannel": "official",
+                    "mappingVersion": "1.20.1",
+                    "minecraftVersionRange": "[1.20.1,1.21)",
+                    "forgeVersionRange": "[47,)",
+                    "loaderVersionRange": "[47,)",
+                    "dependencies": [],
+                    "metadataPropertyPaths": ["%s"]
+                  }
+                }
+                """.formatted(metadataPropertyPath);
+    }
+}
