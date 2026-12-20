@@ -162,7 +162,7 @@ final class NetworkPayloadRule {
                                     : parent instanceof VariableDeclarationExpression expression
                                     ? expression.getType()
                                     : null;
-                            matches[0] = declaredType != null
+                            matches[0] = declaredType != null && !declaredType.toString().equals("var")
                                     ? isPayloadRegistrarType(declaredType, unit)
                                     : receiverContainsRegistrar(node.getInitializer());
                             return false;
