@@ -1,6 +1,6 @@
 package dev.oneof.studio;
 
-import com.formdev.flatlaf.FlatDarkLaf;
+import com.formdev.flatlaf.themes.FlatMacDarkLaf;
 import dev.oneof.core.model.ManualGate;
 import dev.oneof.core.model.MigrationFinding;
 import dev.oneof.core.model.MigrationPlan;
@@ -14,6 +14,7 @@ import dev.oneof.migrator.MigrationBlockedException;
 import dev.oneof.migrator.ProjectMigrationService;
 import dev.oneof.scanner.ProjectScanner;
 
+import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -34,6 +35,7 @@ import javax.swing.SwingConstants;
 import javax.swing.ListSelectionModel;
 import javax.swing.RowFilter;
 import javax.swing.SwingWorker;
+import javax.swing.TransferHandler;
 import javax.swing.UIManager;
 import javax.swing.border.AbstractBorder;
 import javax.swing.border.EmptyBorder;
@@ -42,12 +44,15 @@ import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableRowSorter;
+import javax.swing.text.JTextComponent;
 import java.awt.BorderLayout;
 import java.awt.Desktop;
 import java.awt.Toolkit;
+import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.io.File;
 import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -68,6 +73,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 public final class StudioApplication extends JFrame {
@@ -88,6 +94,11 @@ public final class StudioApplication extends JFrame {
     private static final Color RED = new Color(255, 69, 58);
     private static final Color PINK = new Color(255, 55, 95);
     private static final Color MINT = new Color(99, 230, 190);
+    private static final int SURFACE_RADIUS = 14;
+    private static final String UI_FONT_FAMILY = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")
+            ? "Helvetica Neue" : UI_FONT_FAMILY;
+    private static final String MONO_FONT_FAMILY = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")
+            ? "SF Mono" : MONO_FONT_FAMILY;
 
     private final CardLayout pageLayout = new CardLayout();
     private final JPanel pageHost = new JPanel(pageLayout);
@@ -105,9 +116,11 @@ public final class StudioApplication extends JFrame {
     private final JPanel metricsStrip = new JPanel(new GridLayout(1, 4, 0, 0));
     private final JLabel analysisSummary = label("Not analyzed", 11, SECONDARY, Font.PLAIN);
 
-    private final JButton browseButton = secondaryButton("Choose folder");
-    private final JButton analyzeButton = primaryButton("Scan project");
-    private final JButton migrateButton = secondaryButton("Create migrated copy");
+    private final JButton browseButton = secondaryButton("Browse");
+    private final JButton clearButton = secondaryButton("Clear");
+    private final JButton analyzeButton = primaryButton("Analyze");
+    private final JButton migrateButton = secondaryButton("Create copy");
+    private final TransferHandler projectDropHandler = new ProjectFolderTransferHandler();
 
     private final DefaultTableModel inventoryModel = readOnlyModel(
             "FILE", "TYPE", "MODULE", "SOURCE SET", "SIZE"
@@ -154,7 +167,12 @@ public final class StudioApplication extends JFrame {
     private String activePage = "workspace";
 
     public static void main(String[] args) {
-        FlatDarkLaf.setup();
+        if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")) {
+            System.setProperty("apple.laf.useScreenMenuBar", "true");
+            System.setProperty("apple.awt.application.name", "1N0F");
+            System.setProperty("apple.awt.application.appearance", "system");
+        }
+        FlatMacDarkLaf.setup();
         configureTheme();
         javax.swing.SwingUtilities.invokeLater(() -> new StudioApplication().setVisible(true));
     }
@@ -172,6 +190,7 @@ public final class StudioApplication extends JFrame {
         installPages();
         showPage("findings");
         installProjectPathInvalidation();
+        installProjectDropSupport(getRootPane());
         updateActions();
     }
 
@@ -190,10 +209,15 @@ public final class StudioApplication extends JFrame {
         UIManager.put("Table.selectionForeground", TEXT);
         UIManager.put("Table.gridColor", BORDER);
         UIManager.put("ScrollPane.background", CANVAS);
-        UIManager.put("Component.arc", 14);
+        UIManager.put("Component.arc", 12);
         UIManager.put("Button.arc", 12);
         UIManager.put("TextComponent.arc", 10);
-        UIManager.put("defaultFont", new Font("Segoe UI", Font.PLAIN, 13));
+        UIManager.put("Component.arrowType", "chevron");
+        UIManager.put("ScrollBar.width", 9);
+        UIManager.put("ScrollBar.thumbInsets", new Insets(2, 2, 2, 2));
+        UIManager.put("ScrollBar.trackArc", 999);
+        UIManager.put("ScrollBar.thumbArc", 999);
+        UIManager.put("defaultFont", new Font(UI_FONT_FAMILY, Font.PLAIN, 13));
     }
 
     private MigrationProfile loadProfile() {
@@ -253,36 +277,36 @@ public final class StudioApplication extends JFrame {
     }
 
     private JComponent buildProjectHeader() {
-        JPanel header = new JPanel(new BorderLayout(0, 12));
+        JPanel header = new JPanel(new BorderLayout(0, 10));
         header.setOpaque(false);
-
-        JPanel titleRow = new JPanel(new BorderLayout());
-        titleRow.setOpaque(false);
-        titleRow.add(label("Project", 26, TEXT, Font.BOLD), BorderLayout.WEST);
-        header.add(titleRow, BorderLayout.NORTH);
 
         JPanel sourceRow = new JPanel(new GridBagLayout());
         sourceRow.setOpaque(false);
 
-        projectPathField.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        projectPathField.setFont(new Font(UI_FONT_FAMILY, Font.PLAIN, 13));
         projectPathField.setPreferredSize(new Dimension(240, 40));
-        projectPathField.setToolTipText("Path to the project folder");
+        projectPathField.setToolTipText("Project folder");
         projectPathField.putClientProperty("JTextField.placeholderText", "Project folder");
+        projectPathField.putClientProperty("JComponent.roundRect", true);
         projectPathField.setOpaque(false);
         projectPathField.setBorder(BorderFactory.createCompoundBorder(
-                new RoundedLineBorder(BORDER, 14, 1, 11),
+                new RoundedLineBorder(BORDER, SURFACE_RADIUS, 1, 11),
                 new EmptyBorder(0, 10, 0, 10)
         ));
 
         browseButton.setText("Browse");
+        clearButton.setText("Clear");
         analyzeButton.setText("Analyze");
         migrateButton.setText("Create copy");
-        browseButton.setToolTipText("Choose the project folder.");
-        analyzeButton.setToolTipText("Scan the selected project.");
+        browseButton.setToolTipText("Browse for a project folder.");
+        clearButton.setToolTipText("Clear the selected project and its results.");
+        analyzeButton.setToolTipText("Analyze the selected project again.");
         migrateButton.setToolTipText("Create a separate migrated copy. The source folder stays unchanged.");
         browseButton.addActionListener(event -> browseProject());
+        clearButton.addActionListener(event -> clearProject());
         analyzeButton.addActionListener(event -> analyzeProject());
         migrateButton.addActionListener(event -> createMigration());
+        projectPathField.addActionListener(event -> analyzeProject());
 
         GridBagConstraints field = new GridBagConstraints();
         field.gridx = 0;
@@ -299,15 +323,22 @@ public final class StudioApplication extends JFrame {
         browse.insets = new Insets(0, 0, 0, 8);
         sourceRow.add(browseButton, browse);
 
+        GridBagConstraints clear = new GridBagConstraints();
+        clear.gridx = 2;
+        clear.gridy = 0;
+        clear.fill = GridBagConstraints.HORIZONTAL;
+        clear.insets = new Insets(0, 0, 0, 8);
+        sourceRow.add(clearButton, clear);
+
         GridBagConstraints analyze = new GridBagConstraints();
-        analyze.gridx = 2;
+        analyze.gridx = 3;
         analyze.gridy = 0;
         analyze.fill = GridBagConstraints.HORIZONTAL;
         analyze.insets = new Insets(0, 0, 0, 8);
         sourceRow.add(analyzeButton, analyze);
 
         GridBagConstraints migrate = new GridBagConstraints();
-        migrate.gridx = 3;
+        migrate.gridx = 4;
         migrate.gridy = 0;
         migrate.fill = GridBagConstraints.HORIZONTAL;
         sourceRow.add(migrateButton, migrate);
@@ -354,12 +385,12 @@ public final class StudioApplication extends JFrame {
         bar.setOpaque(false);
         RoundedPanel group = new RoundedPanel(SURFACE, BORDER, 14, new EmptyBorder(2, 2, 2, 2));
         group.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 3, 1));
-        addNavigation(group, "Analysis", "findings");
+        addNavigation(group, "Issues", "findings");
         addNavigation(group, "Files", "files");
-        addNavigation(group, "Rules", "rules");
+        addNavigation(group, "Compatibility", "rules");
         addNavigation(group, "Report", "activity");
         bar.add(group, BorderLayout.WEST);
-        analysisSummary.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+        analysisSummary.setFont(new Font(UI_FONT_FAMILY, Font.PLAIN, 11));
         bar.add(analysisSummary, BorderLayout.EAST);
         return bar;
     }
@@ -372,7 +403,7 @@ public final class StudioApplication extends JFrame {
                 BorderFactory.createMatteBorder(1, 0, 0, 0, BORDER),
                 new EmptyBorder(0, 28, 0, 28)
         ));
-        statusLabel.setFont(new Font("Segoe UI", Font.PLAIN, 10));
+        statusLabel.setFont(new Font(UI_FONT_FAMILY, Font.PLAIN, 10));
         statusLabel.setForeground(SECONDARY);
         footer.add(statusLabel, BorderLayout.WEST);
 
@@ -395,7 +426,7 @@ public final class StudioApplication extends JFrame {
         button.setFocusPainted(false);
         button.setOpaque(true);
         button.setPreferredSize(new Dimension(Math.max(76, title.length() * 8 + 30), 34));
-        button.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        button.setFont(new Font(UI_FONT_FAMILY, Font.PLAIN, 12));
         button.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
         button.addActionListener(event -> showPage(page));
         navigationButtons.add(button);
@@ -444,18 +475,8 @@ public final class StudioApplication extends JFrame {
         JScrollPane scroll = new JScrollPane(findingsTable);
         styleScrollPane(scroll);
         findingsContent.setOpaque(false);
-        findingsContent.add(buildEmptyState(
-                "No analysis yet",
-                "Choose a project folder above, then select Analyze.",
-                "Browse",
-                this::browseProject
-        ), "start");
-        findingsContent.add(buildEmptyState(
-                "No findings",
-                "The current profile found no configured issues. Build and gameplay compatibility are not tested here.",
-                "View files",
-                () -> showPage("files")
-        ), "clear");
+        findingsContent.add(emptyState("No project selected"), "start");
+        findingsContent.add(emptyState("No issues found"), "clear");
         findingsContent.add(scroll, "results");
         findingsContentLayout.show(findingsContent, "start");
         listPanel.add(findingsContent, BorderLayout.CENTER);
@@ -541,12 +562,7 @@ public final class StudioApplication extends JFrame {
         JScrollPane scroll = new JScrollPane(inventoryTable);
         styleScrollPane(scroll);
         filesContent.setOpaque(false);
-        filesContent.add(buildEmptyState(
-                "Project files are not loaded",
-                "Select a project folder and run Analyze to populate this list.",
-                "Analyze",
-                this::analyzeProject
-        ), "start");
+        filesContent.add(emptyState("No project selected"), "start");
         filesContent.add(scroll, "results");
         filesContentLayout.show(filesContent, "start");
         listPanel.add(filesContent, BorderLayout.CENTER);
@@ -603,49 +619,18 @@ public final class StudioApplication extends JFrame {
         return workspace;
     }
 
-    private JComponent buildEmptyState(
-            String title, String description, String actionText, Runnable action
-    ) {
-        JPanel background = new JPanel(new GridBagLayout());
-        background.setOpaque(false);
-
-        JPanel content = new JPanel();
-        content.setOpaque(false);
-        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
-
-        JLabel titleLabel = label(title, 15, TEXT, Font.BOLD);
-        titleLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        JLabel descriptionLabel = new JLabel(
-                "<html><div style='text-align:center;width:420px'>"
-                        + escapeHtml(description) + "</div></html>"
-        );
-        descriptionLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
-        descriptionLabel.setForeground(SECONDARY);
-        descriptionLabel.setHorizontalAlignment(SwingConstants.CENTER);
-        descriptionLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        JButton actionButton = secondaryButton(actionText);
-        actionButton.setAlignmentX(Component.CENTER_ALIGNMENT);
-        actionButton.addActionListener(event -> action.run());
-
-        content.add(titleLabel);
-        content.add(Box.createVerticalStrut(7));
-        content.add(descriptionLabel);
-        content.add(Box.createVerticalStrut(14));
-        content.add(actionButton);
-        background.add(content);
-        return background;
-    }
-
-    private static String escapeHtml(String value) {
-        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    private JComponent emptyState(String message) {
+        JPanel panel = new JPanel(new GridBagLayout());
+        panel.setOpaque(false);
+        JLabel emptyLabel = label(message, 13, SECONDARY, Font.PLAIN);
+        panel.add(emptyLabel);
+        return panel;
     }
 
     private JComponent buildMappingsPanel() {
         JPanel panel = panelCard();
         panel.setLayout(new BorderLayout(0, 8));
-        panel.add(label("Automatic mappings", 14, TEXT, Font.BOLD), BorderLayout.NORTH);
+        panel.add(label("Automatic conversions", 14, TEXT, Font.BOLD), BorderLayout.NORTH);
 
         DefaultTableModel model = readOnlyModel("FROM", "TO", "TYPE");
         for (SymbolMapping mapping : profile.symbolMappings()) {
@@ -665,13 +650,13 @@ public final class StudioApplication extends JFrame {
     private JComponent buildGatesPanel() {
         JPanel panel = panelCard();
         panel.setLayout(new BorderLayout(0, 8));
-        panel.add(label("Needs a developer's change", 14, TEXT, Font.BOLD), BorderLayout.NORTH);
+        panel.add(label("Requires manual conversion", 14, TEXT, Font.BOLD), BorderLayout.NORTH);
 
         JPanel list = new JPanel();
         list.setOpaque(false);
         list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
         for (ManualGate gate : profile.manualGates()) {
-            JButton item = secondaryButton(gate.title() + "    ·    Needs a fix");
+            JButton item = secondaryButton(gate.title() + "    ·    Manual");
             item.setHorizontalAlignment(SwingConstants.LEFT);
             item.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
             item.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -692,7 +677,7 @@ public final class StudioApplication extends JFrame {
         panel.setPreferredSize(new Dimension(340, 0));
         panel.setLayout(new BorderLayout(0, 12));
         panel.add(ruleTitleLabel, BorderLayout.NORTH);
-        setDetailText(ruleDetailArea, "Choose a verified mapping or a manual-review item to see what it does, why it exists, and what work it requires.");
+        setDetailText(ruleDetailArea, "");
         JScrollPane scroll = new JScrollPane(ruleDetailArea);
         scroll.setBorder(null);
         scroll.setOpaque(false);
@@ -705,7 +690,7 @@ public final class StudioApplication extends JFrame {
         if (mappingsTable == null || mappingsTable.getSelectedRow() < 0) return;
         int modelRow = mappingsTable.convertRowIndexToModel(mappingsTable.getSelectedRow());
         SymbolMapping mapping = profile.symbolMappings().get(modelRow);
-        ruleTitleLabel.setText("Verified mapping");
+        ruleTitleLabel.setText("Automatic conversion");
         setDetailText(ruleDetailArea,
                 "SOURCE\n" + mapping.source() + "\n\nTARGET\n" + mapping.target()
                 + "\n\nWHAT THIS DOES\nThis exact source symbol is rewritten to the target symbol during migration."
@@ -717,7 +702,7 @@ public final class StudioApplication extends JFrame {
     private void updateGateInspector(ManualGate gate) {
         ruleTitleLabel.setText(gate.title());
         setDetailText(ruleDetailArea,
-                "STATUS\nNeeds a developer's change\n\nWHY THIS EXISTS\n" + gate.explanation()
+                "STATUS\nManual conversion required\n\nWHY THIS EXISTS\n" + gate.explanation()
                 + "\n\nAFFECTED APIs\n" + String.join("\n", gate.identifiers())
                 + "\n\nNEXT STEP\nImplement and test a dedicated Forge-compatible conversion before treating this area as portable."
         );
@@ -745,9 +730,9 @@ public final class StudioApplication extends JFrame {
         activityArea.setWrapStyleWord(true);
         activityArea.setBackground(SURFACE);
         activityArea.setForeground(TEXT);
-        activityArea.setFont(new Font("Consolas", Font.PLAIN, 12));
+        activityArea.setFont(new Font(MONO_FONT_FAMILY, Font.PLAIN, 12));
         activityArea.setBorder(new EmptyBorder(14, 15, 14, 15));
-        activityArea.setText("No report yet. Run Analyze to create a report.");
+        activityArea.setText("No report.");
         JScrollPane scroll = new JScrollPane(activityArea);
         scroll.setBorder(null);
         scroll.getViewport().setBackground(SURFACE);
@@ -772,26 +757,15 @@ public final class StudioApplication extends JFrame {
         openFindingFileButton.setEnabled(selected && hasSourceFile(finding.relativePath()));
         copyFindingPathButton.setEnabled(selected && !finding.relativePath().isBlank());
         if (!selected) {
-            findingStatusLabel.setText(lastPlan == null ? "NOT ANALYZED" : "NO MATCHES");
-            findingStatusLabel.setForeground(SECONDARY);
             boolean filtered = !findingsFilterField.getText().isBlank();
-            findingTitleLabel.setText(lastPlan == null
-                    ? "Choose a project folder"
-                    : filtered ? "No matching findings" : "No known issues found");
-            setDetailText(findingWhatArea, lastPlan == null
-                    ? "Select a project folder and run Analyze. The project is scanned locally."
-                    : filtered
-                    ? "No finding matches this search. Clear or change the search field to see the other results."
-                    : "The current profile did not match any configured migration issues."
-                            + "\n\nThis does not prove that the target build or gameplay behaviour is compatible.");
-            setDetailText(findingWhyArea, lastPlan == null
-                    ? "The selected profile determines which project changes can be checked."
-                    : "Analysis checks only the transformations and incompatibilities defined by the selected profile.");
-            setDetailText(findingNextArea, lastPlan == null
-                    ? "Findings and their recommended actions will appear here after analysis."
-                    : filtered
-                    ? "Clear the search to return to the full findings list."
-                    : "Open Files to inspect the project or Rules to review available mappings and manual gates. Create copy is available only when the plan allows it.");
+            findingStatusLabel.setText(lastPlan == null ? "NO PROJECT" : filtered ? "NO MATCHES" : "NO ISSUES");
+            findingStatusLabel.setForeground(SECONDARY);
+            findingTitleLabel.setText(lastPlan == null ? "No project" : filtered ? "No matches" : "No issues found");
+            setDetailText(findingWhatArea, lastPlan == null || filtered
+                    ? ""
+                    : "No configured issues were found. This does not prove build or gameplay compatibility.");
+            setDetailText(findingWhyArea, "");
+            setDetailText(findingNextArea, "");
             return;
         }
         FindingExplanation explanation = explainFinding(finding);
@@ -895,9 +869,8 @@ public final class StudioApplication extends JFrame {
         openSelectedFileButton.setEnabled(selected && hasSourceFile(file.relativePath()));
         copySelectedFilePathButton.setEnabled(selected);
         if (!selected) {
-            fileTitleLabel.setText("Select a file");
-            setDetailText(fileDetailArea, "Choose a file to see what kind of file it is, where it belongs in the project, and its size."
-                    + "\n\nDouble-click a row to open that file with its associated desktop application.");
+            fileTitleLabel.setText("No selection");
+            setDetailText(fileDetailArea, "");
             return;
         }
         fileTitleLabel.setText(fileName(file.relativePath()));
@@ -1009,10 +982,10 @@ public final class StudioApplication extends JFrame {
 
     private void browseProject() {
         JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Choose the folder where your mod's files are stored");
+        chooser.setDialogTitle("Open Project Folder");
         chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
         chooser.setAcceptAllFileFilterUsed(false);
-        chooser.setApproveButtonText("Use this folder");
+        chooser.setApproveButtonText("Open");
         String current = projectPathField.getText().trim();
         if (!current.isEmpty()) {
             try {
@@ -1023,11 +996,77 @@ public final class StudioApplication extends JFrame {
             }
         }
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
-            projectPathField.setText(chooser.getSelectedFile().toPath().toString());
+            selectProjectFolder(chooser.getSelectedFile().toPath());
+        }
+    }
+
+    private void selectProjectFolder(Path folder) {
+        Path normalized = folder.toAbsolutePath().normalize();
+        if (!Files.isDirectory(normalized)) {
+            statusLabel.setText("That item is not a project folder.");
+            statusLabel.setForeground(AMBER);
+            return;
+        }
+        String value = normalized.toString();
+        boolean unchanged = value.equals(projectPathField.getText().trim());
+        projectPathField.setText(value);
+        if (unchanged) invalidateAnalysis();
+        analyzeProject();
+    }
+
+    private void clearProject() {
+        if (busy) return;
+        boolean unchanged = projectPathField.getText().isEmpty();
+        projectPathField.setText("");
+        if (unchanged) invalidateAnalysis();
+        showPage("findings");
+        statusLabel.setText("Ready");
+        statusLabel.setForeground(SECONDARY);
+    }
+
+    private void installProjectDropSupport(Component component) {
+        if (component instanceof javax.swing.JComponent swingComponent
+                && !(component instanceof JTextComponent)
+                && !(component instanceof AbstractButton)) {
+            swingComponent.setTransferHandler(projectDropHandler);
+        }
+        if (component instanceof java.awt.Container container) {
+            for (Component child : container.getComponents()) {
+                installProjectDropSupport(child);
+            }
+        }
+    }
+
+    private final class ProjectFolderTransferHandler extends TransferHandler {
+        @Override
+        public boolean canImport(TransferSupport support) {
+            return !busy && support.isDataFlavorSupported(DataFlavor.javaFileListFlavor);
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public boolean importData(TransferSupport support) {
+            if (!canImport(support)) return false;
+            try {
+                List<File> files = (List<File>) support.getTransferable()
+                        .getTransferData(DataFlavor.javaFileListFlavor);
+                if (files.size() != 1) {
+                    statusLabel.setText("Drop one project folder at a time.");
+                    statusLabel.setForeground(AMBER);
+                    return false;
+                }
+                selectProjectFolder(files.getFirst().toPath());
+                return Files.isDirectory(files.getFirst().toPath());
+            } catch (Exception exception) {
+                statusLabel.setText("Could not read the dropped project folder.");
+                statusLabel.setForeground(RED);
+                return false;
+            }
         }
     }
 
     private void analyzeProject() {
+        if (busy) return;
         Path project = selectedProject();
         if (project == null) return;
         setBusy(true, "SCANNING AND ANALYZING");
@@ -1208,6 +1247,8 @@ public final class StudioApplication extends JFrame {
         lastReportPath = null;
         copyReportButton.setEnabled(false);
         openReportButton.setEnabled(false);
+        activityArea.setText("No report.");
+        activityArea.setCaretPosition(0);
         findingsFilterField.setText("");
         filesFilterField.setText("");
         analysisSummary.setText("Not analyzed");
@@ -1398,13 +1439,15 @@ public final class StudioApplication extends JFrame {
 
     private void updateActions() {
         boolean hasPath = hasProjectFolder();
+        projectPathField.setEnabled(!busy);
         analyzeButton.setEnabled(!busy && hasPath);
         browseButton.setEnabled(!busy);
+        clearButton.setEnabled(!busy && !projectPathField.getText().isBlank());
         migrateButton.setEnabled(!busy && lastPlan != null && lastPlan.blockerCount() == 0);
         migrateButton.setToolTipText(lastPlan == null
                 ? "Run Analyze first."
                 : lastPlan.blockerCount() > 0
-                ? "Open Analysis to see what must be resolved before creating a copy."
+                ? "Open Issues to see what must be resolved before creating a copy."
                 : "Create a separate migrated copy. The source folder stays unchanged.");
     }
 
@@ -1441,7 +1484,7 @@ public final class StudioApplication extends JFrame {
     private static JTextField searchField(String placeholder) {
         JTextField field = new JTextField();
         field.putClientProperty("JTextField.placeholderText", placeholder);
-        field.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        field.setFont(new Font(UI_FONT_FAMILY, Font.PLAIN, 12));
         field.setPreferredSize(new Dimension(220, 34));
         field.setOpaque(false);
         field.setBorder(BorderFactory.createCompoundBorder(
@@ -1458,7 +1501,7 @@ public final class StudioApplication extends JFrame {
         area.setWrapStyleWord(true);
         area.setOpaque(false);
         area.setForeground(SECONDARY);
-        area.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        area.setFont(new Font(UI_FONT_FAMILY, Font.PLAIN, 12));
         area.setBorder(new EmptyBorder(0, 0, 0, 0));
         area.setFocusable(false);
         area.setColumns(30);
@@ -1521,7 +1564,7 @@ public final class StudioApplication extends JFrame {
 
     private static JLabel label(String text, int size, Color color, int weight) {
         JLabel label = new JLabel(text);
-        label.setFont(new Font("Segoe UI", weight, size));
+        label.setFont(new Font(UI_FONT_FAMILY, weight, size));
         label.setForeground(color);
         return label;
     }
@@ -1532,7 +1575,8 @@ public final class StudioApplication extends JFrame {
         button.setForeground(new Color(27, 20, 10));
         button.setBorder(new EmptyBorder(10, 16, 10, 16));
         button.setFocusPainted(false);
-        button.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        button.putClientProperty("JButton.buttonType", "roundRect");
+        button.setFont(new Font(UI_FONT_FAMILY, Font.BOLD, 12));
         button.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
         return button;
     }
@@ -1541,9 +1585,10 @@ public final class StudioApplication extends JFrame {
         JButton button = new JButton(text);
         button.setBackground(SURFACE_HIGH);
         button.setForeground(TEXT);
-        button.setBorder(new RoundedLineBorder(BORDER, 20, 9, 13));
+        button.setBorder(new RoundedLineBorder(BORDER, SURFACE_RADIUS, 9, 13));
         button.setFocusPainted(false);
-        button.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        button.putClientProperty("JButton.buttonType", "roundRect");
+        button.setFont(new Font(UI_FONT_FAMILY, Font.PLAIN, 12));
         button.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
         return button;
     }
@@ -1559,7 +1604,7 @@ public final class StudioApplication extends JFrame {
 
     private static JTable styleTable(JTable table) {
         table.setRowHeight(38);
-        table.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        table.setFont(new Font(UI_FONT_FAMILY, Font.PLAIN, 12));
         table.setForeground(TEXT);
         table.setBackground(SURFACE);
         table.setSelectionBackground(ORANGE_SOFT);
@@ -1573,7 +1618,7 @@ public final class StudioApplication extends JFrame {
         table.getTableHeader().setReorderingAllowed(false);
         table.getTableHeader().setBackground(SURFACE_HIGH);
         table.getTableHeader().setForeground(SECONDARY);
-        table.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 10));
+        table.getTableHeader().setFont(new Font(UI_FONT_FAMILY, Font.BOLD, 10));
         table.getTableHeader().setPreferredSize(new Dimension(0, 34));
         DefaultTableCellRenderer renderer = new DefaultTableCellRenderer();
         renderer.setBorder(new EmptyBorder(0, 8, 0, 8));
@@ -1683,7 +1728,7 @@ public final class StudioApplication extends JFrame {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setColor(color);
             g.draw(new RoundRectangle2D.Float(
-                    x + 0.5f, y + 0.5f, width - 1.0f, height - 1.0f, radius, radius
+                    x + 0.5f, y + 0.5f, width - 1.0f, height - 1.0f, radius * 2.0f, radius * 2.0f
             ));
             g.dispose();
         }
@@ -1700,7 +1745,7 @@ public final class StudioApplication extends JFrame {
         }
     }
 
-    private static final class RoundedPanel extends JPanel {
+    static final class RoundedPanel extends JPanel {
         private final Color fill;
         private final Color stroke;
         private final int radius;
@@ -1720,15 +1765,67 @@ public final class StudioApplication extends JFrame {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             int width = getWidth() - 1;
             int height = getHeight() - 1;
+            RoundRectangle2D shape = new RoundRectangle2D.Float(
+                    0.5f, 0.5f, width, height, radius * 2.0f, radius * 2.0f
+            );
             g.setColor(fill);
-            g.fillRoundRect(0, 0, width, height, radius, radius);
+            g.fill(shape);
             g.setColor(stroke);
-            g.drawRoundRect(0, 0, width, height, radius, radius);
+            g.draw(shape);
+            g.dispose();
+        }
+
+        @Override
+        protected void paintChildren(Graphics graphics) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.clip(new RoundRectangle2D.Float(
+                    0, 0, getWidth(), getHeight(), radius * 2.0f, radius * 2.0f
+            ));
+            super.paintChildren(g);
             g.dispose();
         }
     }
 
-    private static final class LogoMark extends JComponent {
+    static final class RoundedScrollPane extends JScrollPane {
+        private final int radius;
+
+        RoundedScrollPane(Component view) {
+            super(view);
+            radius = SURFACE_RADIUS;
+            setOpaque(false);
+            setBorder(new RoundedLineBorder(BORDER, radius, 1, 1));
+            getViewport().setOpaque(false);
+            getViewport().setBackground(SURFACE);
+            getVerticalScrollBar().setUnitIncrement(16);
+            getHorizontalScrollBar().setUnitIncrement(16);
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            super.paintComponent(graphics);
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(SURFACE);
+            g.fill(new RoundRectangle2D.Float(
+                    0, 0, getWidth() - 1, getHeight() - 1, radius * 2.0f, radius * 2.0f
+            ));
+            g.dispose();
+        }
+
+        @Override
+        protected void paintChildren(Graphics graphics) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.clip(new RoundRectangle2D.Float(
+                    0, 0, getWidth(), getHeight(), radius * 2.0f, radius * 2.0f
+            ));
+            super.paintChildren(g);
+            g.dispose();
+        }
+    }
+
+    static final class LogoMark extends JComponent {
         @Override
         protected void paintComponent(Graphics graphics) {
             Graphics2D g = (Graphics2D) graphics.create();
