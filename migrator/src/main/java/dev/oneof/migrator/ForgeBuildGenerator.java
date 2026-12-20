@@ -471,6 +471,9 @@ public final class ForgeBuildGenerator {
         Set<String> allowed = new LinkedHashSet<>();
         build.dependencies().forEach(dependency -> allowed.add(dependency.groupId() + ":"
                 + dependency.artifactId() + ":" + dependency.version()));
+        if (build.noExternalLibraries()) {
+            allowed.addAll(build.excludedSourceDependencyCoordinates());
+        }
         Map<String, DependencyMapping> mappings = new LinkedHashMap<>();
         for (DependencyMapping mapping : build.dependencyMappings()) {
             DependencyMapping previous = mappings.putIfAbsent(mapping.sourceCoordinate(), mapping);
@@ -516,6 +519,9 @@ public final class ForgeBuildGenerator {
             List<SourceDependency> sourceDependencies,
             ForgeBuildProfile build
     ) {
+        if (build.noExternalLibraries()) {
+            return List.of();
+        }
         Map<String, ForgeDependency> approved = new LinkedHashMap<>();
         for (ForgeDependency dependency : build.dependencies()) {
             String key = dependency.configuration() + "|" + dependency.groupId() + ":"
@@ -932,6 +938,22 @@ public final class ForgeBuildGenerator {
             List<MigrationFinding> findings
     ) {
         String coordinate = group + ":" + artifact + ":" + version;
+        if (build.noExternalLibraries()
+                && build.excludedSourceDependencyCoordinates().contains(coordinate)) {
+            String key = sourcePath + "|" + configuration + "|" + coordinate;
+            found.putIfAbsent(key, new SourceDependency(
+                    configuration, coordinate, sourcePath, "", "NO_LIB_OPTIONAL_EXCLUDED",
+                    "The optional integration source files are excluded by this no-library profile."
+            ));
+            findings.add(finding(
+                    MigrationFinding.Severity.WARNING,
+                    "OPTIONAL_SOURCE_LIBRARY_EXCLUDED",
+                    "This optional source dependency is omitted because its integration is excluded from the no-library Forge target.",
+                    sourcePath,
+                    coordinate
+            ));
+            return;
+        }
         DependencyMapping mapping = build.dependencyMappings().stream()
                 .filter(candidate -> candidate.sourceCoordinate().equals(coordinate))
                 .findFirst()
@@ -1168,7 +1190,9 @@ public final class ForgeBuildGenerator {
         } else {
             for (SourceDependency dependency : plan.sourceDependencies()) {
                 report.append("- ").append(dependency.coordinate());
-                if (dependency.targetCoordinate().isBlank()) {
+                if (dependency.resolution().equals("NO_LIB_OPTIONAL_EXCLUDED")) {
+                    report.append(" -> EXCLUDED [NO_LIB_POLICY]");
+                } else if (dependency.targetCoordinate().isBlank()) {
                     report.append(" -> UNMAPPED");
                 } else {
                     report.append(" -> ").append(dependency.targetCoordinate())
@@ -1210,6 +1234,9 @@ public final class ForgeBuildGenerator {
             }
         }
         report.append("\nUnmapped mod IDs and unapproved Maven coordinates remain migration blockers.\n");
+        if (plan.approvedDependencies().isEmpty()) {
+            report.append("No external library coordinates are added to the generated Forge build.\n");
+        }
         return report.toString();
     }
 

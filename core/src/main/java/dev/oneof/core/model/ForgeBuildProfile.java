@@ -16,7 +16,9 @@ public record ForgeBuildProfile(
         List<String> metadataPropertyPaths,
         List<String> dependencyCatalogPaths,
         List<DependencyMapping> dependencyMappings,
-        List<ModDependencyMapping> modDependencyMappings
+        List<ModDependencyMapping> modDependencyMappings,
+        boolean noExternalLibraries,
+        List<String> excludedSourceDependencyCoordinates
 ) {
     public ForgeBuildProfile {
         modVersionOverride = modVersionOverride == null ? "" : modVersionOverride.strip();
@@ -27,6 +29,22 @@ public record ForgeBuildProfile(
                 ? List.of() : List.copyOf(dependencyCatalogPaths);
         dependencyMappings = dependencyMappings == null ? List.of() : List.copyOf(dependencyMappings);
         modDependencyMappings = modDependencyMappings == null ? List.of() : List.copyOf(modDependencyMappings);
+        excludedSourceDependencyCoordinates = excludedSourceDependencyCoordinates == null
+                ? List.of() : List.copyOf(excludedSourceDependencyCoordinates);
+    }
+
+    public ForgeBuildProfile(
+            String gradleVersion, String forgeGradlePluginVersion, String forgeVersion,
+            String mappingChannel, String mappingVersion, String minecraftVersionRange,
+            String forgeVersionRange, String loaderVersionRange, String modVersionOverride,
+            List<ForgeDependency> dependencies, List<String> metadataPropertyPaths,
+            List<String> dependencyCatalogPaths, List<DependencyMapping> dependencyMappings,
+            List<ModDependencyMapping> modDependencyMappings
+    ) {
+        this(gradleVersion, forgeGradlePluginVersion, forgeVersion, mappingChannel, mappingVersion,
+                minecraftVersionRange, forgeVersionRange, loaderVersionRange, modVersionOverride,
+                dependencies, metadataPropertyPaths, dependencyCatalogPaths, dependencyMappings,
+                modDependencyMappings, false, List.of());
     }
 
     public ForgeBuildProfile(

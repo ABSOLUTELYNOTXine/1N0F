@@ -20,14 +20,19 @@ import java.util.Set;
 
 public final class ProjectLayoutSelector {
     public Selection select(ProjectSnapshot snapshot, ProjectLayoutProfile layout) {
+        List<MigrationFinding> findings = new ArrayList<>();
         if (!layout.roleBased()) {
-            List<SelectedFile> files = snapshot.files().stream()
-                    .map(file -> new SelectedFile(file, file.relativePath(), file.kind() == FileKind.JAVA))
-                    .toList();
-            return new Selection(files, List.of(), List.of(), List.of());
+            List<SelectedFile> files = new ArrayList<>();
+            for (ProjectFile file : snapshot.files()) {
+                if (isExcludedOptionalSource(file.relativePath(), layout)) {
+                    findings.add(optionalIntegrationFinding(file.relativePath()));
+                    continue;
+                }
+                files.add(new SelectedFile(file, file.relativePath(), file.kind() == FileKind.JAVA));
+            }
+            return new Selection(files, List.of(), List.of(), findings);
         }
 
-        List<MigrationFinding> findings = new ArrayList<>();
         List<ModuleModel> sourceModules = snapshot.modules().stream()
                 .filter(module -> layout.sourceModuleRoles().contains(module.role()))
                 .sorted(Comparator.comparing(ModuleModel::relativeRoot))
@@ -92,6 +97,11 @@ public final class ProjectLayoutSelector {
                 continue;
             }
 
+            if (isExcludedOptionalSource(file.relativePath(), layout)) {
+                findings.add(optionalIntegrationFinding(file.relativePath()));
+                continue;
+            }
+
             Destination destination = destinationFor(file, module, layout, findings);
             if (destination == null) {
                 findings.add(finding(
@@ -120,6 +130,23 @@ public final class ProjectLayoutSelector {
                 .sorted(Comparator.comparing(SelectedFile::outputPath))
                 .toList();
         return new Selection(selected, sourceModules, omittedModules.stream().sorted().toList(), findings);
+    }
+
+    private static boolean isExcludedOptionalSource(String relativePath, ProjectLayoutProfile layout) {
+        String candidate = relativePath.replace('\\', '/');
+        return layout.excludedOptionalSourcePaths().stream()
+                .map(path -> path.replace('\\', '/'))
+                .anyMatch(path -> candidate.equals(path) || candidate.startsWith(path + "/"));
+    }
+
+    private static MigrationFinding optionalIntegrationFinding(String relativePath) {
+        return finding(
+                MigrationFinding.Severity.WARNING,
+                "OPTIONAL_INTEGRATION_EXCLUDED",
+                "This optional source integration is excluded by the no-library target profile; its dependency is not added to the Forge build.",
+                relativePath,
+                ""
+        );
     }
 
     private static void addDestination(

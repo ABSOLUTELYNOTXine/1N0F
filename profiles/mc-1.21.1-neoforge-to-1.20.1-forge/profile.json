@@ -259,19 +259,12 @@
       "gradle.properties"
     ],
     "dependencyCatalogPaths": [],
-    "dependencyMappings": [
-    {
-      "sourceGroupId": "curse.maven",
-      "sourceArtifactId": "jei-238222",
-      "sourceVersion": "7420587",
-      "targetGroupId": "curse.maven",
-      "targetArtifactId": "jei-238222",
-      "targetVersion": "7391695",
-      "configuration": "compileOnly",
-      "repositoryUrl": "https://cursemaven.com",
-      "rationale": "Use JEI 15.20.0.129 for Minecraft 1.20.1 Forge; the selected Curse Maven artifact is deobfuscated through ForgeGradle fg.deobf."
-    }
-    ],
-    "modDependencyMappings": []
+    "dependencyMappings": [],
+    "modDependencyMappings": [],
+    "noExternalLibraries": true,
+    "excludedSourceDependencyCoordinates": [
+      "curse.maven:jei-238222:7420587",
+      "curse.maven:sodium-394468:6382651"
+    ]
   }
 }

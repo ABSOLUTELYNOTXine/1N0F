@@ -107,6 +107,26 @@ public final class ProfileLoader {
             validateDependencyCatalogPath(catalogPath);
         }
 
+        if (build.noExternalLibraries()
+                && (!build.dependencies().isEmpty()
+                || !build.dependencyMappings().isEmpty()
+                || !build.modDependencyMappings().isEmpty())) {
+            throw new IllegalArgumentException(
+                    "A no-external-libraries profile cannot declare target Maven or external mod dependencies");
+        }
+        for (String coordinate : build.excludedSourceDependencyCoordinates()) {
+            String[] parts = coordinate == null ? new String[0] : coordinate.split(":", -1);
+            if (parts.length != 3 || !parts[0].matches("[A-Za-z0-9_.-]+")
+                    || !parts[1].matches("[A-Za-z0-9_.-]+") || !isFixedDependencyVersion(parts[2])) {
+                throw new IllegalArgumentException(
+                        "Excluded source dependencies must be exact fixed group:artifact:version coordinates");
+            }
+        }
+        if (build.excludedSourceDependencyCoordinates().stream().distinct().count()
+                != build.excludedSourceDependencyCoordinates().size()) {
+            throw new IllegalArgumentException("Excluded source dependency coordinates must be unique");
+        }
+
         for (ForgeDependency dependency : build.dependencies()) {
             requireToken(dependency.groupId(), "Dependency group");
             requireToken(dependency.artifactId(), "Dependency artifact");
@@ -258,6 +278,7 @@ public final class ProfileLoader {
     }
 
     private static void validateProjectLayout(ProjectLayoutProfile layout) {
+        layout.excludedOptionalSourcePaths().forEach(ProfileLoader::validateRelativeDirectory);
         if (!layout.roleBased()) {
             return;
         }
