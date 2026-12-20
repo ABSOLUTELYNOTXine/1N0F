@@ -2,6 +2,7 @@ package dev.oneof.core.model;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.exc.ValueInstantiationException;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -29,7 +30,16 @@ public final class ProfileLoader {
     }
 
     public MigrationProfile load(InputStream input) throws IOException {
-        MigrationProfile profile = mapper.readValue(input, MigrationProfile.class);
+        MigrationProfile profile;
+        try {
+            profile = mapper.readValue(input, MigrationProfile.class);
+        } catch (ValueInstantiationException exception) {
+            Throwable cause = exception.getCause();
+            if (cause instanceof IllegalArgumentException invalidValue) {
+                throw invalidValue;
+            }
+            throw new IllegalArgumentException("Profile contains values that cannot be deserialized", exception);
+        }
         validate(profile);
         return profile;
     }
