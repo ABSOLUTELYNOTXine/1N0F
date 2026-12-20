@@ -468,7 +468,8 @@ public final class ForgeBuildGenerator {
         for (String catalogPath : paths) {
             ProjectFile file = files.get(catalogPath);
             Path absolute = snapshot.root().resolve(catalogPath).normalize();
-            if (file == null || file.kind() != FileKind.TOML
+            if (!isVersionCatalogPath(catalogPath)
+                    || file == null || file.kind() != FileKind.TOML
                     || isBuildLogicInput(snapshot, catalogPath)
                     || !absolute.startsWith(snapshot.root())
                     || !Files.isRegularFile(absolute, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
@@ -531,6 +532,23 @@ public final class ForgeBuildGenerator {
             }
         }
         return model;
+    }
+
+    private static boolean isVersionCatalogPath(String value) {
+        if (value == null || value.isBlank()) {
+            return false;
+        }
+        String normalized = value.replace('\\', '/');
+        try {
+            Path path = Path.of(normalized).normalize();
+            return !path.isAbsolute()
+                    && !path.startsWith("..")
+                    && normalized.equals(path.toString().replace('\\', '/'))
+                    && (normalized.equals("gradle/libs.versions.toml")
+                    || normalized.endsWith("/gradle/libs.versions.toml"));
+        } catch (RuntimeException exception) {
+            return false;
+        }
     }
 
     private static CatalogLibrary readCatalogLibrary(
