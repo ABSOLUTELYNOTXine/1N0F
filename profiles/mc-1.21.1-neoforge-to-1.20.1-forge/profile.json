@@ -116,6 +116,7 @@
     "forgeVersionRange": "[47,)",
     "loaderVersionRange": "[47,)",
     "modVersionOverride": "1.0.0-forge-1.20.1",
-    "dependencies": []
+    "dependencies": [],
+    "metadataPropertyPaths": ["gradle.properties"]
   }
 }
