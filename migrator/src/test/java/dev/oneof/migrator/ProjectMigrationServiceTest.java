@@ -132,8 +132,10 @@ class ProjectMigrationServiceTest {
 
         String build = Files.readString(output.resolve("build.gradle"));
         assertTrue(build.contains("net.minecraftforge.gradle"));
-        assertTrue(build.contains("47.4.28"));
+        assertTrue(build.contains("${minecraft_version}-${forge_version}"));
         assertTrue(build.contains("JavaLanguageVersion.of(17)"));
+        String buildProperties = Files.readString(output.resolve("gradle.properties"));
+        assertTrue(buildProperties.contains("forge_version=47.4.28"));
         assertFalse(build.contains("net.neoforged.moddev"));
 
         String metadata = Files.readString(output.resolve("src/main/resources/META-INF/mods.toml"));
