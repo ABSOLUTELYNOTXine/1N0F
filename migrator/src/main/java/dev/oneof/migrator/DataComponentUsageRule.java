@@ -52,7 +52,7 @@ final class DataComponentUsageRule {
                     return true;
                 }
                 Expression component = (Expression) arguments.get(0);
-                if (!isDataComponentReference(component, unit)) {
+                if (!isDataComponentReference(component, node, unit, unresolved)) {
                     return true;
                 }
 
@@ -174,7 +174,12 @@ final class DataComponentUsageRule {
                 && hasImportOrWildcard(unit, ITEM_STACK, ITEM_STACK_PACKAGE);
     }
 
-    private static boolean isDataComponentReference(Expression expression, CompilationUnit unit) {
+    private static boolean isDataComponentReference(
+            Expression expression,
+            ASTNode invocation,
+            CompilationUnit unit,
+            List<String> unresolved
+    ) {
         String value = expression.toString();
         if (value.startsWith(DATA_COMPONENTS + ".")) {
             return true;
@@ -183,8 +188,85 @@ final class DataComponentUsageRule {
                 && hasImportOrWildcard(unit, DATA_COMPONENTS, DATA_COMPONENTS_PACKAGE)) {
             return true;
         }
-        if (expression instanceof SimpleName name) {
-            return hasStaticImport(unit, DATA_COMPONENTS + "." + name.getIdentifier());
+        if (!(expression instanceof SimpleName name)
+                || !hasStaticImport(unit, DATA_COMPONENTS + "." + name.getIdentifier())) {
+            return false;
+        }
+        if (isSimpleNameShadowed(name.getIdentifier(), invocation)) {
+            addUnique(unresolved, "Data Component simple name " + name.getIdentifier()
+                    + " is shadowed by a local, parameter, or field at line "
+                    + unit.getLineNumber(invocation.getStartPosition())
+                    + "; qualify the DataComponents field or rename the shadowing symbol before inventory can classify it");
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean isSimpleNameShadowed(String name, ASTNode invocation) {
+        MethodDeclaration method = enclosingMethod(invocation);
+        if (method != null) {
+            for (Object value : method.parameters()) {
+                SingleVariableDeclaration parameter = (SingleVariableDeclaration) value;
+                if (parameter.getName().getIdentifier().equals(name)) {
+                    return true;
+                }
+            }
+            if (method.getBody() != null) {
+                boolean[] shadowed = {false};
+                method.getBody().accept(new ASTVisitor() {
+                    @Override
+                    public boolean visit(TypeDeclaration node) {
+                        return false;
+                    }
+
+                    @Override
+                    public boolean visit(AnonymousClassDeclaration node) {
+                        return false;
+                    }
+
+                    @Override
+                    public boolean visit(VariableDeclarationFragment node) {
+                        if (node.getName().getIdentifier().equals(name)
+                                && node.getStartPosition() < invocation.getStartPosition()) {
+                            shadowed[0] = true;
+                            return false;
+                        }
+                        return !shadowed[0];
+                    }
+
+                    @Override
+                    public boolean visit(SingleVariableDeclaration node) {
+                        if (node.getName().getIdentifier().equals(name)
+                                && node.getStartPosition() < invocation.getStartPosition()) {
+                            shadowed[0] = true;
+                            return false;
+                        }
+                        return !shadowed[0];
+                    }
+                });
+                if (shadowed[0]) {
+                    return true;
+                }
+            }
+        }
+
+        for (ASTNode current = invocation.getParent(); current != null; current = current.getParent()) {
+            if (current instanceof AnonymousClassDeclaration) {
+                return true;
+            }
+            if (current instanceof TypeDeclaration type) {
+                for (Object value : type.bodyDeclarations()) {
+                    if (!(value instanceof FieldDeclaration field)) {
+                        continue;
+                    }
+                    for (Object fragmentValue : field.fragments()) {
+                        VariableDeclarationFragment fragment = (VariableDeclarationFragment) fragmentValue;
+                        if (fragment.getName().getIdentifier().equals(name)) {
+                            return true;
+                        }
+                    }
+                }
+            }
         }
         return false;
     }
