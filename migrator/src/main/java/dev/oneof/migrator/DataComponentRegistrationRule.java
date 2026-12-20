@@ -104,7 +104,7 @@ final class DataComponentRegistrationRule {
                     || declaration instanceof VariableDeclarationExpression) {
                 return new RegistrationSymbol(
                         fragment.getName().getIdentifier(),
-                        owner == null ? "" : owner.getName().getIdentifier(),
+                        qualifiedOwnerTypeName(unit, owner),
                         false,
                         owner,
                         enclosingMethod(invocation)
