@@ -4,14 +4,13 @@
 
 Studio is a desktop tool for one job: take a Minecraft source project and create a separate Forge-target copy using the active migration profile. The first use should not require learning migration terminology or navigating a dashboard.
 
-The active profile is currently Minecraft 1.21.1 NeoForge to Minecraft 1.20.1 Forge. Show this direction in the title bar. Do not imply that arbitrary Minecraft versions or loaders are supported.
+The active profile is currently Minecraft 1.21.1 NeoForge to Minecraft 1.20.1 Forge. Keep that technical configuration in the profile and documentation, not as a persistent label in the Studio window.
 
 The visible workflow is:
 
 1. Drop a mod source folder or choose it with Browse.
-2. Confirm the destination folder shown under the path.
-3. Press Port to Forge.
-4. Read the result and open the generated copy or report.
+2. Press Port to Forge.
+3. Download the generated project ZIP.
 
 There is no separate Analyze step and no separate Create copy step. Port to Forge runs source preflight, scanning, planning, and strict migration as one operation.
 
@@ -31,9 +30,9 @@ The project row contains only:
 - Clear, shown only after a path is selected;
 - Port to Forge.
 
-The active profile direction remains visible in the title bar. The path field placeholder is Mod source folder. The empty workspace gives one direct affordance: Drop a mod source folder here. State that the accepted input is a Gradle source project, not a JAR, and that unsupported changes are reported instead of guessed. Browse is already visible in the project row and must not be repeated as empty-state text. After selection, replace the drop prompt with a quiet Ready to port state; while work runs, show Porting project….
+The path field placeholder is Project folder. Keep the empty workspace to a single drop affordance. Do not show profile strings, output previews, or explanatory paragraphs in the main window. After selection, show Ready to port; while the operation runs, show Porting project…. The preflight must reject folders that are not source projects for the active profile.
 
-Below the row, show the planned output folder name and state that the original is never changed. Once a valid folder is selected, preview the actual collision-safe destination name. Do not make the user guess where the result goes.
+Do not show a permanent output-path preview. The generated folder is created beside the source using the collision-safe name, and the source remains unchanged.
 
 Choosing or dropping a folder only selects it. Pressing Port to Forge, or Enter in the path field, runs the full operation.
 
@@ -45,18 +44,9 @@ The output is created in a new sibling folder named `<project>-forge-copy`. If t
 
 The same workspace displays the result of the last port attempt.
 
-When strict migration finds blockers, show how many items must be fixed, how many additional items need review, and state that no copy was created. Use plain statuses such as Must fix, Review, and Info rather than internal enum names.
+When strict migration finds blockers, show the issue list across the available width. No output copy and no ZIP download action are shown. Keep issue labels short and allow opening the affected source file or copying its path.
 
-The findings table must reserve enough width for status and file path while leaving the remaining space for the explanation. Do not truncate the useful part of a finding when there is room to display it.
-
-Selecting an item explains:
-- what was found;
-- why it matters;
-- the next concrete action.
-
-Keep these explanations stacked naturally near the top of the inspector. Do not stretch short explanations across the full panel height and leave huge empty gaps. Allow opening the affected source file and copying its path.
-
-When a copy is created, show its exact output path and provide Open output, Open report, and Copy report actions. The result must state that build and Minecraft tests have not run. A created copy is not a verified working mod.
+When a copy is created, show the issue list only when findings exist. The right side becomes the primary result action: Download ZIP, with Open folder as a secondary action. The ZIP contains the generated source project and its migration report under one root folder. It is not a compiled mod JAR. Do not add a verbose technical inspector or repeat the output path in the result.
 
 ## Interaction contract
 
@@ -66,8 +56,8 @@ When a copy is created, show its exact output path and provide Open output, Open
 - Clear resets the selected path and all displayed results.
 - Project controls are disabled while migration runs.
 - Findings are selectable; double-clicking one opens its source file when supported.
-- Copy path and Copy report write their exact contents to the clipboard.
-- The output preview changes when the selected folder or an existing destination changes.
+- Copy path writes the selected source path to the clipboard.
+- Download ZIP opens a save dialog and packages the generated project and report. Existing archives are replaced only after explicit confirmation.
 - Progress and status text must report the actual operation and result.
 
 ## Brand
