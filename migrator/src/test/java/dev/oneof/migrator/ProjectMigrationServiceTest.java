@@ -65,6 +65,7 @@ class ProjectMigrationServiceTest {
                 new ProjectLayoutProfile(
                         true,
                         List.of(ModuleRole.COMMON, ModuleRole.NEOFORGE),
+                        List.of(ModuleRole.NEOFORGE),
                         List.of(ModuleRole.FABRIC),
                         List.of(ModuleRole.FORGE),
                         List.of("main"),
