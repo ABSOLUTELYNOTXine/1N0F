@@ -547,13 +547,15 @@ public final class ForgeBuildGenerator {
             return new CatalogLibrary("", "catalog entry is not a string or library table");
         }
 
-        String module = firstNonBlank(entry.getString("module"));
-        String group = firstNonBlank(entry.getString("group"));
-        String artifact = firstNonBlank(entry.getString("name"));
-        if (module == null && group != null && artifact != null) {
-            module = group + ":" + artifact;
+        String module = entry.getString("module");
+        String group = entry.getString("group");
+        String artifact = entry.getString("name");
+        if (module == null || module.isBlank()) {
+            module = group != null && !group.isBlank()
+                    && artifact != null && !artifact.isBlank()
+                    ? group + ":" + artifact : null;
         }
-        if (module == null) {
+        if (module == null || module.isBlank()) {
             return new CatalogLibrary("", "catalog entry has no module or group/name coordinate");
         }
         String[] parts = module.split(":", -1);
