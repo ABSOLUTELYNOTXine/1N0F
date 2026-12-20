@@ -43,7 +43,8 @@
 - [x] `RegisterEvent`, shared FML `FMLEnvironment`/`FMLPaths`/`Dist` type mappings
 - [x] Partial `EventBusSubscriber` nested-annotation and `GAME`→`FORGE` conversion with an explicit manual routing blocker
 - [ ] Per-handler `IModBusEvent` routing equivalence and mixed subscriber splitting
-- [ ] NeoForge constructor-injected mod context to Forge 1.20.1 constructor context
+- [x] Supported `@Mod` constructor injection (`IEventBus` and/or `Dist`) adapted to Forge 1.20.1 `FMLJavaModLoadingContext`, including imported and fully-qualified parameter forms
+- [ ] `ModContainer`/`FMLModContainer` and other unsupported constructor injection shapes
 - [ ] Event lifecycle and sided setup
 - [ ] Networking and payload conversion
 - [ ] Data Components to target persistence/synchronization model
