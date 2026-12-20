@@ -230,6 +230,7 @@ final class ItemInteractionResultForgeRule {
             rewrite.getListRewrite(unit, CompilationUnit.IMPORTS_PROPERTY).insertLast(targetImport, null);
         }
 
+        AST ast = unit.getAST();
         unit.accept(new ASTVisitor() {
             @Override
             public boolean visit(SimpleType node) {
