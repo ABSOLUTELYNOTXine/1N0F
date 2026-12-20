@@ -3,12 +3,35 @@ package dev.oneof.core.model;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ProfileLoaderTest {
+    @Test
+    void loadsTheBundledMinecraftMigrationProfile() throws IOException {
+        String relativePath = "profiles/mc-1.21.1-neoforge-to-1.20.1-forge/profile.json";
+        Path current = Path.of("").toAbsolutePath();
+        Path bundledProfile = null;
+        for (int depth = 0; depth < 5 && current != null; depth++, current = current.getParent()) {
+            Path candidate = current.resolve(relativePath);
+            if (Files.isRegularFile(candidate)) {
+                bundledProfile = candidate;
+                break;
+            }
+        }
+        if (bundledProfile == null) {
+            throw new IOException("Could not locate bundled profile from the test working directory.");
+        }
+        try (var input = Files.newInputStream(bundledProfile)) {
+            assertDoesNotThrow(() -> new ProfileLoader().load(input));
+        }
+    }
+
     @Test
     void acceptsNormalizedRelativeGradlePropertiesPaths() {
         String json = profile("shared/gradle.properties");

@@ -131,7 +131,7 @@
       "target": "net.minecraftforge.fml.common.Mod.EventBusSubscriber.Bus",
       "classification": "CONSERVATIVE",
       "explanation": "Maps the nested subscriber bus enum type; GAME is separately rewritten to Forge's FORGE constant."
-    }
+    },
     {
       "source": "net.minecraft.world.level.block.grower.TreeGrower",
       "target": "net.minecraft.world.level.block.grower.AbstractTreeGrower",
