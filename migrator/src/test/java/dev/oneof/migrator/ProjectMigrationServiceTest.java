@@ -3,6 +3,7 @@ package dev.oneof.migrator;
 import dev.oneof.core.model.EnvironmentDescriptor;
 import dev.oneof.core.model.ForgeBuildProfile;
 import dev.oneof.core.model.DependencyMapping;
+import dev.oneof.core.model.ModDependencyMapping;
 import dev.oneof.core.model.ManualGate;
 import dev.oneof.core.model.MigrationProfile;
 import dev.oneof.core.model.ModuleRole;
@@ -101,6 +102,15 @@ class ProjectMigrationServiceTest {
             List<String> dependencyCatalogPaths,
             List<DependencyMapping> dependencyMappings
     ) {
+        return multiModuleForgeProfile(metadataPropertyPaths, dependencyCatalogPaths, dependencyMappings, List.of());
+    }
+
+    private MigrationProfile multiModuleForgeProfile(
+            List<String> metadataPropertyPaths,
+            List<String> dependencyCatalogPaths,
+            List<DependencyMapping> dependencyMappings,
+            List<ModDependencyMapping> modDependencyMappings
+    ) {
         MigrationProfile base = multiModuleProfile();
         return new MigrationProfile(
                 base.id(),
@@ -125,7 +135,8 @@ class ProjectMigrationServiceTest {
                         List.of(),
                         metadataPropertyPaths,
                         dependencyCatalogPaths,
-                        dependencyMappings
+                        dependencyMappings,
+                        modDependencyMappings
                 )
         );
     }
@@ -253,6 +264,79 @@ class ProjectMigrationServiceTest {
                 "org.example:core:1.4.0 -> com.example.forge:core-forge:2.1.0 [PROFILE_MAPPING]"));
         assertTrue(dependencyReport.contains(
                 "The source artifact is replaced by its Forge-compatible distribution."));
+    }
+
+    @Test
+    void mapsAnExactExternalModIdAndVersionRangeIntoForgeModsToml() throws Exception {
+        Path source = createMixedLoaderProject();
+        ModDependencyMapping mapping = new ModDependencyMapping(
+                "source-addon",
+                "[1,)",
+                "forge_addon",
+                "[2,)",
+                false,
+                "AFTER",
+                "CLIENT",
+                "Forge-compatible optional client-side replacement."
+        );
+        MigrationProfile profile = multiModuleForgeProfile(
+                List.of("gradle.properties"),
+                List.of(),
+                List.of(),
+                List.of(mapping));
+        ProjectMigrationService service = new ProjectMigrationService();
+
+        var plan = service.plan(source, profile);
+
+        assertFalse(plan.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_MOD_DEPENDENCY_REQUIRES_TARGET_MAPPING")
+                        && item.symbol().contains("source-addon")));
+        Path output = temporaryDirectory.resolve("mapped-external-mod-output");
+        service.migrate(source, output, profile, true);
+
+        String metadata = Files.readString(output.resolve("src/main/resources/META-INF/mods.toml"));
+        assertTrue(metadata.contains("modId=\\"forge_addon\\""));
+        assertTrue(metadata.contains("mandatory=false"));
+        assertTrue(metadata.contains("versionRange=\\"[2,)\\""));
+        assertTrue(metadata.contains("ordering=\\"AFTER\\""));
+        assertTrue(metadata.contains("side=\\"CLIENT\\""));
+
+        String report = Files.readString(output.resolve("1N0F-DEPENDENCIES.md"));
+        assertTrue(report.contains("source-addon@[1,) -> forge_addon@[2,)"));
+        assertTrue(report.contains("Forge-compatible optional client-side replacement."));
+    }
+
+    @Test
+    void externalModDependencyMappingRequiresAnExactSourceVersionRange() throws Exception {
+        Path source = createMixedLoaderProject();
+        ModDependencyMapping mapping = new ModDependencyMapping(
+                "source-addon",
+                "[2,)",
+                "forge_addon",
+                "[2,)",
+                false,
+                "AFTER",
+                "CLIENT",
+                "Range-specific Forge replacement."
+        );
+        MigrationProfile profile = multiModuleForgeProfile(
+                List.of("gradle.properties"),
+                List.of(),
+                List.of(),
+                List.of(mapping));
+        ProjectMigrationService service = new ProjectMigrationService();
+
+        var plan = service.plan(source, profile);
+
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_MOD_DEPENDENCY_VERSION_RANGE_UNMAPPED")
+                        && item.symbol().contains("source-addon ([1,)")));
+        Path output = temporaryDirectory.resolve("unmapped-external-mod-range");
+        service.migrate(source, output, profile, true);
+        String metadata = Files.readString(output.resolve("src/main/resources/META-INF/mods.toml"));
+        assertFalse(metadata.contains("forge_addon"));
+        assertTrue(Files.readString(output.resolve("1N0F-MIGRATION-REPORT.md"))
+                .contains("SOURCE_MOD_DEPENDENCY_VERSION_RANGE_UNMAPPED"));
     }
 
     @Test
