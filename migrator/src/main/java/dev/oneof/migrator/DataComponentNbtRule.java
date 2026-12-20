@@ -30,7 +30,7 @@ final class DataComponentNbtRule {
                  List<DataComponentUsageRule.CustomAccess> accesses, List<String> inventoryUnresolved, ASTRewrite rewrite) {
         if (!MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile)
                 || registrations.isEmpty() || accesses.isEmpty()) {
-            return new Result(List.of(), List.of(), Set.of());
+            return new Result(List.of(), List.of(), Set.of(), false);
         }
 
         AST ast = unit.getAST();
