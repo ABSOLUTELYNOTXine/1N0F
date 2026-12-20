@@ -239,7 +239,7 @@ final class EventBusAddListenerRule {
 
     private static void insertPriorityAndReceiveCanceled(MethodInvocation node, ASTRewrite rewrite, AST ast) {
         ListRewrite arguments = rewrite.getListRewrite(node, MethodInvocation.ARGUMENTS_PROPERTY);
-        SimpleName priority = ast.newName(TARGET_NORMAL_PRIORITY);
+        org.eclipse.jdt.core.dom.Name priority = ast.newName(TARGET_NORMAL_PRIORITY);
         arguments.insertFirst(priority, null);
         arguments.insertAfter(ast.newBooleanLiteral(false), priority, null);
     }
