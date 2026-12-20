@@ -86,7 +86,7 @@ Launch the CLI:
 
     .\cli\bin/cli.bat profiles
 
-Studio has three destinations: Project, Rules, and Activity. Project combines the local inventory, migration findings, and strict migration action. Rules displays the active profile's exact mappings and manual gates. Activity displays the latest real analysis or migration report.
+Studio is a single project workspace. Choose the source mod folder, run Analyze, then switch between Analysis, Files, Rules, and Report. The source folder is never modified. A compiled JAR is not a substitute for source code and is not a separate migration mode.
 
 ## First profile limits
 
@@ -96,4 +96,4 @@ See the standard, architecture, rule format, and validation policy in docs/.
 
 ## Brand
 
-The 1N0F mark is a geometric X using a restrained gradient based on IntelliJ IDEA syntax colors. Studio uses a monochrome Onyx interface; the logo gradient is not reused as a UI accent. The repository's original XineMain.png is left untouched and is not used as an avatar or packaged application asset.
+The 1N0F mark is a geometric X using a restrained gradient based on IntelliJ IDEA syntax colors. Studio uses an Onyx interface with restrained iOS-style semantic colors for actions, warnings, blockers, and file categories; the logo gradient remains exclusive to the X mark. The repository's original XineMain.png is left untouched and is not used as an avatar or packaged application asset.

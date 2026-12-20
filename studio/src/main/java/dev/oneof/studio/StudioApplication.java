@@ -126,6 +126,7 @@ public final class StudioApplication extends JFrame {
         setBackground(CANVAS);
         setLayout(new BorderLayout());
         add(buildMainArea(), BorderLayout.CENTER);
+        findingsModel.addRow(new Object[]{"—", "Choose a source project", "Run Analyze to inspect migration support."});
         installPages();
         showPage("findings");
         installProjectPathInvalidation();
@@ -531,27 +532,25 @@ public final class StudioApplication extends JFrame {
             return;
         }
         if (lastPlan.blockerCount() > 0) {
-            showPage("activity");
+            showPage("findings");
             JOptionPane.showMessageDialog(
                     this,
-                    "Strict migration is blocked by " + lastPlan.blockerCount()
-                            + " finding(s). Review the findings before continuing.",
+                    "Resolve the blocking findings before creating a copy.",
                     "Migration blocked",
                     JOptionPane.WARNING_MESSAGE
             );
             return;
         }
 
-        Path parent = project.getParent() == null ? project : project.getParent();
-        Path suggestedOutput = parent.resolve(project.getFileName() + "-1n0f-output");
-        JFileChooser chooser = new JFileChooser(parent.toFile());
-        chooser.setDialogTitle("Choose destination folder");
+        Path defaultParent = project.getParent() == null ? project : project.getParent();
+        JFileChooser chooser = new JFileChooser(defaultParent.toFile());
+        chooser.setDialogTitle("Choose output location");
         chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
         chooser.setAcceptAllFileFilterUsed(false);
-        chooser.setSelectedFile(suggestedOutput.toFile());
-        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
 
-        Path output = chooser.getSelectedFile().toPath().toAbsolutePath().normalize();
+        Path outputParent = chooser.getSelectedFile().toPath().toAbsolutePath().normalize();
+        Path output = outputParent.resolve(project.getFileName() + "-1n0f-output");
         if (Files.exists(output)) {
             JOptionPane.showMessageDialog(
                     this,
@@ -652,7 +651,8 @@ public final class StudioApplication extends JFrame {
         metricsStrip.setVisible(false);
         inventoryModel.setRowCount(0);
         findingsModel.setRowCount(0);
-        analysisSummary.setText("Project changed. Scan it again.");
+        findingsModel.addRow(new Object[]{"—", "Choose a source project", "Run Analyze to inspect migration support."});
+        analysisSummary.setText("Not analysed");
         updateActions();
     }
 
