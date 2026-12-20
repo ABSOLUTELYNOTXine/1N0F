@@ -52,7 +52,11 @@ public final class ForgeBuildGenerator {
         }
 
         List<MigrationFinding> findings = new ArrayList<>();
-        Properties properties = readProjectProperties(snapshot, selection);
+        Properties properties = readProjectProperties(snapshot, selection, build, findings);
+        if (findings.stream().anyMatch(item -> item.code().equals("METADATA_PROPERTY_PATH_INVALID")
+                || item.code().equals("SOURCE_BUILD_PROPERTY_CONFLICT"))) {
+            return new BuildPlan(true, false, "", List.of(), List.of(), List.of(), findings);
+        }
         ProjectFile metadataFile = selection.files().stream()
                 .map(ProjectLayoutSelector.SelectedFile::sourceFile)
                 .filter(file -> file.kind() == FileKind.TOML
@@ -221,29 +225,75 @@ public final class ForgeBuildGenerator {
 
     private static Properties readProjectProperties(
             ProjectSnapshot snapshot,
-            ProjectLayoutSelector.Selection selection
+            ProjectLayoutSelector.Selection selection,
+            ForgeBuildProfile build,
+            List<MigrationFinding> findings
     ) throws IOException {
-        List<Path> candidates = new ArrayList<>();
-        Path rootProperties = snapshot.root().resolve("gradle.properties");
-        if (Files.isRegularFile(rootProperties)) {
-            candidates.add(rootProperties);
+        Map<String, ProjectFile> candidates = new LinkedHashMap<>();
+        Map<String, ProjectFile> snapshotFiles = new LinkedHashMap<>();
+        snapshot.files().forEach(file -> snapshotFiles.put(file.relativePath(), file));
+
+        for (String configuredPath : build.metadataPropertyPaths()) {
+            ProjectFile file = snapshotFiles.get(configuredPath);
+            if (file == null || file.kind() != FileKind.GRADLE
+                    || isBuildLogicInput(snapshot, configuredPath)
+                    || !Files.isRegularFile(snapshot.root().resolve(configuredPath),
+                    java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                findings.add(finding(
+                        MigrationFinding.Severity.BLOCKER,
+                        "METADATA_PROPERTY_PATH_INVALID",
+                        "A profile-declared metadata property input is missing, is not a Gradle properties file, or belongs to build logic.",
+                        configuredPath,
+                        "gradle.properties"
+                ));
+                continue;
+            }
+            candidates.putIfAbsent(configuredPath, file);
         }
+
         selection.files().stream()
                 .map(ProjectLayoutSelector.SelectedFile::sourceFile)
-                .filter(file -> file.relativePath().endsWith("/gradle.properties"))
+                .filter(file -> file.kind() == FileKind.GRADLE)
+                .filter(file -> file.relativePath().equals("gradle.properties")
+                        || file.relativePath().endsWith("/gradle.properties"))
                 .filter(file -> !isBuildLogicInput(snapshot, file.relativePath()))
-                .map(file -> snapshot.root().resolve(file.relativePath()))
-                .filter(Files::isRegularFile)
-                .filter(path -> !candidates.contains(path))
-                .forEach(candidates::add);
+                .sorted(java.util.Comparator.comparing(ProjectFile::relativePath))
+                .forEach(file -> candidates.putIfAbsent(file.relativePath(), file));
 
         Properties properties = new Properties();
-        for (Path candidate : candidates) {
-            try (var reader = Files.newBufferedReader(candidate, StandardCharsets.UTF_8)) {
-                Properties next = new Properties();
+        Map<String, String> propertySources = new LinkedHashMap<>();
+        Set<String> reportedConflicts = new LinkedHashSet<>();
+        for (Map.Entry<String, ProjectFile> candidate : candidates.entrySet()) {
+            Path path = snapshot.root().resolve(candidate.getKey()).normalize();
+            if (!path.startsWith(snapshot.root())
+                    || !Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                findings.add(finding(
+                        MigrationFinding.Severity.BLOCKER,
+                        "METADATA_PROPERTY_PATH_INVALID",
+                        "A metadata property input could not be read as a regular file inside the source project.",
+                        candidate.getKey(),
+                        "gradle.properties"
+                ));
+                continue;
+            }
+            Properties next = new Properties();
+            try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
                 next.load(reader);
-                for (String key : next.stringPropertyNames()) {
-                    properties.putIfAbsent(key, next.getProperty(key));
+            }
+            for (String key : next.stringPropertyNames()) {
+                String value = next.getProperty(key);
+                String previous = properties.getProperty(key);
+                if (previous == null) {
+                    properties.setProperty(key, value);
+                    propertySources.put(key, candidate.getKey());
+                } else if (!previous.equals(value) && reportedConflicts.add(key)) {
+                    findings.add(finding(
+                            MigrationFinding.Severity.BLOCKER,
+                            "SOURCE_BUILD_PROPERTY_CONFLICT",
+                            "Selected source build files define the same metadata property with different values; the generator will not guess which value is authoritative.",
+                            candidate.getKey(),
+                            key + " also declared in " + propertySources.get(key)
+                    ));
                 }
             }
         }
