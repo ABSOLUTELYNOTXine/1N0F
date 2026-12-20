@@ -2,6 +2,7 @@ package dev.oneof.migrator;
 
 import dev.oneof.core.model.EnvironmentDescriptor;
 import dev.oneof.core.model.ForgeBuildProfile;
+import dev.oneof.core.model.DependencyMapping;
 import dev.oneof.core.model.ManualGate;
 import dev.oneof.core.model.MigrationProfile;
 import dev.oneof.core.model.ModuleRole;
@@ -92,6 +93,14 @@ class ProjectMigrationServiceTest {
             List<String> metadataPropertyPaths,
             List<String> dependencyCatalogPaths
     ) {
+        return multiModuleForgeProfile(metadataPropertyPaths, dependencyCatalogPaths, List.of());
+    }
+
+    private MigrationProfile multiModuleForgeProfile(
+            List<String> metadataPropertyPaths,
+            List<String> dependencyCatalogPaths,
+            List<DependencyMapping> dependencyMappings
+    ) {
         MigrationProfile base = multiModuleProfile();
         return new MigrationProfile(
                 base.id(),
@@ -115,7 +124,8 @@ class ProjectMigrationServiceTest {
                         "1.0.0-forge-1.20.1",
                         List.of(),
                         metadataPropertyPaths,
-                        dependencyCatalogPaths
+                        dependencyCatalogPaths,
+                        dependencyMappings
                 )
         );
     }
@@ -201,6 +211,48 @@ class ProjectMigrationServiceTest {
         assertTrue(dependencyReport.contains("org.example:core:1.4.0"));
         assertTrue(dependencyReport.contains("org.example:logging:2.3.1"));
         assertTrue(dependencyReport.contains("org.example:utils:3.2.0"));
+    }
+
+    @Test
+    void mapsAnExactSourceDependencyToItsApprovedForgeCoordinate() throws Exception {
+        Path source = createMixedLoaderProject();
+        DependencyMapping mapping = new DependencyMapping(
+                "org.example",
+                "core",
+                "1.4.0",
+                "com.example.forge",
+                "core-forge",
+                "2.1.0",
+                "",
+                "https://repo.example.org/releases",
+                "The source artifact is replaced by its Forge-compatible distribution."
+        );
+        MigrationProfile profile = multiModuleForgeProfile(
+                List.of("gradle.properties"), List.of(), List.of(mapping));
+        ProjectMigrationService service = new ProjectMigrationService();
+
+        var plan = service.plan(source, profile);
+
+        assertFalse(plan.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_DEPENDENCY_REQUIRES_TARGET_MAPPING")
+                        && item.symbol().contains("org.example:core:1.4.0")));
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_DEPENDENCY_REQUIRES_TARGET_MAPPING")
+                        && item.symbol().contains("org.example:logging:2.3.1")));
+
+        Path output = temporaryDirectory.resolve("mapped-dependency-output");
+        service.migrate(source, output, profile, true);
+
+        String build = Files.readString(output.resolve("build.gradle"));
+        assertTrue(build.contains("com.example.forge:core-forge:2.1.0"));
+        assertFalse(build.contains("org.example:core:1.4.0"));
+        assertTrue(build.contains("https://repo.example.org/releases"));
+
+        String dependencyReport = Files.readString(output.resolve("1N0F-DEPENDENCIES.md"));
+        assertTrue(dependencyReport.contains(
+                "org.example:core:1.4.0 -> com.example.forge:core-forge:2.1.0 [PROFILE_MAPPING]"));
+        assertTrue(dependencyReport.contains(
+                "The source artifact is replaced by its Forge-compatible distribution."));
     }
 
     @Test
