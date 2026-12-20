@@ -121,10 +121,99 @@ class ProfileLoaderTest {
                 new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
     }
 
+    @Test
+    void rejectsSnapshotVersionsInTargetDependencyMappings() {
+        String json = withMappings("""
+                [{
+                  "sourceGroupId": "org.example",
+                  "sourceArtifactId": "legacy-core",
+                  "sourceVersion": "1.4.0",
+                  "targetGroupId": "com.example.forge",
+                  "targetArtifactId": "core-forge",
+                  "targetVersion": "2.1.0-SNAPSHOT"
+                }]
+                """);
+
+        assertThrows(IllegalArgumentException.class, () -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void rejectsMappedRepositoryUrlsWithoutAnHttpsHost() {
+        String json = withMappings("""
+                [{
+                  "sourceGroupId": "org.example",
+                  "sourceArtifactId": "legacy-core",
+                  "sourceVersion": "1.4.0",
+                  "targetGroupId": "com.example.forge",
+                  "targetArtifactId": "core-forge",
+                  "targetVersion": "2.1.0",
+                  "repositoryUrl": "https:///releases"
+                }]
+                """);
+
+        assertThrows(IllegalArgumentException.class, () -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void rejectsMappedRepositoryUrlsWithEmbeddedCredentials() {
+        String json = withMappings("""
+                [{
+                  "sourceGroupId": "org.example",
+                  "sourceArtifactId": "legacy-core",
+                  "sourceVersion": "1.4.0",
+                  "targetGroupId": "com.example.forge",
+                  "targetArtifactId": "core-forge",
+                  "targetVersion": "2.1.0",
+                  "repositoryUrl": "https://user:secret@repo.example.org/releases"
+                }]
+                """);
+
+        assertThrows(IllegalArgumentException.class, () -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void rejectsDynamicTargetVersionsInApprovedDependencies() {
+        String json = withDependencies("""
+                [{
+                  "groupId": "org.example",
+                  "artifactId": "dynamic-core",
+                  "version": "1.+",
+                  "configuration": "implementation"
+                }]
+                """);
+
+        assertThrows(IllegalArgumentException.class, () -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void rejectsInvalidTargetDependencyCoordinates() {
+        String json = withDependencies("""
+                [{
+                  "groupId": "org.example;plugins",
+                  "artifactId": "bad-core",
+                  "version": "1.0.0",
+                  "configuration": "implementation"
+                }]
+                """);
+
+        assertThrows(IllegalArgumentException.class, () -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
     private static String withMappings(String mappings) {
         return profile("gradle.properties").replace(
                 "\"dependencyMappings\": []",
                 "\"dependencyMappings\": " + mappings);
+    }
+
+    private static String withDependencies(String dependencies) {
+        return profile("gradle.properties").replace(
+                "\"dependencies\": []",
+                "\"dependencies\": " + dependencies);
     }
 
     private static String profile(String metadataPropertyPath) {
