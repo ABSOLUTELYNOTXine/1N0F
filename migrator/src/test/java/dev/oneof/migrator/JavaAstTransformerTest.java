@@ -968,6 +968,62 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void adaptsFullyQualifiedModConstructorInjectionTypesToTargetQualifiedLocals() {
+        MigrationProfile profile = registryProfile(List.of(
+                new SymbolMapping(
+                        "net.neoforged.fml.common.Mod",
+                        "net.minecraftforge.fml.common.Mod",
+                        "CONSERVATIVE",
+                        "Forge mod entrypoint annotation."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.bus.api.IEventBus",
+                        "net.minecraftforge.eventbus.api.IEventBus",
+                        "CONSERVATIVE",
+                        "Compatible mod event bus interface."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.api.distmarker.Dist",
+                        "net.minecraftforge.api.distmarker.Dist",
+                        "CONSERVATIVE",
+                        "Compatible physical distribution enum."
+                )
+        ));
+        String source = """
+                package example;
+                import net.neoforged.fml.common.Mod;
+
+                @Mod("example")
+                public final class Example {
+                    private final net.neoforged.bus.api.IEventBus modBus;
+                    private final net.neoforged.api.distmarker.Dist distribution;
+
+                    public Example(
+                            net.neoforged.bus.api.IEventBus modBus,
+                            net.neoforged.api.distmarker.Dist distribution
+                    ) {
+                        this.modBus = modBus;
+                        this.distribution = distribution;
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains(
+                "net.minecraftforge.eventbus.api.IEventBus modBus = oneofModContext.getModEventBus();"));
+        assertTrue(result.source().contains(
+                "net.minecraftforge.api.distmarker.Dist distribution = FMLEnvironment.dist;"));
+        assertFalse(result.source().contains("net.neoforged.bus.api.IEventBus"));
+        assertFalse(result.source().contains("net.neoforged.api.distmarker.Dist"));
+        assertTrue(result.source().contains(
+                "public Example(FMLJavaModLoadingContext oneofModContext)"));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void leavesUnsupportedModContainerConstructorInjectionUnchangedAndReportsBlocker() {
         MigrationProfile profile = registryProfile(List.of(new SymbolMapping(
                 "net.neoforged.fml.common.Mod",
