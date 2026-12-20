@@ -41,6 +41,7 @@ The exact Forge patch is selected per project profile. Do not invent version com
 28. A ForgeBuildProfile is the only source of target Forge build versions and approved dependencies. Generate new settings/build files and mods.toml from that profile; preserve unapproved source Maven coordinates and external mod IDs as blockers. A generated build skeleton is not a compiled or runtime-validated mod.
 29. Windows reference CI must run the generated Gradle wrapper against the generated target project (at least help) before claiming that the target build model configures.
 30. The Forge build generator may read Gradle properties only from selected source modules or exact paths explicitly listed in `ForgeBuildProfile.metadataPropertyPaths`. A reference-only root build is never a trusted metadata source by default. Conflicting property values block generated build metadata; never choose one silently.
+31. Source Maven dependencies may be resolved from exact quoted/named Gradle coordinates or fixed-version libraries and bundles in selected `gradle/libs.versions.toml` catalogs. `ForgeBuildProfile.dependencyMappings` is an exact source-coordinate to target-coordinate allow-list; generated output and the dependency report must retain both coordinates and the mapping rationale. Dynamic/ranged versions, unknown aliases, and unapproved coordinates remain blockers. This static inventory is not a resolved Gradle graph and does not prove transitive/variant/platform compatibility.
 
 ## Current implementation map
 
