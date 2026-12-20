@@ -1340,6 +1340,9 @@ class JavaAstTransformerTest {
         assertTrue(result.source().contains("import net.minecraftforge.common.ForgeConfigSpec;"));
         assertTrue(result.source().contains("import net.minecraftforge.fml.config.ModConfig;"));
         assertTrue(result.source().contains("import net.minecraftforge.fml.ModLoadingContext;"));
+        assertTrue(result.source().contains("ForgeConfigSpec.BooleanValue"));
+        assertTrue(result.source().contains("ForgeConfigSpec.IntValue"));
+        assertTrue(result.source().contains("ForgeConfigSpec.DoubleValue"));
         assertTrue(normalized.contains("BOOL_CONFIGS.get(id).get()"));
         assertTrue(normalized.contains("INT_CONFIGS.get(id).get()"));
         assertTrue(normalized.contains("FLOAT_CONFIGS.get(id).get()"));
