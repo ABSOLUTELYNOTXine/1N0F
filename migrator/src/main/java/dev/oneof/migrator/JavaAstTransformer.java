@@ -72,7 +72,6 @@ public final class JavaAstTransformer {
         DeferredRegisterRegistryRule.Result registryResult =
                 new DeferredRegisterRegistryRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(registryResult.appliedMappings());
-        unresolvedApis.addAll(registryResult.unresolvedApis());
         appliedMappings.addAll(new ResourceLocationFactoryRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new EventBusSubscriberRule().apply(unit, rewrite, profile));
         EventBusPostReturnRule.Result eventBusPostResult =
@@ -97,6 +96,13 @@ public final class JavaAstTransformer {
                 dataComponentInventory.customAccesses(), dataComponentInventory.unresolvedApis(), rewrite);
         appliedMappings.addAll(dataComponentNbtResult.appliedMappings());
         unresolvedApis.addAll(dataComponentNbtResult.unresolvedApis());
+        for (String unresolved : registryResult.unresolvedApis()) {
+            if (!dataComponentNbtResult.specializedApisHandled()
+                    || !(unresolved.equals("DeferredRegister.createDataComponents")
+                    || unresolved.endsWith(".DeferredRegister.DataComponents"))) {
+                addUnique(unresolvedApis, unresolved);
+            }
+        }
         DataComponentUsageRule.Result dataComponentResult =
                 new DataComponentUsageRule().apply(
                         unit, profile, dataComponentRegistrationResult.registrations(), rewrite,

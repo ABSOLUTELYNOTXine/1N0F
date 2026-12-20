@@ -123,10 +123,14 @@ final class DataComponentNbtRule {
                     + registration.displayName() + " -> " + key);
         }
 
-        removeComponentRegisterHolders(unit, rewrite, convertedCalls, unresolved);
+        boolean holderStructureRemoved = removeComponentRegisterHolders(unit, rewrite, convertedCalls, unresolved);
         removeDataComponentTypeImport(unit, rewrite, convertedRawTypes, unresolved);
         removeUnusedNetworkCodecImport(unit, rewrite, convertedCalls);
-        return new Result(applied, unresolved, convertedKeys);
+        boolean specializedApisHandled = !registrations.isEmpty()
+                && convertedKeys.size() == registrations.size()
+                && holderStructureRemoved
+                && unresolved.isEmpty();
+        return new Result(applied, unresolved, convertedKeys, specializedApisHandled);
     }
 
     private static VariableDeclarationFragment findRegistrationFragment(Registration registration) {
@@ -159,12 +163,13 @@ final class DataComponentNbtRule {
         return (org.eclipse.jdt.core.dom.Expression) ASTNode.copySubtree(ast, (ASTNode) parser.createAST(null));
     }
 
-    private static void removeComponentRegisterHolders(CompilationUnit unit, ASTRewrite rewrite,
-                                                         Set<MethodInvocation> convertedCalls,
-                                                         List<String> unresolved) {
+    private static boolean removeComponentRegisterHolders(CompilationUnit unit, ASTRewrite rewrite,
+                                                           Set<MethodInvocation> convertedCalls,
+                                                           List<String> unresolved) {
         if (convertedCalls.isEmpty()) {
-            return;
+            return false;
         }
+        boolean[] safe = {true};
         List<FieldDeclaration> holders = new ArrayList<>();
         unit.accept(new ASTVisitor() {
             @Override
@@ -178,11 +183,13 @@ final class DataComponentNbtRule {
                             || !initializer.getName().getIdentifier().equals("createDataComponents")) {
                         addUnique(unresolved, "DataComponents holder " + fragment.getName()
                                 + " does not use the verified createDataComponents factory.");
+                        safe[0] = false;
                         return true;
                     }
                     if (!onlyConvertedRegistrationUses(unit, fragment.getName().getIdentifier(), convertedCalls)) {
                         addUnique(unresolved, "DataComponents holder " + fragment.getName()
                                 + " has references outside converted registerComponentType calls.");
+                        safe[0] = false;
                         return true;
                     }
                 }
@@ -191,6 +198,7 @@ final class DataComponentNbtRule {
             }
         });
         holders.forEach(holder -> rewrite.remove(holder, null));
+        return safe[0];
     }
 
     private static boolean isDataComponentsRegisterType(Type type, CompilationUnit unit) {
@@ -305,7 +313,12 @@ final class DataComponentNbtRule {
         }
     }
 
-    record Result(List<String> appliedMappings, List<String> unresolvedApis, Set<String> convertedRegistrationKeys) {
+    record Result(
+            List<String> appliedMappings,
+            List<String> unresolvedApis,
+            Set<String> convertedRegistrationKeys,
+            boolean specializedApisHandled
+    ) {
         Result {
             appliedMappings = List.copyOf(appliedMappings);
             unresolvedApis = List.copyOf(unresolvedApis);
