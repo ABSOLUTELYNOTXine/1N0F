@@ -2,52 +2,57 @@
 
 ## Product principle
 
-Studio must guide someone who does not know Minecraft loader terminology. The first screen explains the complete task in three visible steps using everyday language: choose the folder with the mod's files, check it, and create a separate Forge copy. Every finding explains what happened, why it matters, and what to do next.
+Studio is a focused desktop workbench for inspecting and migrating a project. It is not a setup wizard, dashboard, game client, or chat-style assistant. The interface should feel like a considered engineering application: quiet, precise, readable, and predictable.
+
+The main workspace should make the project folder and the available actions obvious. Findings and rules must explain their actual meaning without hiding the technical details needed to act on them.
 
 ## Visual direction
 
-Use current iOS/macOS interaction language adapted to a Windows desktop tool. Keep the Onyx palette: near-black canvas, layered graphite surfaces, soft separators, and generous spacing. Corners are visibly rounded throughout, not only on large cards: controls, search fields, buttons, list containers, and workflow steps all use the same rounded geometry. The first screen uses plain-language action labels and does not expect users to know what a source set, blocker, or migration profile is.
+Use the Onyx palette: near-black canvas, layered graphite surfaces, restrained separators, and clear typography. Use warm orange sparingly for the primary action and current selection; reserve semantic colors for actual status. Keep the geometric X logo as the only multicolor element.
 
-Use a restrained iOS-like semantic palette: warm orange for the next action, green for completed/ready, yellow for review, red for actions that cannot proceed, and pink/mint for file categories. Do not use blue or violet as decorative accents. The IntelliJ IDEA syntax gradient belongs only to the standalone X logo.
+Use a consistent desktop spacing grid and modest corner radii. Controls and content panels should be rounded, but not inflated into pills. Avoid oversized cards, nested cards, decorative badges, numbered step tiles, giant empty-state illustrations, gradients outside the logo, neon borders, and game-client styling.
 
-## First-run experience
+Do not imitate an AI dashboard or chatbot. No marketing slogans, fake conversational copy, or decorative onboarding.
 
-The main screen tells the user exactly what to do:
-1. Choose the folder containing the mod's source code.
-2. Check the project to see what needs attention.
-3. Create a separate Forge copy when the check allows it.
+## Main workspace
 
-Each step is visible, has a short explanation, and is clickable when its action is available. The source folder is read-only. The output chooser explains that a separate copy will be created.
+The first screen has one compact project header:
+- a Project heading;
+- a project-folder field;
+- Browse, Analyze, and Create copy actions on one baseline.
 
-## Navigation
+Do not display source and target Minecraft version strings in the main application chrome. Version compatibility belongs to the migration profile and technical report, not the primary workspace header.
 
-Keep one project workspace with Check, Files, Changes, and Summary.
+Analyze is available only when the selected folder exists. Create copy stays unavailable until a completed analysis permits migration. The source folder is never modified.
 
-- Check lists findings in plain language. Selecting one shows what was found, why it matters, and what to do next. Avoid unexplained severity jargon.
-- Files offers search, selectable rows, file metadata, path copying, and opening a file through its associated desktop application.
-- Changes shows which exact symbol rewrites are available and which API families need a developer's change.
-- Summary supports copying the report and opening the generated report after migration.
+After analysis, show a restrained metrics strip. Do not add a three-step workflow strip or make decorative panels clickable.
 
-A compiled JAR is not a substitute for source code and is not a separate migration mode.
+## Navigation and workspace
+
+Keep one workspace with Analysis, Files, Rules, and Report.
+
+- **Analysis** shows findings in a searchable table. Selecting a finding displays what was found, why it matters, and the next concrete action.
+- **Files** shows the project inventory with search, selectable rows, file metadata, path copying, and opening through the associated desktop application.
+- **Rules** shows exact symbol mappings and manual gates with their technical identifiers and explanations.
+- **Report** shows the generated report, with copy and open actions when available.
+
+Analysis and Files use a balanced split view: results on the left, contextual details on the right. Tables should use the available space without decorative framing.
+
+## Empty states
+
+Empty states are plain and contextual. Use a short heading, one sentence explaining the state, and at most one relevant action. Do not use large promotional cards, a standalone logo illustration, status badges, or multi-step instructions.
 
 ## Interaction contract
 
-- Empty states explain the next useful action and provide a working button.
-- Every finding and file row is selectable. Double-clicking a source file opens it when supported by the operating system.
+- Findings and file rows are selectable.
+- Double-clicking a source file opens it when supported by the operating system.
 - Search fields filter results as the user types.
 - Copy path and copy report actions write their exact contents to the clipboard.
-- Findings use plain language in lists and details. Technical API names remain available in the details.
-- A warning says the copy is still allowed and what remains unverified. A finding that prevents copy says what must be fixed.
-- A clean check only means that the current profile found no configured stopping issue. It is not proof of build, runtime, or gameplay compatibility.
-- The create-copy action remains unavailable until a check completes with no stopping findings.
+- Technical API names remain available in details.
+- A warning says what remains unverified. A finding that prevents a copy says what must be fixed.
+- A clean analysis only means that the current profile found no configured stopping issue. It is not proof of build, runtime, or gameplay compatibility.
 - Long-running operations show progress and report the actual result.
-
-## Layout contract
-
-Use a consistent alignment grid and spacing scale. Keep the top brand strip flush to the top and status footer flush to the bottom. The path field flexes; its actions share one baseline. Three rounded workflow cards sit immediately beneath it. Navigation sits above the active work area.
-
-Check and Files use a balanced split view: searchable results on the left, contextual explanation on the right. Tables fill available space. Avoid nested decorative cards, square input borders, unexplained jargon, or floating controls.
 
 ## Brand
 
-Use a standalone geometric X with a restrained gradient sampled from IntelliJ IDEA syntax colors. Do not use the user's avatar. Keep the original XineMain.png untouched and outside the packaged Studio application.
+Use the standalone geometric X with a restrained gradient sampled from IntelliJ IDEA syntax colors. Do not use the user's avatar. Keep the original XineMain.png untouched and outside the packaged Studio application.

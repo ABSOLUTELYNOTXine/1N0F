@@ -86,7 +86,7 @@ Launch the CLI:
 
     .\cli\bin/cli.bat profiles
 
-Studio guides the first run in three steps: choose the folder containing your mod's files, check the project, then create a separate Forge copy. Empty screens include a working next-step button. Select a finding or file to see its explanation and available actions. Search filters results as you type; double-click a file to open it, or copy its full path. Reports can be copied, and a generated migration report can be opened after a copy is created. Your original source folder is never modified. A compiled JAR is not a substitute for source code and is not a separate migration mode.
+Studio uses a compact project workspace: choose a project folder, run Analyze, inspect findings and files, then create a separate copy when the migration plan allows it. The main header stays free of loader-version clutter; compatibility details remain in the migration profile and technical report. Select a finding or file to inspect it. Search filters results as you type; double-click a file to open it, or copy its full path. Reports can be copied, and a generated migration report can be opened after a copy is created. Your original source folder is never modified. A compiled JAR is not a substitute for source code and is not a separate migration mode.
 
 ## First profile limits
 

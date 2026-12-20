@@ -95,12 +95,6 @@ public final class StudioApplication extends JFrame {
     private final JPanel findingsContent = new JPanel(findingsContentLayout);
     private final CardLayout filesContentLayout = new CardLayout();
     private final JPanel filesContent = new JPanel(filesContentLayout);
-    private RoundedPanel chooseStepCard;
-    private RoundedPanel checkStepCard;
-    private RoundedPanel copyStepCard;
-    private JLabel chooseStepState;
-    private JLabel checkStepState;
-    private JLabel copyStepState;
     private final JTextField projectPathField = new JTextField();
     private final JLabel statusLabel = new JLabel("READY");
     private final JProgressBar progressBar = new JProgressBar();
@@ -196,11 +190,9 @@ public final class StudioApplication extends JFrame {
         UIManager.put("Table.selectionForeground", TEXT);
         UIManager.put("Table.gridColor", BORDER);
         UIManager.put("ScrollPane.background", CANVAS);
-        UIManager.put("Component.arc", 20);
-        UIManager.put("Button.arc", 20);
-        UIManager.put("TextComponent.arc", 18);
-        UIManager.put("ScrollBar.trackArc", 999);
-        UIManager.put("ScrollBar.thumbArc", 999);
+        UIManager.put("Component.arc", 14);
+        UIManager.put("Button.arc", 12);
+        UIManager.put("TextComponent.arc", 10);
         UIManager.put("defaultFont", new Font("Segoe UI", Font.PLAIN, 13));
     }
 
@@ -257,11 +249,6 @@ public final class StudioApplication extends JFrame {
         brand.add(label("1N0F", 19, TEXT, Font.BOLD), BorderLayout.CENTER);
         top.add(brand, BorderLayout.WEST);
 
-        JLabel target = label(
-                profile.source().minecraft() + "  →  " + profile.target().minecraft(),
-                11, SECONDARY, Font.PLAIN
-        );
-        top.add(target, BorderLayout.EAST);
         return top;
     }
 
@@ -269,41 +256,30 @@ public final class StudioApplication extends JFrame {
         JPanel header = new JPanel(new BorderLayout(0, 12));
         header.setOpaque(false);
 
-        JPanel titleBlock = new JPanel();
-        titleBlock.setOpaque(false);
-        titleBlock.setLayout(new BoxLayout(titleBlock, BoxLayout.Y_AXIS));
-
         JPanel titleRow = new JPanel(new BorderLayout());
         titleRow.setOpaque(false);
-        titleRow.add(label("Move your mod to Forge", 27, TEXT, Font.BOLD), BorderLayout.WEST);
-        titleRow.add(label("Minecraft 1.21.1 NeoForge  →  1.20.1 Forge", 11, TERTIARY, Font.PLAIN), BorderLayout.EAST);
-        titleBlock.add(titleRow);
-        titleBlock.add(Box.createVerticalStrut(5));
-        titleBlock.add(label(
-                "Choose the folder where your mod's files are stored. 1N0F will check it before making a separate Forge copy.",
-                12, SECONDARY, Font.PLAIN
-        ));
-        header.add(titleBlock, BorderLayout.NORTH);
+        titleRow.add(label("Project", 26, TEXT, Font.BOLD), BorderLayout.WEST);
+        header.add(titleRow, BorderLayout.NORTH);
 
         JPanel sourceRow = new JPanel(new GridBagLayout());
         sourceRow.setOpaque(false);
 
         projectPathField.setFont(new Font("Segoe UI", Font.PLAIN, 13));
-        projectPathField.setPreferredSize(new Dimension(240, 42));
-        projectPathField.setToolTipText("Choose the folder where your mod's project files are stored.");
-        projectPathField.putClientProperty("JTextField.placeholderText", "Choose your mod folder");
+        projectPathField.setPreferredSize(new Dimension(240, 40));
+        projectPathField.setToolTipText("Path to the project folder");
+        projectPathField.putClientProperty("JTextField.placeholderText", "Project folder");
         projectPathField.setOpaque(false);
         projectPathField.setBorder(BorderFactory.createCompoundBorder(
-                new RoundedLineBorder(BORDER, 20, 1, 11),
+                new RoundedLineBorder(BORDER, 14, 1, 11),
                 new EmptyBorder(0, 10, 0, 10)
         ));
 
-        browseButton.setText("Choose folder");
-        analyzeButton.setText("Check project");
-        migrateButton.setText("Create Forge copy");
-        browseButton.setToolTipText("Select the folder containing your mod's source code.");
-        analyzeButton.setToolTipText("Check the project for changes needed for Forge 1.20.1.");
-        migrateButton.setToolTipText("Create a separate copy. Your original folder will stay untouched.");
+        browseButton.setText("Browse");
+        analyzeButton.setText("Analyze");
+        migrateButton.setText("Create copy");
+        browseButton.setToolTipText("Choose the project folder.");
+        analyzeButton.setToolTipText("Scan the selected project.");
+        migrateButton.setToolTipText("Create a separate migrated copy. The source folder stays unchanged.");
         browseButton.addActionListener(event -> browseProject());
         analyzeButton.addActionListener(event -> analyzeProject());
         migrateButton.addActionListener(event -> createMigration());
@@ -316,12 +292,12 @@ public final class StudioApplication extends JFrame {
         field.insets = new Insets(0, 0, 0, 8);
         sourceRow.add(projectPathField, field);
 
-        GridBagConstraints choose = new GridBagConstraints();
-        choose.gridx = 1;
-        choose.gridy = 0;
-        choose.fill = GridBagConstraints.HORIZONTAL;
-        choose.insets = new Insets(0, 0, 0, 8);
-        sourceRow.add(browseButton, choose);
+        GridBagConstraints browse = new GridBagConstraints();
+        browse.gridx = 1;
+        browse.gridy = 0;
+        browse.fill = GridBagConstraints.HORIZONTAL;
+        browse.insets = new Insets(0, 0, 0, 8);
+        sourceRow.add(browseButton, browse);
 
         GridBagConstraints analyze = new GridBagConstraints();
         analyze.gridx = 2;
@@ -337,11 +313,6 @@ public final class StudioApplication extends JFrame {
         sourceRow.add(migrateButton, migrate);
         header.add(sourceRow, BorderLayout.CENTER);
 
-        JPanel lower = new JPanel();
-        lower.setOpaque(false);
-        lower.setLayout(new BoxLayout(lower, BoxLayout.Y_AXIS));
-        lower.add(buildWorkflowStrip());
-
         metricsStrip.setOpaque(false);
         metricsStrip.setVisible(false);
         metricsStrip.removeAll();
@@ -349,126 +320,8 @@ public final class StudioApplication extends JFrame {
         metricsStrip.add(metricCell("JAVA SOURCE", javaValue, MINT));
         metricsStrip.add(metricCell("MODULES", moduleValue, PINK));
         metricsStrip.add(metricCell("AUTO CHANGES", mappingValue, GREEN));
-        lower.add(Box.createVerticalStrut(10));
-        lower.add(metricsStrip);
-        header.add(lower, BorderLayout.SOUTH);
+        header.add(metricsStrip, BorderLayout.SOUTH);
         return header;
-    }
-
-    private JComponent buildWorkflowStrip() {
-        JPanel strip = new JPanel(new GridLayout(1, 3, 10, 0));
-        strip.setOpaque(false);
-
-        chooseStepState = label("START HERE", 9, ORANGE, Font.BOLD);
-        checkStepState = label("WAITING", 9, TERTIARY, Font.BOLD);
-        copyStepState = label("WAITING", 9, TERTIARY, Font.BOLD);
-
-        chooseStepCard = workflowStep("1", "Choose your mod folder", "Pick the folder with your mod's files.", chooseStepState);
-        checkStepCard = workflowStep("2", "Check the project", "See what needs attention before copying.", checkStepState);
-        copyStepCard = workflowStep("3", "Create a Forge copy", "Your original project stays untouched.", copyStepState);
-
-        installStepAction(chooseStepCard, this::browseProject, true,
-                "Choose the folder where your mod's files are stored.");
-        installStepAction(checkStepCard, this::analyzeProject, false,
-                "Check your mod for changes needed for Forge.");
-        installStepAction(copyStepCard, this::createMigration, false,
-                "Create a separate Forge copy after the check is complete.");
-
-        strip.add(chooseStepCard);
-        strip.add(checkStepCard);
-        strip.add(copyStepCard);
-        updateWorkflowSteps();
-        return strip;
-    }
-
-    private RoundedPanel workflowStep(String number, String title, String hint, JLabel state) {
-        RoundedPanel card = new RoundedPanel(SURFACE_HIGH, BORDER, 20, new EmptyBorder(10, 12, 10, 12));
-        card.setLayout(new BorderLayout(10, 0));
-
-        RoundedPanel marker = new RoundedPanel(ORANGE_SOFT, BORDER, 15, new EmptyBorder(0, 0, 0, 0));
-        marker.setLayout(new java.awt.GridBagLayout());
-        marker.setPreferredSize(new Dimension(34, 34));
-        marker.add(label(number, 14, ORANGE, Font.BOLD));
-        card.add(marker, BorderLayout.WEST);
-
-        JPanel text = new JPanel();
-        text.setOpaque(false);
-        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-        JPanel titleRow = new JPanel(new BorderLayout());
-        titleRow.setOpaque(false);
-        titleRow.add(label(title, 12, TEXT, Font.BOLD), BorderLayout.WEST);
-        titleRow.add(state, BorderLayout.EAST);
-        text.add(titleRow);
-        text.add(Box.createVerticalStrut(4));
-        text.add(label(hint, 10, SECONDARY, Font.PLAIN));
-        card.add(text, BorderLayout.CENTER);
-        return card;
-    }
-
-    private void installStepAction(RoundedPanel card, Runnable action, boolean alwaysEnabled, String tooltip) {
-        card.setToolTipText(tooltip);
-        MouseAdapter click = new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent event) {
-                if (!busy && (alwaysEnabled || card == checkStepCard && hasProjectFolder()
-                        || card == copyStepCard && migrateButton.isEnabled())) {
-                    action.run();
-                }
-            }
-        };
-        installStepListener(card, click);
-    }
-
-    private void installStepListener(Component component, MouseAdapter click) {
-        component.addMouseListener(click);
-        if (component instanceof java.awt.Container container) {
-            for (Component child : container.getComponents()) installStepListener(child, click);
-        }
-    }
-
-    private void updateWorkflowSteps() {
-        if (chooseStepCard == null) return;
-        boolean hasFolder = hasProjectFolder();
-        boolean checked = snapshot != null && lastPlan != null;
-        boolean canCopy = checked && lastPlan.blockerCount() == 0;
-
-        setWorkflowStep(chooseStepCard, chooseStepState,
-                hasFolder ? "DONE" : "START HERE",
-                hasFolder ? GREEN : ORANGE,
-                hasFolder ? GREEN_SOFT : ORANGE_SOFT,
-                hasFolder ? GREEN : ORANGE,
-                !busy);
-        setWorkflowStep(checkStepCard, checkStepState,
-                checked ? "DONE" : hasFolder ? "NEXT" : "WAITING",
-                checked ? GREEN : hasFolder ? ORANGE : TERTIARY,
-                checked ? GREEN_SOFT : hasFolder ? ORANGE_SOFT : SURFACE_HIGH,
-                checked ? GREEN : hasFolder ? ORANGE : TERTIARY,
-                hasFolder && !busy);
-        setWorkflowStep(copyStepCard, copyStepState,
-                !checked ? "WAITING" : canCopy ? "READY" : "NEEDS FIXES",
-                canCopy ? GREEN : checked ? RED : TERTIARY,
-                canCopy ? GREEN_SOFT : checked ? RED_SOFT : SURFACE_HIGH,
-                canCopy ? GREEN : checked ? RED : TERTIARY,
-                canCopy && !busy);
-    }
-
-    private void setWorkflowStep(
-            RoundedPanel card, JLabel state, String text, Color color, Color fill, Color stroke, boolean enabled
-    ) {
-        state.setText(text);
-        state.setForeground(color);
-        card.setAppearance(fill, enabled ? stroke : BORDER);
-        java.awt.Cursor cursor = enabled
-                ? java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR)
-                : java.awt.Cursor.getDefaultCursor();
-        setCursorRecursively(card, cursor);
-    }
-
-    private void setCursorRecursively(Component component, java.awt.Cursor cursor) {
-        component.setCursor(cursor);
-        if (component instanceof java.awt.Container container) {
-            for (Component child : container.getComponents()) setCursorRecursively(child, cursor);
-        }
     }
 
     private boolean hasProjectFolder() {
@@ -499,12 +352,12 @@ public final class StudioApplication extends JFrame {
     private JComponent buildSegmentBar() {
         JPanel bar = new JPanel(new BorderLayout(12, 0));
         bar.setOpaque(false);
-        RoundedPanel group = new RoundedPanel(SURFACE, BORDER, 24, new EmptyBorder(3, 3, 3, 3));
+        RoundedPanel group = new RoundedPanel(SURFACE, BORDER, 14, new EmptyBorder(2, 2, 2, 2));
         group.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 3, 1));
-        addNavigation(group, "Check", "findings");
+        addNavigation(group, "Analysis", "findings");
         addNavigation(group, "Files", "files");
-        addNavigation(group, "Changes", "rules");
-        addNavigation(group, "Summary", "activity");
+        addNavigation(group, "Rules", "rules");
+        addNavigation(group, "Report", "activity");
         bar.add(group, BorderLayout.WEST);
         analysisSummary.setFont(new Font("Segoe UI", Font.PLAIN, 11));
         bar.add(analysisSummary, BorderLayout.EAST);
@@ -563,9 +416,7 @@ public final class StudioApplication extends JFrame {
         JPanel listHeader = new JPanel();
         listHeader.setOpaque(false);
         listHeader.setLayout(new BoxLayout(listHeader, BoxLayout.Y_AXIS));
-        listHeader.add(label("What needs your attention?", 15, TEXT, Font.BOLD));
-        listHeader.add(Box.createVerticalStrut(4));
-        listHeader.add(label("Select an item to see what it means. Double-click its file to open it.", 10, SECONDARY, Font.PLAIN));
+        listHeader.add(label("Findings", 15, TEXT, Font.BOLD));
 
         JPanel headerRow = new JPanel(new BorderLayout(10, 0));
         headerRow.setOpaque(false);
@@ -594,20 +445,16 @@ public final class StudioApplication extends JFrame {
         styleScrollPane(scroll);
         findingsContent.setOpaque(false);
         findingsContent.add(buildEmptyState(
-                "YOUR FIRST STEP",
-                "Start with your mod folder",
-                "Choose the folder where your mod's files are stored. Then press “Check project” to see what needs to change.",
-                "Choose mod folder",
-                this::browseProject,
-                ORANGE
+                "No analysis yet",
+                "Choose a project folder above, then select Analyze.",
+                "Browse",
+                this::browseProject
         ), "start");
         findingsContent.add(buildEmptyState(
-                "CHECK COMPLETE",
-                "No known issues were found",
-                "1N0F did not find anything this profile knows how to stop. This is not a build or gameplay compatibility test.",
-                "View project files",
-                () -> showPage("files"),
-                GREEN
+                "No findings",
+                "The current profile found no configured issues. Build and gameplay compatibility are not tested here.",
+                "View files",
+                () -> showPage("files")
         ), "clear");
         findingsContent.add(scroll, "results");
         findingsContentLayout.show(findingsContent, "start");
@@ -666,9 +513,7 @@ public final class StudioApplication extends JFrame {
         JPanel listHeader = new JPanel();
         listHeader.setOpaque(false);
         listHeader.setLayout(new BoxLayout(listHeader, BoxLayout.Y_AXIS));
-        listHeader.add(label("Files in your mod", 15, TEXT, Font.BOLD));
-        listHeader.add(Box.createVerticalStrut(4));
-        listHeader.add(label("Choose a file for details. Double-click to open it.", 10, SECONDARY, Font.PLAIN));
+        listHeader.add(label("Project files", 15, TEXT, Font.BOLD));
 
         JPanel headerRow = new JPanel(new BorderLayout(10, 0));
         headerRow.setOpaque(false);
@@ -697,12 +542,10 @@ public final class StudioApplication extends JFrame {
         styleScrollPane(scroll);
         filesContent.setOpaque(false);
         filesContent.add(buildEmptyState(
-                "AFTER THE CHECK",
-                "Your project files will appear here",
-                "Press “Check project” first. 1N0F will then list your source code, build files and resources.",
-                "Check project",
-                this::analyzeProject,
-                ORANGE
+                "Project files are not loaded",
+                "Select a project folder and run Analyze to populate this list.",
+                "Analyze",
+                this::analyzeProject
         ), "start");
         filesContent.add(scroll, "results");
         filesContentLayout.show(filesContent, "start");
@@ -761,55 +604,37 @@ public final class StudioApplication extends JFrame {
     }
 
     private JComponent buildEmptyState(
-            String eyebrow, String title, String description, String actionText, Runnable action, Color accent
+            String title, String description, String actionText, Runnable action
     ) {
         JPanel background = new JPanel(new GridBagLayout());
         background.setOpaque(false);
 
-        RoundedPanel card = new RoundedPanel(SURFACE_HIGH, BORDER, 24, new EmptyBorder(24, 24, 24, 24));
-        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-        card.setPreferredSize(new Dimension(490, 290));
-        card.setAlignmentX(Component.CENTER_ALIGNMENT);
+        JPanel content = new JPanel();
+        content.setOpaque(false);
+        content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
 
-        RoundedPanel symbol = new RoundedPanel(
-                accent == GREEN ? GREEN_SOFT : ORANGE_SOFT,
-                BORDER,
-                22,
-                new EmptyBorder(0, 0, 0, 0)
-        );
-        symbol.setLayout(new java.awt.GridBagLayout());
-        symbol.setPreferredSize(new Dimension(52, 52));
-        symbol.setMaximumSize(new Dimension(52, 52));
-        symbol.setAlignmentX(Component.CENTER_ALIGNMENT);
-        symbol.add(label("X", 24, accent, Font.BOLD));
-
-        JLabel eyebrowLabel = label(eyebrow, 9, accent, Font.BOLD);
-        eyebrowLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
-        JLabel titleLabel = label(title, 19, TEXT, Font.BOLD);
+        JLabel titleLabel = label(title, 15, TEXT, Font.BOLD);
         titleLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
 
         JLabel descriptionLabel = new JLabel(
-                "<html><div style='text-align:center;width:390px'>" + escapeHtml(description) + "</div></html>"
+                "<html><div style='text-align:center;width:420px'>"
+                        + escapeHtml(description) + "</div></html>"
         );
         descriptionLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         descriptionLabel.setForeground(SECONDARY);
         descriptionLabel.setHorizontalAlignment(SwingConstants.CENTER);
         descriptionLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        JButton actionButton = primaryButton(actionText);
+        JButton actionButton = secondaryButton(actionText);
         actionButton.setAlignmentX(Component.CENTER_ALIGNMENT);
         actionButton.addActionListener(event -> action.run());
 
-        card.add(symbol);
-        card.add(Box.createVerticalStrut(15));
-        card.add(eyebrowLabel);
-        card.add(Box.createVerticalStrut(7));
-        card.add(titleLabel);
-        card.add(Box.createVerticalStrut(8));
-        card.add(descriptionLabel);
-        card.add(Box.createVerticalStrut(18));
-        card.add(actionButton);
-        background.add(card);
+        content.add(titleLabel);
+        content.add(Box.createVerticalStrut(7));
+        content.add(descriptionLabel);
+        content.add(Box.createVerticalStrut(14));
+        content.add(actionButton);
+        background.add(content);
         return background;
     }
 
@@ -1579,7 +1404,6 @@ public final class StudioApplication extends JFrame {
                 : lastPlan.blockerCount() > 0
                 ? "Open Check to see what must be fixed before a copy can be created"
                 : "Create a separate Forge copy. Your original folder will stay untouched.");
-        updateWorkflowSteps();
     }
 
     private void showFailure(String title, Exception exception) {
@@ -1875,8 +1699,8 @@ public final class StudioApplication extends JFrame {
     }
 
     private static final class RoundedPanel extends JPanel {
-        private Color fill;
-        private Color stroke;
+        private final Color fill;
+        private final Color stroke;
         private final int radius;
 
         private RoundedPanel(Color fill, Color stroke, int radius, EmptyBorder inset) {
@@ -1885,12 +1709,6 @@ public final class StudioApplication extends JFrame {
             this.radius = radius;
             setOpaque(false);
             setBorder(inset);
-        }
-
-        private void setAppearance(Color nextFill, Color nextStroke) {
-            fill = nextFill;
-            stroke = nextStroke;
-            repaint();
         }
 
         @Override
