@@ -29,6 +29,7 @@
 - [x] DyeColor to MapColor for confirmed block-property mapColor calls
 - [x] DropExperienceBlock constructor argument order for the exact target-version signature
 - [x] ColoredFallingBlock to SandBlock for the confirmed color/properties constructor
+- [x] BlockBehaviour.Properties.ofFullCopy to copy for confirmed receivers
 - [ ] Registries and deferred registers
 - [ ] Event lifecycle and sided setup
 - [ ] Networking and payload conversion

@@ -27,8 +27,8 @@ class ProjectMigrationServiceTest {
         return new MigrationProfile(
                 "test-profile",
                 "Test profile",
-                new EnvironmentDescriptor("1.21.1", "NeoForge"),
-                new EnvironmentDescriptor("1.20.1", "Forge"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
                 21,
                 17,
                 List.of(new SymbolMapping(
@@ -51,8 +51,8 @@ class ProjectMigrationServiceTest {
         return new MigrationProfile(
                 "mixed-layout-profile",
                 "Mixed layout profile",
-                new EnvironmentDescriptor("1.21.1", "NeoForge"),
-                new EnvironmentDescriptor("1.20.1", "Forge"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
                 21,
                 17,
                 List.of(new SymbolMapping(

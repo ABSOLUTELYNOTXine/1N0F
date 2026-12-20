@@ -16,8 +16,8 @@ class JavaAstTransformerTest {
         MigrationProfile profile = new MigrationProfile(
                 "test",
                 "test",
-                new EnvironmentDescriptor("1.21.1", "NeoForge"),
-                new EnvironmentDescriptor("1.20.1", "Forge"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
                 21,
                 17,
                 List.of(new SymbolMapping(
@@ -69,8 +69,8 @@ class JavaAstTransformerTest {
         MigrationProfile profile = new MigrationProfile(
                 "test",
                 "test",
-                new EnvironmentDescriptor("1.21.1", "NeoForge"),
-                new EnvironmentDescriptor("1.20.1", "Forge"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
                 21,
                 17,
                 List.of(),
@@ -121,8 +121,8 @@ class JavaAstTransformerTest {
         MigrationProfile profile = new MigrationProfile(
                 "reverse",
                 "reverse",
-                new EnvironmentDescriptor("1.20.1", "Forge"),
-                new EnvironmentDescriptor("1.21.1", "NeoForge"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
                 17,
                 21,
                 List.of(),
@@ -152,8 +152,8 @@ class JavaAstTransformerTest {
         MigrationProfile profile = new MigrationProfile(
                 "test",
                 "test",
-                new EnvironmentDescriptor("1.21.1", "NeoForge"),
-                new EnvironmentDescriptor("1.20.1", "Forge"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
                 21,
                 17,
                 List.of(),
@@ -173,7 +173,7 @@ class JavaAstTransformerTest {
                         MapColor color = MapColor.COLOR_GRAY;
                     }
                     BlockBehaviour.Properties create() {
-                        return BlockBehaviour.Properties.ofFullCopy(Blocks.STONE).mapColor(color);
+                        return BlockBehaviour.Properties.copy(Blocks.STONE).mapColor(color);
                     }
                 }
                 """;
@@ -189,8 +189,8 @@ class JavaAstTransformerTest {
         MigrationProfile profile = new MigrationProfile(
                 "test",
                 "test",
-                new EnvironmentDescriptor("1.21.1", "NeoForge"),
-                new EnvironmentDescriptor("1.20.1", "Forge"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
                 21,
                 17,
                 List.of(),
@@ -199,7 +199,7 @@ class JavaAstTransformerTest {
         String source = """
                 package example;
                 import net.minecraft.util.valueproviders.UniformInt;
-                import net.minecraft.world.level.block.DropExperienceBlock;
+                import net.minecraft.world.level.block.*;
                 import net.minecraft.world.level.block.Block;
                 import net.minecraft.world.level.block.state.BlockBehaviour;
                 import net.minecraft.world.level.block.Blocks;
@@ -228,16 +228,16 @@ class JavaAstTransformerTest {
         var result = new JavaAstTransformer().transform(source, profile);
 
         int firstConstructor = result.source().indexOf("new DropExperienceBlock(");
-        int firstProperties = result.source().indexOf("BlockBehaviour.Properties.ofFullCopy", firstConstructor);
+        int firstProperties = result.source().indexOf("BlockBehaviour.Properties.copy", firstConstructor);
         int firstUniform = result.source().indexOf("UniformInt.of", firstConstructor);
         int secondConstructor = result.source().indexOf("new DropExperienceBlock(", firstConstructor + 1);
-        int secondProperties = result.source().indexOf("BlockBehaviour.Properties.ofFullCopy", secondConstructor);
+        int secondProperties = result.source().indexOf("BlockBehaviour.Properties.copy", secondConstructor);
         int secondUniform = result.source().indexOf("UniformInt.of", secondConstructor);
         assertTrue(firstProperties > firstConstructor && firstUniform > firstProperties);
         assertTrue(secondProperties > secondConstructor && secondUniform > secondProperties);
         int unrelatedConstructor = result.source().indexOf("new OtherBlock(");
         int unrelatedUniform = result.source().indexOf("UniformInt.of(1, 2)", unrelatedConstructor);
-        int unrelatedProperties = result.source().indexOf("BlockBehaviour.Properties.ofFullCopy(Blocks.STONE)", unrelatedConstructor);
+        int unrelatedProperties = result.source().indexOf("BlockBehaviour.Properties.copy(Blocks.STONE)", unrelatedConstructor);
         assertTrue(unrelatedUniform > unrelatedConstructor && unrelatedProperties > unrelatedUniform);
 
         int unknownConstructor = result.source().indexOf("new DropExperienceBlock(", secondConstructor + 1);
@@ -259,8 +259,8 @@ class JavaAstTransformerTest {
         MigrationProfile profile = new MigrationProfile(
                 "reverse",
                 "reverse",
-                new EnvironmentDescriptor("1.20.1", "Forge"),
-                new EnvironmentDescriptor("1.21.1", "NeoForge"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
                 17,
                 21,
                 List.of(),
@@ -269,7 +269,7 @@ class JavaAstTransformerTest {
         String source = """
                 package example;
                 import net.minecraft.util.valueproviders.UniformInt;
-                import net.minecraft.world.level.block.DropExperienceBlock;
+                import net.minecraft.world.level.block.*;
                 import net.minecraft.world.level.block.state.BlockBehaviour;
                 import net.minecraft.world.level.block.Blocks;
                 final class Example {
@@ -291,8 +291,8 @@ class JavaAstTransformerTest {
         MigrationProfile profile = new MigrationProfile(
                 "test",
                 "test",
-                new EnvironmentDescriptor("1.21.1", "NeoForge"),
-                new EnvironmentDescriptor("1.20.1", "Forge"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
                 21,
                 17,
                 List.of(),
@@ -301,13 +301,13 @@ class JavaAstTransformerTest {
         String source = """
                 package example;
                 import net.minecraft.util.valueproviders.UniformInt;
-                import net.minecraft.world.level.block.DropExperienceBlock;
+                import net.minecraft.world.level.block.*;
                 import net.minecraft.world.level.block.state.BlockBehaviour;
                 import net.minecraft.world.level.block.Blocks;
                 final class Example {
                     DropExperienceBlock block = new DropExperienceBlock(
                             UniformInt.of(3, 7), // experience range
-                            BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_ORE)
+                            properties
                     );
                 }
                 """;
@@ -323,8 +323,8 @@ class JavaAstTransformerTest {
         MigrationProfile profile = new MigrationProfile(
                 "test",
                 "test",
-                new EnvironmentDescriptor("1.21.1", "NeoForge"),
-                new EnvironmentDescriptor("1.20.1", "Forge"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
                 21,
                 17,
                 List.of(),
@@ -357,12 +357,149 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void convertsColorRgbaWrapperIntoTheSandBlockIntegerColor() {
+        MigrationProfile profile = new MigrationProfile(
+                "versioned-loader",
+                "versioned-loader",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.util.ColorRGBA;
+                import net.minecraft.world.level.block.ColoredFallingBlock;
+                import net.minecraft.world.level.block.state.BlockBehaviour;
+                import net.minecraft.world.level.block.Blocks;
+                final class Example {
+                    ColoredFallingBlock block = new ColoredFallingBlock(
+                            new ColorRGBA(-9542316),
+                            BlockBehaviour.Properties.copy(Blocks.GRAVEL)
+                    );
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("new SandBlock(-9542316,"));
+        assertTrue(!result.source().contains("ColorRGBA"));
+        assertTrue(!result.source().contains("ColoredFallingBlock"));
+        assertEquals(1, result.appliedMappings().stream()
+                .filter(mapping -> mapping.contains("MC1211_FORGE1201_COLORED_FALLING_BLOCK_TO_SAND_BLOCK"))
+                .count());
+    }
+
+    @Test
+    void doesNotConvertColorRgbaWhenTheWrappedValueIsNotAnIntegerLiteral() {
+        MigrationProfile profile = new MigrationProfile(
+                "versioned-loader",
+                "versioned-loader",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.util.ColorRGBA;
+                import net.minecraft.world.level.block.ColoredFallingBlock;
+                import net.minecraft.world.level.block.state.BlockBehaviour;
+                final class Example {
+                    ColoredFallingBlock create(int color, BlockBehaviour.Properties properties) {
+                        return new ColoredFallingBlock(new ColorRGBA(color), properties);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertTrue(result.appliedMappings().isEmpty());
+    }
+
+    @Test
+    void doesNotRemoveColorRgbaImportWhenOtherReferencesWouldRemain() {
+        MigrationProfile profile = new MigrationProfile(
+                "versioned-loader",
+                "versioned-loader",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.util.ColorRGBA;
+                import net.minecraft.world.level.block.ColoredFallingBlock;
+                import net.minecraft.world.level.block.state.BlockBehaviour;
+                import net.minecraft.world.level.block.Blocks;
+                final class Example {
+                    ColorRGBA createColor(int color) {
+                        return new ColorRGBA(color);
+                    }
+                    ColoredFallingBlock block = new ColoredFallingBlock(
+                            new ColorRGBA(-9542316),
+                            BlockBehaviour.Properties.copy(Blocks.GRAVEL)
+                    );
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertTrue(result.appliedMappings().isEmpty());
+    }
+
+    @Test
+    void convertsColoredFallingBlockWhenItsTypeComesFromTheExactPackageWildcardImport() {
+        MigrationProfile profile = new MigrationProfile(
+                "versioned-loader",
+                "versioned-loader",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.util.ColorRGBA;
+                import net.minecraft.world.level.block.*;
+                import net.minecraft.world.level.block.state.BlockBehaviour;
+                final class Example {
+                    ColoredFallingBlock block = new ColoredFallingBlock(
+                            new ColorRGBA(-9542316),
+                            BlockBehaviour.Properties.copy(Blocks.GRAVEL)
+                    );
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("import net.minecraft.world.level.block.*;"));
+        assertTrue(result.source().contains("SandBlock block = new SandBlock(-9542316,"));
+        assertTrue(!result.source().contains("ColorRGBA"));
+        assertTrue(!result.source().contains("ColoredFallingBlock"));
+        assertEquals(1, result.appliedMappings().stream()
+                .filter(mapping -> mapping.contains("MC1211_FORGE1201_COLORED_FALLING_BLOCK_TO_SAND_BLOCK"))
+                .count());
+    }
+
+    @Test
     void leavesColoredFallingBlockUnchangedWhenConstructorShapeIsNotConfirmed() {
         MigrationProfile profile = new MigrationProfile(
                 "test",
                 "test",
-                new EnvironmentDescriptor("1.21.1", "NeoForge"),
-                new EnvironmentDescriptor("1.20.1", "Forge"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
                 21,
                 17,
                 List.of(),
@@ -390,8 +527,8 @@ class JavaAstTransformerTest {
         MigrationProfile profile = new MigrationProfile(
                 "test",
                 "test",
-                new EnvironmentDescriptor("1.21.1", "NeoForge"),
-                new EnvironmentDescriptor("1.20.1", "Forge"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
                 21,
                 17,
                 List.of(),
@@ -421,8 +558,8 @@ class JavaAstTransformerTest {
         MigrationProfile profile = new MigrationProfile(
                 "reverse",
                 "reverse",
-                new EnvironmentDescriptor("1.20.1", "Forge"),
-                new EnvironmentDescriptor("1.21.1", "NeoForge"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
                 17,
                 21,
                 List.of(),
@@ -448,12 +585,119 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void convertsOnlyBlockBehaviourPropertiesOfFullCopyCallsForVersionedLoaderNames() {
+        MigrationProfile profile = new MigrationProfile(
+                "versioned-loader",
+                "versioned-loader",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.world.level.block.Blocks;
+                import net.minecraft.world.level.block.state.BlockBehaviour;
+
+                final class Example {
+                    BlockBehaviour.Properties first() {
+                        return BlockBehaviour.Properties.ofFullCopy(Blocks.STONE).strength(1.0F);
+                    }
+                    BlockBehaviour.Properties second() {
+                        return net.minecraft.world.level.block.state.BlockBehaviour.Properties
+                                .ofFullCopy(Blocks.GRAVEL);
+                    }
+                    OtherProperties unrelated() {
+                        return OtherProperties.ofFullCopy(Blocks.DIRT);
+                    }
+                    Object receiver() {
+                        return builder.ofFullCopy(Blocks.SAND);
+                    }
+                    BlockBehaviour.Properties alreadyTarget() {
+                        return BlockBehaviour.Properties.copy(Blocks.COBBLESTONE);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("BlockBehaviour.Properties.copy(Blocks.STONE)"));
+        assertTrue(result.source().contains("BlockBehaviour.Properties.copy(Blocks.GRAVEL)"));
+        assertTrue(result.source().contains("OtherProperties.ofFullCopy(Blocks.DIRT)"));
+        assertTrue(result.source().contains("builder.ofFullCopy(Blocks.SAND)"));
+        assertTrue(result.source().contains("BlockBehaviour.Properties.copy(Blocks.COBBLESTONE)"));
+        assertEquals(2, result.appliedMappings().stream()
+                .filter(mapping -> mapping.contains("MC1211_FORGE1201_BLOCK_PROPERTIES_COPY_FACTORY"))
+                .count());
+    }
+
+    @Test
+    void leavesBlockPropertiesFactoryUnchangedOutsideThePinnedVersionDirection() {
+        MigrationProfile profile = new MigrationProfile(
+                "reverse",
+                "reverse",
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                17,
+                21,
+                List.of(),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.world.level.block.Blocks;
+                import net.minecraft.world.level.block.state.BlockBehaviour;
+                final class Example {
+                    BlockBehaviour.Properties create() {
+                        return BlockBehaviour.Properties.ofFullCopy(Blocks.STONE);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertTrue(result.appliedMappings().isEmpty());
+    }
+
+    @Test
+    void doesNotMatchUnversionedLoaderNamesThatOnlyShareAPrefix() {
+        MigrationProfile profile = new MigrationProfile(
+                "invalid-prefix",
+                "invalid-prefix",
+                new EnvironmentDescriptor("1.21.1", "NeoForgeExperimental"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.world.level.block.Blocks;
+                import net.minecraft.world.level.block.state.BlockBehaviour;
+                final class Example {
+                    BlockBehaviour.Properties create() {
+                        return BlockBehaviour.Properties.ofFullCopy(Blocks.STONE);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertTrue(result.appliedMappings().isEmpty());
+    }
+
+    @Test
     void blocksUnmappedNeoForgeImportsWithoutChangingSource() {
         MigrationProfile profile = new MigrationProfile(
                 "test",
                 "test",
-                new EnvironmentDescriptor("1.21.1", "NeoForge"),
-                new EnvironmentDescriptor("1.20.1", "Forge"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
                 21,
                 17,
                 List.of(),

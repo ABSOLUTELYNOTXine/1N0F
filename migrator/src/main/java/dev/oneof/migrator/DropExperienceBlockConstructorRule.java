@@ -24,14 +24,18 @@ final class DropExperienceBlockConstructorRule {
     private static final String DROP_EXPERIENCE_BLOCK =
             "net.minecraft.world.level.block.DropExperienceBlock";
     private static final String UNIFORM_INT = "net.minecraft.util.valueproviders.UniformInt";
+    private static final String BLOCK_BEHAVIOUR =
+            "net.minecraft.world.level.block.state.BlockBehaviour";
+    private static final String BLOCK_PROPERTIES = BLOCK_BEHAVIOUR + ".Properties";
 
     List<String> apply(CompilationUnit unit, ASTRewrite rewrite, MigrationProfile profile) {
         if (!supports(profile)) {
             return List.of();
         }
 
-        boolean hasDropExperienceBlockImport = hasImport(unit, DROP_EXPERIENCE_BLOCK);
+        boolean hasDropExperienceBlockImport = hasImportOrPackageWildcard(unit, DROP_EXPERIENCE_BLOCK);
         boolean hasUniformIntImport = hasImport(unit, UNIFORM_INT);
+        boolean hasBlockBehaviourImport = hasImport(unit, BLOCK_BEHAVIOUR);
         List<String> applied = new ArrayList<>();
 
         unit.accept(new ASTVisitor() {
@@ -46,7 +50,7 @@ final class DropExperienceBlockConstructorRule {
                 Expression first = (Expression) node.arguments().get(0);
                 Expression second = (Expression) node.arguments().get(1);
                 if (!isUniformIntFactory(first, hasUniformIntImport)
-                        || !isBlockPropertiesExpression(second)) {
+                        || !isBlockPropertiesExpression(second, hasBlockBehaviourImport)) {
                     return true;
                 }
 
@@ -66,10 +70,7 @@ final class DropExperienceBlockConstructorRule {
     }
 
     private static boolean supports(MigrationProfile profile) {
-        return profile.source().minecraft().equals("1.21.1")
-                && profile.target().minecraft().equals("1.20.1")
-                && profile.source().loader().equalsIgnoreCase("NeoForge")
-                && profile.target().loader().equalsIgnoreCase("Forge");
+        return MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile);
     }
 
     private static boolean isTargetType(ClassInstanceCreation creation, boolean hasImport) {
@@ -96,7 +97,10 @@ final class DropExperienceBlockConstructorRule {
                 && qualifiedName.getFullyQualifiedName().equals(UNIFORM_INT);
     }
 
-    private static boolean isBlockPropertiesExpression(Expression expression) {
+    private static boolean isBlockPropertiesExpression(
+            Expression expression,
+            boolean hasBlockBehaviourImport
+    ) {
         Expression candidate = unwrap(expression);
         if (!(candidate instanceof MethodInvocation)) {
             return false;
@@ -106,9 +110,8 @@ final class DropExperienceBlockConstructorRule {
             @Override
             public boolean visit(QualifiedName node) {
                 String name = node.getFullyQualifiedName();
-                if (name.equals("BlockBehaviour.Properties")
-                        || name.endsWith(".BlockBehaviour.Properties")
-                        || name.equals("net.minecraft.world.level.block.state.BlockBehaviour.Properties")) {
+                if (name.equals(BLOCK_PROPERTIES)
+                        || hasBlockBehaviourImport && name.equals("BlockBehaviour.Properties")) {
                     found[0] = true;
                 }
                 return !found[0];
@@ -124,6 +127,25 @@ final class DropExperienceBlockConstructorRule {
             Comment comment = (Comment) value;
             int position = comment.getStartPosition();
             if (position >= start && position < end) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasImportOrPackageWildcard(CompilationUnit unit, String expected) {
+        if (hasImport(unit, expected)) {
+            return true;
+        }
+        int separator = expected.lastIndexOf('.');
+        if (separator < 0) {
+            return false;
+        }
+        String packageName = expected.substring(0, separator);
+        for (Object value : unit.imports()) {
+            ImportDeclaration declaration = (ImportDeclaration) value;
+            if (declaration.isOnDemand() && !declaration.isStatic()
+                    && declaration.getName().getFullyQualifiedName().equals(packageName)) {
                 return true;
             }
         }

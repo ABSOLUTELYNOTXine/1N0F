@@ -39,6 +39,8 @@ final class DyeColorMapColorRule {
         }
 
         boolean hasDyeColorImport = hasImport(unit, DYE_COLOR);
+        boolean hasBlockBehaviourImport = hasImport(unit,
+                BLOCK_BEHAVIOUR_PROPERTIES.substring(0, BLOCK_BEHAVIOUR_PROPERTIES.lastIndexOf('.')));
         VariableTypes variableTypes = collectVariableTypes(unit, hasDyeColorImport);
         AST ast = unit.getAST();
         List<String> applied = new ArrayList<>();
@@ -48,7 +50,7 @@ final class DyeColorMapColorRule {
             public boolean visit(MethodInvocation node) {
                 if (!node.getName().getIdentifier().equals("mapColor")
                         || node.arguments().size() != 1
-                        || !isBlockPropertiesReceiver(node.getExpression())) {
+                        || !isBlockPropertiesReceiver(node.getExpression(), hasBlockBehaviourImport)) {
                     return true;
                 }
 
@@ -72,10 +74,7 @@ final class DyeColorMapColorRule {
     }
 
     private static boolean supports(MigrationProfile profile) {
-        return profile.source().minecraft().equals("1.21.1")
-                && profile.target().minecraft().equals("1.20.1")
-                && profile.source().loader().equalsIgnoreCase("NeoForge")
-                && profile.target().loader().equalsIgnoreCase("Forge");
+        return MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile);
     }
 
     private static boolean hasImport(CompilationUnit unit, String expected) {
@@ -162,7 +161,7 @@ final class DyeColorMapColorRule {
         return false;
     }
 
-    private static boolean isBlockPropertiesReceiver(Expression receiver) {
+    private static boolean isBlockPropertiesReceiver(Expression receiver, boolean hasBlockBehaviourImport) {
         if (receiver == null) {
             return false;
         }
@@ -171,9 +170,8 @@ final class DyeColorMapColorRule {
             @Override
             public boolean visit(QualifiedName node) {
                 String name = node.getFullyQualifiedName();
-                if (name.equals("BlockBehaviour.Properties")
-                        || name.endsWith(".BlockBehaviour.Properties")
-                        || name.equals(BLOCK_BEHAVIOUR_PROPERTIES)) {
+                if (name.equals(BLOCK_BEHAVIOUR_PROPERTIES)
+                        || hasBlockBehaviourImport && name.equals("BlockBehaviour.Properties")) {
                     found[0] = true;
                 }
                 return !found[0];
