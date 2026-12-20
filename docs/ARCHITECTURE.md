@@ -76,6 +76,8 @@ Future engine work should add typed rule providers for:
 - mixins/access transformers;
 - JSON, TOML, tags, recipes, loot tables, advancements and resource-pack schemas.
 
+`DataComponentUsageRule` adds a callsite inventory to the generic `minecraft-data-components` gate. For built-in `DataComponents` fields it reports proven `ItemStack.get`, `getOrDefault`, `set`, `remove`, and `has` operations, including component expressions and explicit values/defaults. It does not rewrite them: Forge 1.20.1 has no equivalent data-component registry, and each migration needs an explicit NBT key, codec/type check, absence/default behavior, copy semantics and network synchronization policy. Custom component registration/access remains a blocker.
+
 `NetworkPayloadRule` adds a payload-level inventory to the generic `neoforge-payload-networking` gate. For each recognized `PayloadRegistrar` registration it reports the payload type, codec and handler expressions, protocol phase, direction, handler thread and registrar options. This is deliberately report-only: NeoForge 1.21.1 `StreamCodec`/`CustomPacketPayload` registration is not equivalent to Forge 1.20.1 `SimpleChannel`. A real adapter must generate or verify explicit message IDs, `FriendlyByteBuf` encoders/decoders, `NetworkDirection`, version acceptance predicates, packet distribution and handler scheduling. The overall networking gate stays blocked until those semantics are migrated and tested.
 
 Each provider must expose preconditions, transformation, postconditions, and fixtures.
