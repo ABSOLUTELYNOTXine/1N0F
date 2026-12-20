@@ -23,7 +23,6 @@ final class DataComponentNbtSupport {
     }
 
     static String source() {
-    static String source() {
         try (java.io.InputStream input = DataComponentNbtSupport.class.getResourceAsStream(
                 "/dev/oneof/migrator/templates/DataComponentNbt.java")) {
             if (input == null) {
