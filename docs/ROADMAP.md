@@ -137,6 +137,7 @@
 
 ## 0.9 Target JAR as the migration output
 
+- [ ] Exact no-library `NLServices.PLATFORM.isModLoaded` and `isDevelopmentEnvironment` calls mapped to `STPlatform`; remaining NLServices services remain blockers until separately adapted
 - [x] Generate the no-external-libraries target profile and optional integration exclusions
 - [x] Keep unreplaced NexusLib API calls as explicit blockers
 - [x] Add a CI stage that runs Gradle clean build and validates the reobfuscated mod archive

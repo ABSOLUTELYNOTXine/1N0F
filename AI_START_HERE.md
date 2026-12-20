@@ -79,6 +79,7 @@ The exact Forge patch is selected per project profile. Do not invent version com
 58. `CriterionGenericTypeForgeRule` strips only a single generic type argument from an explicitly imported Minecraft `Criterion<T>` for the 1.20.1 target. It does not alter other generic classes or guess on wildcard imports.
 59. The pinned 1.21.1 NeoForge → 1.20.1 Forge profile maps `net.minecraft.core.dispenser.BlockSource` to `net.minecraft.core.BlockSource`. Keep this as an exact profile mapping; do not generalize the `net.minecraft.core.dispenser` package relocation.
 60. The pinned 1.21.1 → 1.20.1 profile maps `net.minecraft.data.worldgen.BootstrapContext` to `net.minecraft.data.worldgen.BootstapContext`. This is an exact Minecraft type-name mapping; keep other worldgen registry and BiomeModifier API changes separate.
+61. In no-external-library mode, `NoExternalLibraryImportRule` may replace only the exact `NLServices.PLATFORM.isModLoaded(String)` and `isDevelopmentEnvironment()` calls with the existing Forge `STPlatform` methods. It must keep `NLServices.REGISTRY`, `NETWORK`, `client()`, `isDatagen()`, `isClientSide()`, `gameDir()` and every other unsupported member as explicit blockers; do not replace the whole service import unless every use is accounted for.
 
 ## Current implementation map
 

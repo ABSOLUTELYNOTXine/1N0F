@@ -3466,6 +3466,70 @@ class JavaAstTransformerTest {
         assertTrue(result.parseErrors().isEmpty());
     }
 
+
+    @Test
+    void replacesSupportedNexusLibPlatformCallsWithLocalForgePlatform() {
+        String source = """
+                package example;
+                import net.hecco.nexuslib.platform.NLServices;
+                class Example {
+                    boolean loaded(String modId) {
+                        return NLServices.PLATFORM.isModLoaded(modId);
+                    }
+                    boolean development() {
+                        return NLServices.PLATFORM.isDevelopmentEnvironment();
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, noExternalLibrariesProfile());
+
+        assertTrue(result.source().contains(
+                "import net.hecco.subterrous.platform.STPlatform;"), result.source());
+        assertFalse(result.source().contains("NLServices"), result.source());
+        assertTrue(result.source().contains("STPlatform.isModLoaded(modId)"), result.source());
+        assertTrue(result.source().contains("STPlatform.isDevelopmentEnvironment()"), result.source());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("NO_LIB_NEXUSLIB_PLATFORM_IS_MOD_LOADED")));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains(
+                        "NO_LIB_NEXUSLIB_PLATFORM_IS_DEVELOPMENT_ENVIRONMENT")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void keepsUnsupportedNexusLibPlatformCallsAsBlockersWhileAdaptingSupportedCalls() {
+        String source = """
+                package example;
+                import net.hecco.nexuslib.platform.NLServices;
+                class Example {
+                    boolean loaded(String modId) {
+                        return NLServices.PLATFORM.isModLoaded(modId);
+                    }
+                    boolean datagen() {
+                        return NLServices.PLATFORM.isDatagen();
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, noExternalLibrariesProfile());
+
+        assertTrue(result.source().contains(
+                "import net.hecco.nexuslib.platform.NLServices;"), result.source());
+        assertTrue(result.source().contains(
+                "import net.hecco.subterrous.platform.STPlatform;"), result.source());
+        assertTrue(result.source().contains("STPlatform.isModLoaded(modId)"), result.source());
+        assertTrue(result.source().contains("NLServices.PLATFORM.isDatagen()"), result.source());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("NO_LIB_NEXUSLIB_PLATFORM_IS_MOD_LOADED")));
+        assertTrue(result.unresolvedImports().stream()
+                .anyMatch(item -> item.contains("NLServices")
+                        && item.contains("only partially supported")
+                        && item.contains("isDatagen")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
     private static MigrationProfile noExternalLibrariesProfile() {
         MigrationProfile base = java21To17Profile();
         ForgeBuildProfile build = new ForgeBuildProfile(

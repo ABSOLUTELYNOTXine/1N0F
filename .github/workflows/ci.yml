@@ -170,6 +170,7 @@ jobs:
             "MC1211_FORGE1201_BLOCK_PROPERTIES_COPY_FACTORY",
             "MC1211_FORGE1201_REMOVE_UNSUPPORTED_DIODE_BLOCK_CODEC_OVERRIDE",
             "MC1211_FORGE1201_BILLOWING_POTION_TOOLTIP"
+            ,"NO_LIB_NEXUSLIB_PLATFORM_IS_MOD_LOADED"
           )
           foreach ($rule in $requiredRules) {
             if (!$report.Contains($rule)) { throw "Subterrous migration did not apply expected rule: $rule" }
