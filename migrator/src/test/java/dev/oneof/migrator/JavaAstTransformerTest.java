@@ -1144,6 +1144,99 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void convertsDirectCancellableEventInterfaceToForgeCancelableAnnotation() {
+        MigrationProfile profile = registryProfile(List.of(
+                new SymbolMapping(
+                        "net.neoforged.bus.api.Event",
+                        "net.minecraftforge.eventbus.api.Event",
+                        "CONSERVATIVE",
+                        "Event base type mapping."
+                )
+        ));
+        String source = """
+                package example;
+                import net.neoforged.bus.api.Event;
+                import net.neoforged.bus.api.ICancellableEvent;
+
+                public final class ExampleEvent extends Event implements ICancellableEvent {
+                    @Override
+                    public void setCanceled(boolean canceled) {
+                        ICancellableEvent.super.setCanceled(canceled);
+                    }
+
+                    public boolean canceled() {
+                        return ICancellableEvent.super.isCanceled();
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("@net.minecraftforge.eventbus.api.Cancelable"));
+        assertTrue(result.source().contains("extends Event"));
+        assertFalse(result.source().contains("implements ICancellableEvent"));
+        assertFalse(result.source().contains("net.neoforged.bus.api.ICancellableEvent"));
+        assertTrue(result.source().contains("super.setCanceled(canceled)"));
+        assertTrue(result.source().contains("super.isCanceled()"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_CANCELLABLE_EVENT")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void blocksCancellableInterfaceWhenEventBaseClassIsNotProven() {
+        MigrationProfile profile = registryProfile(List.of());
+        String source = """
+                package example;
+                import net.neoforged.bus.api.ICancellableEvent;
+
+                public final class Example implements ICancellableEvent {
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("implements ICancellableEvent"));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("@Cancelable conversion requires a direct")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void blocksOtherCancellableInterfaceTypeUsesBeforeChangingEventClass() {
+        MigrationProfile profile = registryProfile(List.of(new SymbolMapping(
+                "net.neoforged.bus.api.Event",
+                "net.minecraftforge.eventbus.api.Event",
+                "CONSERVATIVE",
+                "Event base type mapping."
+        )));
+        String source = """
+                package example;
+                import net.neoforged.bus.api.Event;
+                import net.neoforged.bus.api.ICancellableEvent;
+
+                final class ExampleEvent extends Event implements ICancellableEvent {
+                }
+
+                final class Example {
+                    void inspect(ICancellableEvent event) {
+                        event.isCanceled();
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("implements ICancellableEvent"));
+        assertTrue(result.source().contains("inspect(ICancellableEvent event)"));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("ICancellableEvent is used outside a direct implements clause")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void rewritesEventBusSubscriberNestedAnnotationAndGameBusConstantButKeepsRoutingGate() {
         MigrationProfile profile = new MigrationProfile(
                 "event-bus-subscriber",
