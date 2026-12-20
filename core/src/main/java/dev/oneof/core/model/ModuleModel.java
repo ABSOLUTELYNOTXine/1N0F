@@ -7,7 +7,8 @@ public record ModuleModel(
         String relativeRoot,
         List<String> sourceRoots,
         List<String> resourceRoots,
-        List<String> buildFiles
+        List<String> buildFiles,
+        ModuleRole role
 ) {
     public ModuleModel {
         sourceRoots = List.copyOf(sourceRoots);

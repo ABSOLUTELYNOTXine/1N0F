@@ -2,6 +2,7 @@ package dev.oneof.scanner;
 
 import dev.oneof.core.model.FileKind;
 import dev.oneof.core.model.ProjectSnapshot;
+import dev.oneof.core.model.ModuleRole;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -39,6 +40,45 @@ class ProjectScannerTest {
         assertTrue(snapshot.modules().stream().anyMatch(module -> module.name().equals("common")));
         assertTrue(snapshot.modules().stream().anyMatch(module -> module.sourceRoots().contains("common/src/main/java")));
         assertFalse(snapshot.files().stream().anyMatch(file -> file.relativePath().contains("generated")));
+    }
+
+    @Test
+    void detectsLoaderRolesFromGradlePluginIdsAndDoesNotGuessFromFolderNames() throws Exception {
+        Path project = temporaryDirectory.resolve("mixed-loader");
+        writeModule(project, "common",
+                "plugins { id 'multiloader-common'; id 'net.neoforged.moddev' }");
+        writeModule(project, "neoforge",
+                "plugins { id 'multiloader-loader'; id 'net.neoforged.moddev' }");
+        writeModule(project, "fabric",
+                "plugins { id 'multiloader-loader'; id 'fabric-loom' }");
+        writeModule(project, "forge-target",
+                "plugins { id 'net.minecraftforge.gradle' }");
+        writeModule(project, "looks-like-fabric",
+                "plugins { id 'java' }");
+
+        ProjectSnapshot snapshot = new ProjectScanner().scan(project);
+
+        assertEquals(ModuleRole.COMMON, roleOf(snapshot, "common"));
+        assertEquals(ModuleRole.NEOFORGE, roleOf(snapshot, "neoforge"));
+        assertEquals(ModuleRole.FABRIC, roleOf(snapshot, "fabric"));
+        assertEquals(ModuleRole.FORGE, roleOf(snapshot, "forge-target"));
+        assertEquals(ModuleRole.UNKNOWN, roleOf(snapshot, "looks-like-fabric"));
+    }
+
+    private static void writeModule(Path project, String name, String buildScript) throws Exception {
+        Path module = project.resolve(name);
+        Path javaFile = module.resolve("src/main/java/example/" + name.replace('-', '_') + ".java");
+        Files.createDirectories(javaFile.getParent());
+        Files.writeString(module.resolve("build.gradle"), buildScript);
+        Files.writeString(javaFile, "package example; final class " + name.replace('-', '_') + " {}");
+    }
+
+    private static ModuleRole roleOf(ProjectSnapshot snapshot, String root) {
+        return snapshot.modules().stream()
+                .filter(module -> module.relativeRoot().equals(root))
+                .findFirst()
+                .orElseThrow()
+                .role();
     }
 
     @Test

@@ -4,6 +4,7 @@ import dev.oneof.core.model.FileKind;
 import dev.oneof.core.model.ModuleModel;
 import dev.oneof.core.model.ProjectFile;
 import dev.oneof.core.model.ProjectSnapshot;
+import dev.oneof.core.model.ModuleRole;
 import dev.oneof.core.model.ScanIssue;
 
 import java.io.IOException;
@@ -22,6 +23,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -80,6 +82,7 @@ public final class ProjectScanner {
 
                 if (isBuildFile(file)) {
                     module.buildFiles.add(relative);
+                    module.observeBuildFile(Files.readString(file, java.nio.charset.StandardCharsets.UTF_8));
                 }
 
                 String sourceRoot = sourceRoot(root, file);
@@ -164,6 +167,27 @@ public final class ProjectScanner {
             current = current.getParent();
         }
         return ".";
+    }
+
+    private static ModuleRole detectModuleRole(String buildConfiguration) {
+        String normalized = buildConfiguration.toLowerCase(Locale.ROOT);
+        if (normalized.contains("multiloader-common")) {
+            return ModuleRole.COMMON;
+        }
+        if (normalized.contains("fabric-loom") || normalized.contains("net.fabricmc.fabric-loom")) {
+            return ModuleRole.FABRIC;
+        }
+        if (normalized.contains("net.neoforged.moddev")
+                || normalized.contains("net.neoforged.gradle")
+                || normalized.contains("net.neoforged:neoforge")) {
+            return ModuleRole.NEOFORGE;
+        }
+        if (normalized.contains("net.minecraftforge.gradle")
+                || normalized.contains("forgegradle")
+                || normalized.contains("net.minecraftforge:forge")) {
+            return ModuleRole.FORGE;
+        }
+        return ModuleRole.UNKNOWN;
     }
 
     private static String moduleName(Path root, String moduleRoot) {
@@ -256,10 +280,25 @@ public final class ProjectScanner {
         private final Set<String> sourceRoots = new LinkedHashSet<>();
         private final Set<String> resourceRoots = new LinkedHashSet<>();
         private final Set<String> buildFiles = new LinkedHashSet<>();
+        private ModuleRole role = ModuleRole.UNKNOWN;
+        private boolean roleConflict;
 
         private ModuleBuilder(String name, String root) {
             this.name = name;
             this.root = root;
+        }
+
+        private void observeBuildFile(String contents) {
+            ModuleRole detected = detectModuleRole(contents);
+            if (detected == ModuleRole.UNKNOWN || roleConflict) {
+                return;
+            }
+            if (role == ModuleRole.UNKNOWN) {
+                role = detected;
+            } else if (role != detected) {
+                role = ModuleRole.UNKNOWN;
+                roleConflict = true;
+            }
         }
 
         private ModuleModel build() {
@@ -268,7 +307,8 @@ public final class ProjectScanner {
                     root,
                     sourceRoots.stream().sorted().toList(),
                     resourceRoots.stream().sorted().toList(),
-                    buildFiles.stream().sorted().toList()
+                    buildFiles.stream().sorted().toList(),
+                    role
             );
         }
     }

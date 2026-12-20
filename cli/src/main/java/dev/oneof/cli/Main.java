@@ -101,7 +101,7 @@ public final class Main implements Runnable {
                     .sorted(java.util.Map.Entry.comparingByKey())
                     .forEach(entry -> System.out.println("  " + entry.getKey() + ": " + entry.getValue()));
             for (var module : snapshot.modules()) {
-                System.out.println("MODULE    " + module.name() + " (" + module.relativeRoot() + ")");
+                System.out.println("MODULE    " + module.name() + " [" + module.role() + "] (" + module.relativeRoot() + ")");
                 module.sourceRoots().forEach(root -> System.out.println("  JAVA    " + root));
                 module.resourceRoots().forEach(root -> System.out.println("  RESOURCE " + root));
             }
