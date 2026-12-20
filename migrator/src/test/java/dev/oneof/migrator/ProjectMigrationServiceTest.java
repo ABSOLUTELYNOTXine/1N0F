@@ -81,6 +81,10 @@ class ProjectMigrationServiceTest {
     }
 
     private MigrationProfile multiModuleForgeProfile() {
+        return multiModuleForgeProfile(List.of("gradle.properties"));
+    }
+
+    private MigrationProfile multiModuleForgeProfile(List<String> metadataPropertyPaths) {
         MigrationProfile base = multiModuleProfile();
         return new MigrationProfile(
                 base.id(),
@@ -102,7 +106,8 @@ class ProjectMigrationServiceTest {
                         "[47,)",
                         "[47,)",
                         "1.0.0-forge-1.20.1",
-                        List.of()
+                        List.of(),
+                        metadataPropertyPaths
                 )
         );
     }
@@ -156,6 +161,42 @@ class ProjectMigrationServiceTest {
                 "1N0F-MANUAL-INPUTS/build/buildSrc/src/main/java/example/BuildLogic.java")));
         assertFalse(Files.readString(output.resolve("1N0F-DEPENDENCIES.md")).contains("build-logic-only"));
         assertTrue(Files.readString(source.resolve("neoforge/build.gradle")).contains("net.neoforged.moddev"));
+    }
+
+    @Test
+    void doesNotTrustReferenceRootGradlePropertiesWithoutExplicitProfilePermission() throws Exception {
+        Path source = createMixedLoaderProject();
+        MigrationProfile profile = multiModuleForgeProfile(List.of());
+
+        var plan = new ProjectMigrationService().plan(source, profile);
+
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("FORGE_BUILD_MOD_ID_INVALID")));
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("FORGE_BUILD_METADATA_INCOMPLETE")));
+        Path output = temporaryDirectory.resolve("untrusted-reference-properties");
+        new ProjectMigrationService().migrate(source, output, profile, true);
+        assertFalse(Files.exists(output.resolve("build.gradle")));
+        assertTrue(Files.readString(output.resolve("1N0F-MIGRATION-REPORT.md"))
+                .contains("required source metadata could not be resolved"));
+    }
+
+    @Test
+    void blocksConflictingMetadataPropertyValuesInsteadOfChoosingOne() throws Exception {
+        Path source = createMixedLoaderProject();
+        Files.writeString(source.resolve("neoforge/gradle.properties"), "mod_name=NeoForge Source Name\\n");
+        MigrationProfile profile = multiModuleForgeProfile();
+
+        var plan = new ProjectMigrationService().plan(source, profile);
+
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_BUILD_PROPERTY_CONFLICT")
+                        && item.symbol().startsWith("mod_name")));
+        Path output = temporaryDirectory.resolve("conflicting-source-properties");
+        new ProjectMigrationService().migrate(source, output, profile, true);
+        assertFalse(Files.exists(output.resolve("build.gradle")));
+        assertTrue(Files.readString(output.resolve("1N0F-MIGRATION-REPORT.md"))
+                .contains("required source metadata could not be resolved"));
     }
 
     @Test
