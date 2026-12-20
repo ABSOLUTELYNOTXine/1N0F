@@ -69,6 +69,10 @@ public final class JavaAstTransformer {
         unresolvedApis.addAll(registryResult.unresolvedApis());
         appliedMappings.addAll(new ResourceLocationFactoryRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new EventBusSubscriberRule().apply(unit, rewrite, profile));
+        EventBusPostReturnRule.Result eventBusPostResult =
+                new EventBusPostReturnRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(eventBusPostResult.appliedMappings());
+        unresolvedApis.addAll(eventBusPostResult.unresolvedApis());
         ModConstructorContextRule.Result constructorResult =
                 new ModConstructorContextRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(constructorResult.appliedMappings());
