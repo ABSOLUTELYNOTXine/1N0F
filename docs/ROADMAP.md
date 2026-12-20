@@ -41,6 +41,7 @@
 ## 0.3 Minecraft API rules
 
 - [x] DyeColor to MapColor for confirmed block-property mapColor calls
+- [ ] Exact Minecraft 1.21.1 `BootstrapContext` to 1.20.1 `BootstapContext` type-name mapping, pending integration compile
 - [x] DropExperienceBlock constructor argument order for the exact target-version signature
 - [x] ColoredFallingBlock to SandBlock for the confirmed color/properties constructor
 - [x] BlockBehaviour.Properties.ofFullCopy to copy for confirmed receivers

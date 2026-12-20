@@ -179,6 +179,10 @@ jobs:
             throw "Subterrous migration did not map the Forge 1.20.1 BlockSource package."
           }
 
+          if (!$report.Contains("net.minecraft.data.worldgen.BootstrapContext -> net.minecraft.data.worldgen.BootstapContext")) {
+            throw "Subterrous migration did not map the 1.21.1 BootstrapContext type to the 1.20.1 BootstapContext type."
+          }
+
           if (!$report.Contains("RESOURCE_SCHEMA_MIGRATION_REQUIRED")) {
             throw "Schema-sensitive resources were not reported as blockers."
           }

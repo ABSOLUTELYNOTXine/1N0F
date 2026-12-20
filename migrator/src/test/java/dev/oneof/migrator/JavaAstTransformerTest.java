@@ -3538,6 +3538,46 @@ class JavaAstTransformerTest {
         assertTrue(result.parseErrors().isEmpty());
     }
 
+
+    @Test
+    void mapsMinecraft1211BootstrapContextTo1201BootstapContext() {
+        MigrationProfile profile = new MigrationProfile(
+                "bootstrap-context-package-test",
+                "BootstrapContext type-name compatibility",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(new SymbolMapping(
+                        "net.minecraft.data.worldgen.BootstrapContext",
+                        "net.minecraft.data.worldgen.BootstapContext",
+                        "CONSERVATIVE",
+                        "Minecraft 1.20.1 names the matching registry bootstrap interface BootstapContext."
+                )),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.data.worldgen.BootstrapContext;
+                final class Example {
+                    private BootstrapContext<String> context;
+                    BootstrapContext<String> context() { return context; }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains(
+                "import net.minecraft.data.worldgen.BootstapContext;"), result.source());
+        assertFalse(result.source().contains("net.minecraft.data.worldgen.BootstrapContext"));
+        assertTrue(result.source().contains("private BootstapContext<String> context;"), result.source());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("net.minecraft.data.worldgen.BootstrapContext")
+                        && mapping.contains("net.minecraft.data.worldgen.BootstapContext")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
     @Test
     void adaptsBillowingPotionTooltipToForge1201PotionUtils() {
         String source = """
