@@ -36,18 +36,26 @@ class ProjectMigrationServiceTest {
                 new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
                 21,
                 17,
-                List.of(new SymbolMapping(
-                        "net.neoforged.fml.common.Mod",
-                        "net.minecraftforge.fml.common.Mod",
-                        "CONSERVATIVE",
-                        "Test import mapping"
-                )),
+                List.of(
+                        new SymbolMapping(
+                                "net.neoforged.fml.common.Mod",
+                                "net.minecraftforge.fml.common.Mod",
+                                "CONSERVATIVE",
+                                "Test import mapping"
+                        ),
+                        new SymbolMapping(
+                                "net.neoforged.neoforge.registries.DeferredRegister",
+                                "net.minecraftforge.registries.DeferredRegister",
+                                "CONSERVATIVE",
+                                "Verified Data Components holder migration."
+                        )
+                ),
                 List.of(new ManualGate(
-                        "data-components",
-                        "Data Components",
+                        "minecraft-data-components",
+                        "Minecraft Data Components",
                         "BLOCKED",
-                        List.of("DataComponentType"),
-                        "Requires manual semantic migration."
+                        List.of("DataComponentType", "DataComponents", "DataComponentPatch"),
+                        "Requires a verified component adapter."
                 ))
         );
     }
@@ -837,14 +845,17 @@ class ProjectMigrationServiceTest {
     }
 
     @Test
-    void planLinksCustomDataComponentRegistrationToUsageInAnotherJavaFile() throws Exception {
+    @Test
+    void migratesCustomDataComponentRegistrationAndUsageAcrossJavaFiles() throws Exception {
         Path source = temporaryDirectory.resolve("component-link-project");
         Files.createDirectories(source.resolve("src/main/java/example/content"));
         Files.createDirectories(source.resolve("src/main/java/example/items"));
-        Files.writeString(source.resolve("src/main/java/example/content/ModComponents.java"), """
+        String originalRegistration = """
                 package example.content;
+                import com.mojang.serialization.Codec;
                 import net.minecraft.core.component.DataComponentType;
                 import net.minecraft.core.registries.Registries;
+                import net.minecraft.network.codec.ByteBufCodecs;
                 import net.neoforged.neoforge.registries.DeferredRegister;
                 public final class ModComponents {
                     private static final DeferredRegister.DataComponents COMPONENTS =
@@ -853,8 +864,8 @@ class ProjectMigrationServiceTest {
                             "energy", builder -> builder.persistent(Codec.INT)
                                     .networkSynchronized(ByteBufCodecs.VAR_INT));
                 }
-                """);
-        Files.writeString(source.resolve("src/main/java/example/items/EnergyReader.java"), """
+                """;
+        String originalReader = """
                 package example.items;
                 import example.content.ModComponents;
                 import net.minecraft.world.item.ItemStack;
@@ -863,14 +874,39 @@ class ProjectMigrationServiceTest {
                         stack.get(ModComponents.ENERGY);
                     }
                 }
-                """);
+                """;
+        Path registrationPath = source.resolve("src/main/java/example/content/ModComponents.java");
+        Path readerPath = source.resolve("src/main/java/example/items/EnergyReader.java");
+        Files.writeString(registrationPath, originalRegistration);
+        Files.writeString(readerPath, originalReader);
 
-        MigrationPlan plan = new ProjectMigrationService().plan(source, profile());
+        ProjectMigrationService service = new ProjectMigrationService();
+        MigrationPlan plan = service.plan(source, profile());
 
-        assertTrue(plan.findings().stream().anyMatch(finding ->
-                finding.code().equals("DATA_COMPONENT_PROJECT_LINKED")
-                        && finding.message().contains("ModComponents.ENERGY")
-                        && finding.message().contains("EnergyReader.java")));
+        assertFalse(plan.findings().stream().anyMatch(finding ->
+                finding.code().equals("DATA_COMPONENT_PROJECT_LINKED")));
+        assertEquals(0, plan.blockerCount());
+
+        Path output = temporaryDirectory.resolve("component-link-output");
+        var result = service.migrate(source, output, profile(), false);
+        String transformedRegistration = Files.readString(
+                output.resolve("src/main/java/example/content/ModComponents.java"));
+        String transformedReader = Files.readString(
+                output.resolve("src/main/java/example/items/EnergyReader.java"));
+
+        assertTrue(transformedRegistration.contains("oneof.generated.DataComponentNbt.Key<Integer>"));
+        assertFalse(transformedRegistration.contains("registerComponentType"));
+        assertTrue(transformedReader.contains(
+                "oneof.generated.DataComponentNbt.get(stack, ModComponents.ENERGY)"));
+        assertTrue(Files.exists(output.resolve(DataComponentNbtSupport.OUTPUT_PATH)));
+        assertEquals(originalRegistration, Files.readString(registrationPath));
+        assertEquals(originalReader, Files.readString(readerPath));
+        assertTrue(result.transformations().stream().anyMatch(item ->
+                item.relativePath().endsWith("ModComponents.java")));
+        assertTrue(result.transformations().stream().anyMatch(item ->
+                item.relativePath().endsWith("EnergyReader.java")));
+        assertTrue(result.transformations().stream().anyMatch(item ->
+                item.relativePath().equals(DataComponentNbtSupport.OUTPUT_PATH)));
     }
 
     @Test

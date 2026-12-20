@@ -133,4 +133,39 @@ class DataComponentNbtRuleTest {
         assertTrue(helper.contains("BiFunction<T, U, T>"));
         assertTrue(helper.contains("UnaryOperator<T>"));
     }
+    @Test
+    void doesNotPartiallyRewriteAFileWhenOneRegisteredComponentIsUnsupported() {
+        String source = """
+                package example.content;
+                import com.mojang.serialization.Codec;
+                import net.minecraft.core.component.DataComponentType;
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.network.codec.ByteBufCodecs;
+                import net.minecraft.world.item.ItemStack;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+                final class MixedComponents {
+                    private static final DeferredRegister.DataComponents COMPONENTS =
+                            DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, "example");
+                    static final DataComponentType<Integer> ENERGY = COMPONENTS.registerComponentType(
+                            "energy", builder -> builder.persistent(Codec.INT)
+                                    .networkSynchronized(ByteBufCodecs.VAR_INT));
+                    static final DataComponentType<String> LABEL = COMPONENTS.registerComponentType(
+                            "label", builder -> builder.persistent(Codec.STRING));
+                    void read(ItemStack stack) {
+                        stack.get(ENERGY);
+                        stack.get(LABEL);
+                    }
+                }
+                """;
+
+        JavaAstTransformer.TransformResult result = new JavaAstTransformer().transform(source, profile());
+
+        assertTrue(result.parseErrors().isEmpty(), result.parseErrors().toString());
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(message -> message.contains("outside the first adapter")));
+        assertEquals(source, result.source());
+        assertTrue(result.appliedMappings().stream()
+                .noneMatch(mapping -> mapping.startsWith(DataComponentNbtSupport.MAPPING_PREFIX)));
+    }
+
 }

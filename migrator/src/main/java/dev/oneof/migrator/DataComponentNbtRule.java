@@ -27,16 +27,15 @@ import java.util.Set;
 
 final class DataComponentNbtRule {
     Result apply(CompilationUnit unit, MigrationProfile profile, List<Registration> registrations,
-                 List<DataComponentUsageRule.CustomAccess> accesses, List<String> inventoryUnresolved, ASTRewrite rewrite) {
+                 List<DataComponentUsageRule.CustomAccess> accesses, List<String> inventoryUnresolved,
+                 ASTRewrite rewrite) {
         if (!MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile)
                 || registrations.isEmpty() || accesses.isEmpty()) {
             return new Result(List.of(), List.of(), Set.of(), false);
         }
 
-        AST ast = unit.getAST();
-        List<String> applied = new ArrayList<>();
         List<String> unresolved = new ArrayList<>();
-        Set<String> convertedKeys = new HashSet<>();
+        List<RegistrationRewrite> rewrites = new ArrayList<>();
         Set<MethodInvocation> convertedCalls = new HashSet<>();
         Set<SimpleType> convertedRawTypes = new HashSet<>();
 
@@ -46,6 +45,8 @@ final class DataComponentNbtRule {
                             .equals(DataComponentNbtSupport.registrationKey(access.registration())))
                     .toList();
             if (componentAccesses.isEmpty()) {
+                addUnique(unresolved, "Custom DataComponent registration " + registration.displayName()
+                        + " has no proven ItemStack access site in the selected Java source set.");
                 continue;
             }
             boolean unresolvedReference = inventoryUnresolved.stream().anyMatch(message ->
@@ -100,38 +101,58 @@ final class DataComponentNbtRule {
             }
 
             String key = registration.ownerTypeName() + "#" + id.getLiteralValue();
+            rewrites.add(new RegistrationRewrite(registration, fragment, field, registerCall, componentType, key));
+            convertedCalls.add(registerCall);
+            if (componentType.getType() instanceof SimpleType simpleType) {
+                convertedRawTypes.add(simpleType);
+            }
+        }
+
+        if (!unresolved.isEmpty() || rewrites.size() != registrations.size()) {
+            return new Result(List.of(), unresolved, Set.of(), false);
+        }
+
+        HolderValidation holderValidation = validateComponentRegisterHolders(unit, convertedCalls, unresolved);
+        if (!holderValidation.safe()) {
+            return new Result(List.of(), unresolved, Set.of(), false);
+        }
+        if (hasExternalDataComponentsReferences(unit)) {
+            unresolved.add("DeferredRegister.DataComponents is used outside the registrations accepted by the NBT adapter.");
+        }
+        if (hasExternalDataComponentTypeUse(unit, convertedRawTypes)) {
+            unresolved.add("DataComponentType is used outside the registrations accepted by the NBT adapter.");
+        }
+        if (!unresolved.isEmpty()) {
+            return new Result(List.of(), unresolved, Set.of(), false);
+        }
+
+        AST ast = unit.getAST();
+        List<String> applied = new ArrayList<>();
+        Set<String> convertedKeys = new HashSet<>();
+        for (RegistrationRewrite target : rewrites) {
             MethodInvocation keyCall = ast.newMethodInvocation();
             keyCall.setExpression(ast.newName(DataComponentNbtSupport.HELPER));
             keyCall.setName(ast.newSimpleName("key"));
             StringLiteral keyLiteral = ast.newStringLiteral();
-            keyLiteral.setLiteralValue(key);
+            keyLiteral.setLiteralValue(target.key());
             keyCall.arguments().add(keyLiteral);
-            keyCall.arguments().add(parseExpression(ast, registration.persistentCodec()));
+            keyCall.arguments().add(parseExpression(ast, target.registration().persistentCodec()));
 
             ParameterizedType targetType = ast.newParameterizedType(
                     ast.newSimpleType(ast.newName(DataComponentNbtSupport.HELPER + ".Key")));
             targetType.typeArguments().add(ASTNode.copySubtree(
-                    ast, (ASTNode) componentType.typeArguments().get(0)));
-            rewrite.replace(field.getType(), targetType, null);
-            rewrite.replace(fragment.getInitializer(), keyCall, null);
-            if (componentType.getType() instanceof SimpleType simpleType) {
-                convertedRawTypes.add(simpleType);
-            }
-            convertedKeys.add(DataComponentNbtSupport.registrationKey(registration));
-            convertedCalls.add(registerCall);
+                    ast, (ASTNode) target.componentType().typeArguments().get(0)));
+            rewrite.replace(target.field().getType(), targetType, null);
+            rewrite.replace(target.fragment().getInitializer(), keyCall, null);
+            convertedKeys.add(DataComponentNbtSupport.registrationKey(target.registration()));
             applied.add(DataComponentNbtSupport.MAPPING_PREFIX + " registration "
-                    + registration.displayName() + " -> " + key);
+                    + target.registration().displayName() + " -> " + target.key());
         }
 
-        boolean holderStructureRemoved = removeComponentRegisterHolders(unit, rewrite, convertedCalls, unresolved);
-        removeDataComponentTypeImport(unit, rewrite, convertedRawTypes, unresolved);
+        holderValidation.fields().forEach(holder -> rewrite.remove(holder, null));
+        removeDataComponentTypeImport(unit, rewrite);
         removeUnusedNetworkCodecImport(unit, rewrite, convertedCalls);
-        boolean specializedApisHandled = !registrations.isEmpty()
-                && convertedKeys.size() == registrations.size()
-                && holderStructureRemoved
-                && !hasExternalDataComponentsReferences(unit)
-                && unresolved.isEmpty();
-        return new Result(applied, unresolved, convertedKeys, specializedApisHandled);
+        return new Result(applied, List.of(), convertedKeys, true);
     }
 
     private static VariableDeclarationFragment findRegistrationFragment(Registration registration) {
@@ -164,11 +185,11 @@ final class DataComponentNbtRule {
         return (org.eclipse.jdt.core.dom.Expression) ASTNode.copySubtree(ast, (ASTNode) parser.createAST(null));
     }
 
-    private static boolean removeComponentRegisterHolders(CompilationUnit unit, ASTRewrite rewrite,
-                                                           Set<MethodInvocation> convertedCalls,
-                                                           List<String> unresolved) {
+    private static HolderValidation validateComponentRegisterHolders(
+            CompilationUnit unit, Set<MethodInvocation> convertedCalls, List<String> unresolved) {
         if (convertedCalls.isEmpty()) {
-            return false;
+            unresolved.add("No custom DataComponent registration calls were accepted for conversion.");
+            return new HolderValidation(List.of(), false);
         }
         boolean[] safe = {true};
         List<FieldDeclaration> holders = new ArrayList<>();
@@ -198,8 +219,7 @@ final class DataComponentNbtRule {
                 return true;
             }
         });
-        holders.forEach(holder -> rewrite.remove(holder, null));
-        return safe[0];
+        return new HolderValidation(List.copyOf(holders), safe[0]);
     }
 
     private static boolean isDataComponentsRegisterType(Type type, CompilationUnit unit) {
@@ -277,9 +297,8 @@ final class DataComponentNbtRule {
         return externalUse[0];
     }
 
-    private static void removeDataComponentTypeImport(CompilationUnit unit, ASTRewrite rewrite,
-                                                       Set<SimpleType> convertedRawTypes,
-                                                       List<String> unresolved) {
+    private static boolean hasExternalDataComponentTypeUse(
+            CompilationUnit unit, Set<SimpleType> convertedRawTypes) {
         boolean[] externalUse = {false};
         unit.accept(new ASTVisitor() {
             @Override
@@ -299,16 +318,16 @@ final class DataComponentNbtRule {
                 return false;
             }
         });
+        return externalUse[0];
+    }
+
+    private static void removeDataComponentTypeImport(CompilationUnit unit, ASTRewrite rewrite) {
         for (Object value : unit.imports()) {
             ImportDeclaration declaration = (ImportDeclaration) value;
             if (!declaration.isStatic()
                     && declaration.getName().getFullyQualifiedName()
                     .equals("net.minecraft.core.component.DataComponentType")) {
-                if (externalUse[0]) {
-                    addUnique(unresolved, "DataComponentType remains used outside converted registration fields.");
-                } else {
-                    rewrite.remove(declaration, null);
-                }
+                rewrite.remove(declaration, null);
             }
         }
     }
@@ -353,6 +372,19 @@ final class DataComponentNbtRule {
         if (!values.contains(value)) {
             values.add(value);
         }
+    }
+
+    private record RegistrationRewrite(
+            Registration registration,
+            VariableDeclarationFragment fragment,
+            FieldDeclaration field,
+            MethodInvocation registerCall,
+            ParameterizedType componentType,
+            String key
+    ) {
+    }
+
+    private record HolderValidation(List<FieldDeclaration> fields, boolean safe) {
     }
 
     record Result(
