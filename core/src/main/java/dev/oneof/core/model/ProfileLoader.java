@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -100,12 +101,18 @@ public final class ProfileLoader {
             requireToken(dependency.groupId(), "Dependency group");
             requireToken(dependency.artifactId(), "Dependency artifact");
             requireToken(dependency.version(), "Dependency version");
+            if (!dependency.groupId().matches("[A-Za-z0-9_.-]+")
+                    || !dependency.artifactId().matches("[A-Za-z0-9_.-]+")) {
+                throw new IllegalArgumentException("Dependency coordinates contain unsupported characters");
+            }
+            if (!isFixedDependencyVersion(dependency.version())) {
+                throw new IllegalArgumentException("Target dependencies must use fixed non-snapshot versions");
+            }
             if (!dependency.configuration().matches("[A-Za-z][A-Za-z0-9]*")) {
                 throw new IllegalArgumentException("Dependency configuration is not a valid Gradle configuration name");
             }
-            if (!dependency.repositoryUrl().isBlank()
-                    && !dependency.repositoryUrl().startsWith("https://")) {
-                throw new IllegalArgumentException("Dependency repository URLs must use HTTPS");
+            if (!dependency.repositoryUrl().isBlank() && !isSafeHttpsUrl(dependency.repositoryUrl())) {
+                throw new IllegalArgumentException("Dependency repositories must use a valid HTTPS URL without embedded credentials");
             }
         }
 
@@ -131,9 +138,8 @@ public final class ProfileLoader {
                     && !mapping.configuration().matches("[A-Za-z][A-Za-z0-9]*")) {
                 throw new IllegalArgumentException("Mapped target dependency configuration is invalid");
             }
-            if (!mapping.repositoryUrl().isBlank()
-                    && !mapping.repositoryUrl().startsWith("https://")) {
-                throw new IllegalArgumentException("Mapped dependency repository URLs must use HTTPS");
+            if (!mapping.repositoryUrl().isBlank() && !isSafeHttpsUrl(mapping.repositoryUrl())) {
+                throw new IllegalArgumentException("Mapped dependency repositories must use a valid HTTPS URL without embedded credentials");
             }
             if (!mappedSourceCoordinates.add(mapping.sourceCoordinate())) {
                 throw new IllegalArgumentException(
@@ -145,7 +151,21 @@ public final class ProfileLoader {
 
     private static boolean isFixedDependencyVersion(String value) {
         return value != null && value.matches("[A-Za-z0-9][A-Za-z0-9._-]*")
-                && !value.toLowerCase(java.util.Locale.ROOT).startsWith("latest");
+                && !value.toLowerCase(java.util.Locale.ROOT).startsWith("latest")
+                && !value.toLowerCase(java.util.Locale.ROOT).endsWith("-snapshot");
+    }
+
+    private static boolean isSafeHttpsUrl(String value) {
+        try {
+            URI uri = URI.create(value);
+            return "https".equalsIgnoreCase(uri.getScheme())
+                    && uri.getHost() != null
+                    && uri.getUserInfo() == null
+                    && uri.getRawAuthority() != null
+                    && value.chars().noneMatch(Character::isISOControl);
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
     }
 
     private static void validateDependencyCatalogPath(String value) {
