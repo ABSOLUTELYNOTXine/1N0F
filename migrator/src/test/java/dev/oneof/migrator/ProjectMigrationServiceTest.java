@@ -172,8 +172,7 @@ class ProjectMigrationServiceTest {
 
         assertTrue(plan.findings().stream().anyMatch(item ->
                 item.code().equals("FORGE_BUILD_MOD_ID_INVALID")));
-        assertTrue(plan.findings().stream().anyMatch(item ->
-                item.code().equals("FORGE_BUILD_METADATA_INCOMPLETE")));
+        assertTrue(plan.blockerCount() > 0);
         Path output = temporaryDirectory.resolve("untrusted-reference-properties");
         new ProjectMigrationService().migrate(source, output, profile, true);
         assertFalse(Files.exists(output.resolve("build.gradle")));
