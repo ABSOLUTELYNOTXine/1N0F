@@ -847,9 +847,9 @@ class JavaAstTransformerTest {
         var result = new JavaAstTransformer().transform(source, profile);
 
         assertTrue(result.source().contains(
-                "DeferredRegister.create(ForgeRegistries.BLOCKS, \\"example\\")"));
+                "DeferredRegister.create(ForgeRegistries.BLOCKS, \"example\")"));
         assertTrue(result.source().contains(
-                "DeferredRegister.create(ForgeRegistries.ITEMS, \\"example\\")"));
+                "DeferredRegister.create(ForgeRegistries.ITEMS, \"example\")"));
         assertTrue(result.source().contains(
                 "import net.minecraftforge.registries.ForgeRegistries;"));
         assertTrue(result.source().contains(
@@ -879,7 +879,7 @@ class JavaAstTransformerTest {
 
                 final class Example {
                     static final DeferredRegister<Block> BLOCKS =
-                            DeferredRegister.create(Registries.BLOCK, "example");
+        assertTrue(result.source().contains("DeferredRegister.create(Registries.BLOCK, \"example\")"));
                 }
                 """;
 
