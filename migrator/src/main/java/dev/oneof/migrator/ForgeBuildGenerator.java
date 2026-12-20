@@ -1,6 +1,7 @@
 package dev.oneof.migrator;
 
 import dev.oneof.core.model.FileKind;
+import dev.oneof.core.model.DependencyMapping;
 import dev.oneof.core.model.ForgeBuildProfile;
 import dev.oneof.core.model.ForgeDependency;
 import dev.oneof.core.model.MigrationFinding;
@@ -187,7 +188,8 @@ public final class ForgeBuildGenerator {
         }
 
         List<SourceDependency> sourceDependencies = collectSourceDependencies(snapshot, selection, build, findings);
-        return new BuildPlan(true, true, group, mods, sourceDependencies, build.dependencies(), findings);
+        List<ForgeDependency> approvedDependencies = approvedTargetDependencies(sourceDependencies, build);
+        return new BuildPlan(true, true, group, mods, sourceDependencies, approvedDependencies, findings);
     }
 
     public void generate(Path targetRoot, MigrationProfile profile, BuildPlan plan) throws IOException {
@@ -201,11 +203,11 @@ public final class ForgeBuildGenerator {
                         + "                    source sourceSets.main\n"
                         + "                }")
                 .collect(java.util.stream.Collectors.joining("\n"));
-        String dependencyLines = build.dependencies().stream()
+        String dependencyLines = plan.approvedDependencies().stream()
                 .map(dependency -> "    " + dependency.configuration() + " \""
                         + dependency.groupId() + ":" + dependency.artifactId() + ":" + dependency.version() + "\"")
                 .collect(java.util.stream.Collectors.joining("\n"));
-        String extraRepositories = build.dependencies().stream()
+        String extraRepositories = plan.approvedDependencies().stream()
                 .map(ForgeDependency::repositoryUrl)
                 .filter(url -> !url.isBlank())
                 .distinct()
@@ -416,6 +418,20 @@ public final class ForgeBuildGenerator {
         Set<String> allowed = new LinkedHashSet<>();
         build.dependencies().forEach(dependency -> allowed.add(dependency.groupId() + ":"
                 + dependency.artifactId() + ":" + dependency.version()));
+        Map<String, DependencyMapping> mappings = new LinkedHashMap<>();
+        for (DependencyMapping mapping : build.dependencyMappings()) {
+            DependencyMapping previous = mappings.putIfAbsent(mapping.sourceCoordinate(), mapping);
+            if (previous != null && !previous.equals(mapping)) {
+                findings.add(finding(
+                        MigrationFinding.Severity.BLOCKER,
+                        "SOURCE_DEPENDENCY_MAPPING_AMBIGUOUS",
+                        "More than one target mapping was provided for the same source Maven coordinate.",
+                        "profile",
+                        mapping.sourceCoordinate()
+                ));
+            }
+            allowed.add(mapping.sourceCoordinate());
+        }
         VersionCatalogModel catalogs = readVersionCatalogs(snapshot, selection, build, findings);
 
         for (ProjectLayoutSelector.SelectedFile selected : selection.files()) {
@@ -426,9 +442,9 @@ public final class ForgeBuildGenerator {
             }
             String content = Files.readString(snapshot.root().resolve(file.relativePath()), StandardCharsets.UTF_8);
             for (String declaration : dependencyDeclarations(content)) {
-                collectQuotedDependencies(declaration, file.relativePath(), allowed, found, findings);
-                collectNamedDependency(declaration, file.relativePath(), allowed, found, findings);
-                collectCatalogDependencies(declaration, file.relativePath(), catalogs, allowed, found, findings);
+                collectQuotedDependencies(declaration, file.relativePath(), build, allowed, found, findings);
+                collectNamedDependency(declaration, file.relativePath(), build, allowed, found, findings);
+                collectCatalogDependencies(declaration, file.relativePath(), build, catalogs, allowed, found, findings);
                 if (isDependencyDeclaration(declaration) && !containsRecognizedDependency(declaration)) {
                     findings.add(finding(
                             MigrationFinding.Severity.BLOCKER,
@@ -441,6 +457,31 @@ public final class ForgeBuildGenerator {
             }
         }
         return List.copyOf(found.values());
+    }
+
+    private static List<ForgeDependency> approvedTargetDependencies(
+            List<SourceDependency> sourceDependencies,
+            ForgeBuildProfile build
+    ) {
+        Map<String, ForgeDependency> approved = new LinkedHashMap<>();
+        for (ForgeDependency dependency : build.dependencies()) {
+            String key = dependency.configuration() + "|" + dependency.groupId() + ":"
+                    + dependency.artifactId() + ":" + dependency.version() + "|" + dependency.repositoryUrl();
+            approved.putIfAbsent(key, dependency);
+        }
+
+        Map<String, DependencyMapping> mappings = new LinkedHashMap<>();
+        build.dependencyMappings().forEach(mapping -> mappings.putIfAbsent(mapping.sourceCoordinate(), mapping));
+        for (SourceDependency source : sourceDependencies) {
+            DependencyMapping mapping = mappings.get(source.coordinate());
+            if (mapping == null) {
+                continue;
+            }
+            ForgeDependency target = mapping.targetDependency(source.configuration());
+            String key = target.configuration() + "|" + mapping.targetCoordinate() + "|" + target.repositoryUrl();
+            approved.putIfAbsent(key, target);
+        }
+        return List.copyOf(approved.values());
     }
 
     private static List<String> dependencyDeclarations(String buildScript) {
@@ -1030,9 +1071,18 @@ public final class ForgeBuildGenerator {
             report.append("No Maven coordinates were detected in selected source build files.\n");
         } else {
             for (SourceDependency dependency : plan.sourceDependencies()) {
-                report.append("- ").append(dependency.coordinate()).append(" (")
-                        .append(dependency.configuration()).append(") from ")
+                report.append("- ").append(dependency.coordinate());
+                if (dependency.targetCoordinate().isBlank()) {
+                    report.append(" -> UNMAPPED");
+                } else {
+                    report.append(" -> ").append(dependency.targetCoordinate())
+                            .append(" [").append(dependency.resolution()).append(']');
+                }
+                report.append(" (").append(dependency.configuration()).append(") from ")
                         .append(dependency.sourcePath()).append('\n');
+                if (!dependency.rationale().isBlank()) {
+                    report.append("  - ").append(dependency.rationale()).append('\n');
+                }
             }
         }
         report.append("\n## Profile-approved target dependencies\n\n");
