@@ -6,6 +6,7 @@ import dev.oneof.core.model.ForgeBuildProfile;
 import dev.oneof.core.model.ForgeDependency;
 import dev.oneof.core.model.MigrationFinding;
 import dev.oneof.core.model.MigrationProfile;
+import dev.oneof.core.model.ModDependencyMapping;
 import dev.oneof.core.model.ModuleModel;
 import dev.oneof.core.model.ModuleRole;
 import dev.oneof.core.model.ProjectFile;
