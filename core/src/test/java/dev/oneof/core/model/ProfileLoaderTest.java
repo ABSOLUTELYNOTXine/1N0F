@@ -295,8 +295,8 @@ class ProfileLoaderTest {
 
     private static String withModMappings(String mappings) {
         return profile("gradle.properties").replace(
-                "\\"modDependencyMappings\\": []",
-                "\\"modDependencyMappings\\": " + mappings);
+                "\"modDependencyMappings\": []",
+                "\"modDependencyMappings\": " + mappings);
     }
 
     private static String withDependencies(String dependencies) {
