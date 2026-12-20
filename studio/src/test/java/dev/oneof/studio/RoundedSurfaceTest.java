@@ -45,18 +45,23 @@ class RoundedSurfaceTest {
             JPanel square = new JPanel();
             square.setOpaque(true);
             square.setBackground(Color.RED);
-            square.setPreferredSize(new Dimension(240, 160));
+            square.setPreferredSize(new Dimension(120, 80));
 
             StudioApplication.RoundedScrollPane scroll = new StudioApplication.RoundedScrollPane(square);
+            scroll.setHorizontalScrollBarPolicy(StudioApplication.RoundedScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+            scroll.setVerticalScrollBarPolicy(StudioApplication.RoundedScrollPane.VERTICAL_SCROLLBAR_NEVER);
             scroll.setSize(120, 80);
             scroll.doLayout();
+            scroll.getViewport().doLayout();
 
             BufferedImage image = new BufferedImage(120, 80, BufferedImage.TYPE_INT_ARGB);
             Graphics2D graphics = image.createGraphics();
             scroll.paint(graphics);
             graphics.dispose();
 
-            assertEquals(Color.RED.getRGB(), image.getRGB(60, 40));
+            int centerX = scroll.getViewport().getX() + scroll.getViewport().getWidth() / 2;
+            int centerY = scroll.getViewport().getY() + scroll.getViewport().getHeight() / 2;
+            assertEquals(Color.RED.getRGB(), image.getRGB(centerX, centerY));
             assertNotEquals(Color.RED.getRGB(), image.getRGB(0, 0));
         });
     }
