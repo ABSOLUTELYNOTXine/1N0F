@@ -5,3 +5,10 @@ dependencies {
     implementation 'org.eclipse.platform:org.eclipse.text:3.14.300'
     implementation 'org.tomlj:tomlj:2.2.0'
 }
+
+
+tasks.withType(Test).configureEach {
+    testLogging {
+        showStandardStreams = true
+    }
+}

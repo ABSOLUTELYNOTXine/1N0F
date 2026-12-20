@@ -65,6 +65,7 @@ class DataComponentNbtRuleTest {
         JavaAstTransformer.TransformResult result = new JavaAstTransformer().transform(source, profile());
 
         assertTrue(result.parseErrors().isEmpty(), result.parseErrors().toString());
+        System.out.println("DATA_COMPONENT_NBT_UNRESOLVED=" + result.unresolvedApis());
         assertTrue(result.unresolvedApis().isEmpty(), result.unresolvedApis().toString());
         assertTrue(result.source().contains("oneof.generated.DataComponentNbt.Key<Integer>"));
         assertTrue(result.source().contains("DataComponentNbt.key(\"example.content.EnergyComponents#energy\", Codec.INT)"));
