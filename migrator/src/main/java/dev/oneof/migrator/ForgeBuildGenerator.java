@@ -425,22 +425,81 @@ public final class ForgeBuildGenerator {
                 continue;
             }
             String content = Files.readString(snapshot.root().resolve(file.relativePath()), StandardCharsets.UTF_8);
-            for (String line : content.split("\\R")) {
-                collectQuotedDependencies(line, file.relativePath(), allowed, found, findings);
-                collectNamedDependency(line, file.relativePath(), allowed, found, findings);
-                collectCatalogDependencies(line, file.relativePath(), catalogs, allowed, found, findings);
-                if (isDependencyDeclaration(line) && !containsRecognizedDependency(line)) {
+            for (String declaration : dependencyDeclarations(content)) {
+                collectQuotedDependencies(declaration, file.relativePath(), allowed, found, findings);
+                collectNamedDependency(declaration, file.relativePath(), allowed, found, findings);
+                collectCatalogDependencies(declaration, file.relativePath(), catalogs, allowed, found, findings);
+                if (isDependencyDeclaration(declaration) && !containsRecognizedDependency(declaration)) {
                     findings.add(finding(
                             MigrationFinding.Severity.BLOCKER,
                             "SOURCE_DEPENDENCY_DECLARATION_REQUIRES_REVIEW",
                             "A source build dependency declaration could not be converted into a verified target coordinate.",
                             file.relativePath(),
-                            line.strip()
+                            declaration.strip()
                     ));
                 }
             }
         }
         return List.copyOf(found.values());
+    }
+
+    private static List<String> dependencyDeclarations(String buildScript) {
+        List<String> declarations = new ArrayList<>();
+        StringBuilder current = null;
+        int parenthesisDepth = 0;
+
+        for (String line : buildScript.split("\\R")) {
+            if (current == null) {
+                if (!isDependencyDeclaration(line)) {
+                    continue;
+                }
+                current = new StringBuilder(line.strip());
+                parenthesisDepth = parenthesisBalance(line);
+            } else {
+                current.append(' ').append(line.strip());
+                parenthesisDepth += parenthesisBalance(line);
+            }
+
+            if (parenthesisDepth <= 0) {
+                declarations.add(current.toString());
+                current = null;
+                parenthesisDepth = 0;
+            }
+        }
+        if (current != null) {
+            declarations.add(current.toString());
+        }
+        return List.copyOf(declarations);
+    }
+
+    private static int parenthesisBalance(String line) {
+        int balance = 0;
+        char quote = 0;
+        boolean escaped = false;
+        for (int index = 0; index < line.length(); index++) {
+            char character = line.charAt(index);
+            if (quote != 0) {
+                if (escaped) {
+                    escaped = false;
+                } else if (character == '\\\\') {
+                    escaped = true;
+                } else if (character == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (character == '/' && index + 1 < line.length() && line.charAt(index + 1) == '/') {
+                break;
+            }
+            if (character == '\\'' || character == '"') {
+                quote = character;
+            } else if (character == '(') {
+                balance++;
+            } else if (character == ')') {
+                balance--;
+            }
+        }
+        return balance;
     }
 
     private static VersionCatalogModel readVersionCatalogs(
@@ -454,12 +513,11 @@ public final class ForgeBuildGenerator {
         snapshot.files().forEach(file -> files.put(file.relativePath(), file));
         Set<String> paths = new LinkedHashSet<>();
 
-        for (ModuleModel module : selection.sourceModules()) {
-            String root = module.relativeRoot() == null || module.relativeRoot().equals(".")
-                    ? "" : module.relativeRoot().replace('\\', '/');
-            String candidate = root.isBlank()
-                    ? "gradle/libs.versions.toml" : root + "/gradle/libs.versions.toml";
-            if (files.containsKey(candidate)) {
+        for (ProjectLayoutSelector.SelectedFile selected : selection.files()) {
+            String candidate = selected.sourceFile().relativePath();
+            if (isVersionCatalogPath(candidate)
+                    && !isBuildLogicInput(snapshot, candidate)
+                    && files.containsKey(candidate)) {
                 paths.add(candidate);
             }
         }
