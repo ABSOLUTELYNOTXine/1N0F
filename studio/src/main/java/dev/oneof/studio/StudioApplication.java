@@ -59,11 +59,14 @@ import java.awt.event.MouseEvent;
 import java.awt.geom.Path2D;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 public final class StudioApplication extends JFrame {
     private static final Color CANVAS = new Color(11, 11, 12);
@@ -82,6 +85,11 @@ public final class StudioApplication extends JFrame {
     private static final Color PINK = new Color(255, 55, 95);
     private static final Color MINT = new Color(99, 230, 190);
 
+    private static final Set<String> PROJECT_SCAN_EXCLUSIONS = Set.of(
+            ".git", ".gradle", ".idea", ".vscode", "build", "out", "target",
+            "bin", "node_modules", "run", "logs", "cache"
+    );
+
     private static final String UI_FONT_FAMILY =
             System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")
                     ? "Helvetica Neue" : "Segoe UI";
@@ -92,8 +100,13 @@ public final class StudioApplication extends JFrame {
     private final JTextField projectPathField = new JTextField();
     private final JButton browseButton = secondaryButton("Browse");
     private final JButton clearButton = secondaryButton("Clear");
-    private final JButton portButton = primaryButton("Port project");
+    private final JButton portButton = primaryButton("Port to Forge");
 
+    private final JLabel profileLabel = label("", 11, SECONDARY, Font.PLAIN);
+    private final JLabel outputHintLabel = label(
+            "The original folder stays untouched. A new copy will be created beside it.",
+            10, SECONDARY, Font.PLAIN
+    );
     private final JLabel statusLabel = label("Ready", 10, SECONDARY, Font.PLAIN);
     private final JProgressBar progressBar = new JProgressBar();
 
@@ -158,6 +171,7 @@ public final class StudioApplication extends JFrame {
         add(buildMainArea(), BorderLayout.CENTER);
         installProjectPathListener();
         installProjectDropSupport(getRootPane());
+        updateOutputHint();
         updateActions();
     }
 
@@ -206,7 +220,7 @@ public final class StudioApplication extends JFrame {
         content.add(buildProjectRow(), BorderLayout.NORTH);
 
         resultHost.setBackground(CANVAS);
-        resultHost.add(emptyState("No project selected"), "empty");
+        resultHost.add(emptyProjectState(), "empty");
         resultHost.add(buildResultPanel(), "result");
         resultLayout.show(resultHost, "empty");
         content.add(resultHost, BorderLayout.CENTER);
@@ -231,6 +245,9 @@ public final class StudioApplication extends JFrame {
         brand.add(mark, BorderLayout.WEST);
         brand.add(label("1N0F", 19, TEXT, Font.BOLD), BorderLayout.CENTER);
         top.add(brand, BorderLayout.WEST);
+        profileLabel.setText(profile.source().loader() + " " + profile.source().minecraft()
+                + "  →  " + profile.target().loader() + " " + profile.target().minecraft());
+        top.add(profileLabel, BorderLayout.EAST);
         return top;
     }
 
@@ -241,7 +258,7 @@ public final class StudioApplication extends JFrame {
         projectPathField.setFont(new Font(UI_FONT_FAMILY, Font.PLAIN, 13));
         projectPathField.setPreferredSize(new Dimension(260, 40));
         projectPathField.setToolTipText("Project folder");
-        projectPathField.putClientProperty("JTextField.placeholderText", "Drop a project folder here");
+        projectPathField.putClientProperty("JTextField.placeholderText", "Mod project folder");
         projectPathField.setOpaque(true);
         projectPathField.setBackground(SURFACE_HIGH);
         projectPathField.setForeground(TEXT);
@@ -283,7 +300,15 @@ public final class StudioApplication extends JFrame {
         port.gridy = 0;
         port.fill = GridBagConstraints.HORIZONTAL;
         row.add(portButton, port);
-        return row;
+
+        JPanel projectControls = new JPanel();
+        projectControls.setOpaque(false);
+        projectControls.setLayout(new BoxLayout(projectControls, BoxLayout.Y_AXIS));
+        projectControls.add(row);
+        projectControls.add(Box.createVerticalStrut(8));
+        outputHintLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+        projectControls.add(outputHintLabel);
+        return projectControls;
     }
 
     private JComponent buildResultPanel() {
@@ -349,7 +374,7 @@ public final class StudioApplication extends JFrame {
         JScrollPane findingsScroll = squareScrollPane(findingsTable);
         JPanel listPanel = new JPanel(new BorderLayout(0, 8));
         listPanel.setBackground(SURFACE);
-        listPanel.add(label("Items to review", 12, TEXT, Font.BOLD), BorderLayout.NORTH);
+        listPanel.add(label("What needs attention", 12, TEXT, Font.BOLD), BorderLayout.NORTH);
         listPanel.add(findingsScroll, BorderLayout.CENTER);
 
         JComponent inspector = buildFindingInspector();
@@ -390,9 +415,9 @@ public final class StudioApplication extends JFrame {
         details.setOpaque(false);
         details.setLayout(new BoxLayout(details, BoxLayout.Y_AXIS));
         details.add(detailSection("What was found", findingWhatArea));
-        details.add(Box.createVerticalStrut(14));
+        details.add(Box.createVerticalStrut(10));
         details.add(detailSection("Why it matters", findingWhyArea));
-        details.add(Box.createVerticalStrut(14));
+        details.add(Box.createVerticalStrut(10));
         details.add(detailSection("What to do next", findingNextArea));
         panel.add(squareScrollPane(details), BorderLayout.CENTER);
 
@@ -433,6 +458,7 @@ public final class StudioApplication extends JFrame {
         projectPathField.getDocument().addDocumentListener(new DocumentListener() {
             private void changed() {
                 clearResult();
+                updateOutputHint();
                 updateActions();
             }
 
@@ -485,7 +511,8 @@ public final class StudioApplication extends JFrame {
         } else {
             projectPathField.setText(value);
         }
-        setStatus("Project selected. Ready to port.", SECONDARY);
+        setStatus("Project selected.", SECONDARY);
+        updateOutputHint();
         updateActions();
     }
 
@@ -494,6 +521,7 @@ public final class StudioApplication extends JFrame {
         projectPathField.setText("");
         selectedProject = null;
         clearResult();
+        updateOutputHint();
         setStatus("Ready", SECONDARY);
         updateActions();
     }
@@ -555,6 +583,7 @@ public final class StudioApplication extends JFrame {
         new SwingWorker<MigrationResult, Void>() {
             @Override
             protected MigrationResult doInBackground() throws Exception {
+                validateNeoForgeProject(project);
                 return migrationService.migrate(project, output, profile, false);
             }
 
@@ -612,6 +641,52 @@ public final class StudioApplication extends JFrame {
         return candidate;
     }
 
+    static void validateNeoForgeProject(Path project) throws IOException {
+        boolean hasGradleBuild = false;
+        boolean hasNeoForgeMarker = false;
+
+        try (var paths = Files.walk(project)) {
+            for (Path file : paths.toList()) {
+                if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) continue;
+                Path relative = project.relativize(file);
+                boolean excluded = false;
+                for (Path segment : relative) {
+                    if (PROJECT_SCAN_EXCLUSIONS.contains(segment.toString())) {
+                        excluded = true;
+                        break;
+                    }
+                }
+                if (excluded) continue;
+
+                String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+                if (name.equals("build.gradle") || name.equals("build.gradle.kts")) {
+                    hasGradleBuild = true;
+                }
+                if (name.equals("neoforge.mods.toml")) {
+                    hasNeoForgeMarker = true;
+                }
+
+                boolean textSource = name.endsWith(".gradle") || name.endsWith(".gradle.kts")
+                        || name.endsWith(".java") || name.endsWith(".kt") || name.endsWith(".toml")
+                        || name.endsWith(".properties");
+                if (textSource && Files.size(file) <= 2L * 1024L * 1024L) {
+                    String contents = Files.readString(file, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+                    if (contents.contains("net.neoforged") || contents.contains("neoforge")) {
+                        hasNeoForgeMarker = true;
+                    }
+                }
+                if (hasGradleBuild && hasNeoForgeMarker) break;
+            }
+        }
+
+        if (!hasGradleBuild) {
+            throw new IOException("This folder does not contain a Gradle build file. Choose the mod source folder, not a JAR or an extracted resource folder.");
+        }
+        if (!hasNeoForgeMarker) {
+            throw new IOException("This profile ports NeoForge projects to Forge. No NeoForge build configuration, API import, or neoforge.mods.toml was found.");
+        }
+    }
+
     private void showBlocked(Path project, MigrationPlan plan) {
         selectedProject = project;
         outputDirectory = null;
@@ -622,7 +697,9 @@ public final class StudioApplication extends JFrame {
         copyReportButton.setEnabled(false);
         resultTitleLabel.setText("Port stopped");
         long blockers = plan.blockerCount();
-        resultSummaryLabel.setText(blockers + " blocking item(s) must be fixed. No copy was created.");
+        long reviews = plan.warningCount();
+        resultSummaryLabel.setText(blockers + " item(s) must be fixed · " + reviews
+                + " more to review · No copy was created");
         updateFindings(plan.findings());
         resultLayout.show(resultHost, "result");
         setStatus("Port stopped. The source project was not changed.", RED);
@@ -644,14 +721,15 @@ public final class StudioApplication extends JFrame {
                 .filter(finding -> finding.severity() != MigrationFinding.Severity.INFO)
                 .count();
         int changedFiles = result.transformations().size();
-        resultSummaryLabel.setText(changedFiles + " file(s) changed · " + reviewItems + " item(s) to review");
+        resultSummaryLabel.setText(changedFiles + " file(s) changed · " + reviewItems
+                + " item(s) to review · Build and game tests not run");
         updateFindings(result.findings());
         resultLayout.show(resultHost, "result");
 
         if (reviewItems > 0) {
-            setStatus("Copy created. Review the listed items before building it.", AMBER);
+            setStatus("Copy created. Review the listed items; build and game tests have not run.", AMBER);
         } else {
-            setStatus("Copy created. It has not been built or tested in Minecraft.", GREEN);
+            setStatus("Copy created. Build and Minecraft tests have not run.", GREEN);
         }
     }
 
@@ -885,20 +963,35 @@ public final class StudioApplication extends JFrame {
     }
 
     private void updateActions() {
-        boolean hasFolder = hasProjectFolder();
+        boolean hasPath = !projectPathField.getText().isBlank();
         projectPathField.setEnabled(!busy);
         browseButton.setEnabled(!busy);
-        clearButton.setEnabled(!busy && !projectPathField.getText().isBlank());
-        portButton.setEnabled(!busy && hasFolder);
+        clearButton.setVisible(hasPath);
+        clearButton.setEnabled(!busy && hasPath);
+        portButton.setEnabled(!busy && hasPath);
+        clearButton.getParent().revalidate();
     }
 
-    private boolean hasProjectFolder() {
+    private void updateOutputHint() {
         String value = projectPathField.getText().trim();
-        if (value.isEmpty()) return false;
+        if (value.isEmpty()) {
+            outputHintLabel.setText("The original folder stays untouched. A new copy will be created beside it.");
+            outputHintLabel.setToolTipText(null);
+            return;
+        }
         try {
-            return Files.isDirectory(Path.of(value));
+            Path source = Path.of(value).toAbsolutePath().normalize();
+            if (!Files.isDirectory(source)) {
+                outputHintLabel.setText("Choose an existing project folder. The original is never changed.");
+                outputHintLabel.setToolTipText(null);
+                return;
+            }
+            Path output = nextOutputPath(source);
+            outputHintLabel.setText("New copy: " + output.getFileName() + " · saved beside source · original unchanged");
+            outputHintLabel.setToolTipText(output.toString());
         } catch (RuntimeException exception) {
-            return false;
+            outputHintLabel.setText("Choose an existing project folder. The original is never changed.");
+            outputHintLabel.setToolTipText(null);
         }
     }
 
@@ -916,15 +1009,15 @@ public final class StudioApplication extends JFrame {
 
     private static String statusText(MigrationFinding.Severity severity) {
         return switch (severity) {
-            case BLOCKER -> "BLOCKER";
-            case WARNING -> "REVIEW";
-            case INFO -> "INFO";
+            case BLOCKER -> "Must fix";
+            case WARNING -> "Review";
+            case INFO -> "Info";
         };
     }
 
     private static String detailStatusText(MigrationFinding.Severity severity) {
         return switch (severity) {
-            case BLOCKER -> "BLOCKS PORTING";
+            case BLOCKER -> "MUST BE FIXED";
             case WARNING -> "REVIEW";
             case INFO -> "INFORMATION";
         };
@@ -945,9 +1038,27 @@ public final class StudioApplication extends JFrame {
         };
     }
 
+    private static JPanel emptyProjectState() {
+        JPanel panel = new JPanel(new GridBagLayout());
+        panel.setOpaque(false);
+
+        JPanel message = new JPanel();
+        message.setOpaque(false);
+        message.setLayout(new BoxLayout(message, BoxLayout.Y_AXIS));
+        JLabel title = label("Drop a mod project folder here", 17, TEXT, Font.PLAIN);
+        JLabel detail = label("or choose Browse above", 11, SECONDARY, Font.PLAIN);
+        title.setAlignmentX(Component.CENTER_ALIGNMENT);
+        detail.setAlignmentX(Component.CENTER_ALIGNMENT);
+        message.add(title);
+        message.add(Box.createVerticalStrut(7));
+        message.add(detail);
+        panel.add(message);
+        return panel;
+    }
+
     private static JPanel emptyState(String message) {
         JPanel panel = new JPanel(new GridBagLayout());
-        panel.setBackground(SURFACE);
+        panel.setOpaque(false);
         JLabel emptyLabel = label(message, 13, SECONDARY, Font.PLAIN);
         panel.add(emptyLabel);
         return panel;
@@ -986,8 +1097,14 @@ public final class StudioApplication extends JFrame {
         for (String line : value.split("\\R", -1)) {
             rows += Math.max(1, (line.length() + 39) / 40);
         }
-        area.setRows(Math.min(80, Math.max(3, rows)));
+        area.setRows(Math.min(80, Math.max(2, rows)));
+        Dimension textSize = area.getPreferredSize();
+        area.setMaximumSize(new Dimension(Integer.MAX_VALUE, textSize.height));
         area.revalidate();
+        if (area.getParent() instanceof JPanel section) {
+            Dimension sectionSize = section.getPreferredSize();
+            section.setMaximumSize(new Dimension(Integer.MAX_VALUE, sectionSize.height));
+        }
         area.repaint();
     }
 
@@ -1054,6 +1171,12 @@ public final class StudioApplication extends JFrame {
         table.getTableHeader().setForeground(SECONDARY);
         table.getTableHeader().setFont(new Font(UI_FONT_FAMILY, Font.BOLD, 10));
         table.getTableHeader().setPreferredSize(new Dimension(0, 32));
+        table.getColumnModel().getColumn(0).setPreferredWidth(92);
+        table.getColumnModel().getColumn(0).setMinWidth(82);
+        table.getColumnModel().getColumn(1).setPreferredWidth(180);
+        table.getColumnModel().getColumn(1).setMinWidth(130);
+        table.getColumnModel().getColumn(2).setPreferredWidth(270);
+        table.getColumnModel().getColumn(2).setMinWidth(180);
 
         DefaultTableCellRenderer renderer = new DefaultTableCellRenderer() {
             @Override
@@ -1068,6 +1191,12 @@ public final class StudioApplication extends JFrame {
                 return this;
             }
         };
+        table.getColumnModel().getColumn(0).setPreferredWidth(92);
+        table.getColumnModel().getColumn(0).setMinWidth(82);
+        table.getColumnModel().getColumn(1).setPreferredWidth(180);
+        table.getColumnModel().getColumn(1).setMinWidth(130);
+        table.getColumnModel().getColumn(2).setPreferredWidth(270);
+        table.getColumnModel().getColumn(2).setMinWidth(180);
         for (int column = 0; column < table.getColumnCount(); column++) {
             table.getColumnModel().getColumn(column).setCellRenderer(renderer);
         }
@@ -1075,12 +1204,11 @@ public final class StudioApplication extends JFrame {
     }
 
     private static Color severityColor(Object value) {
-        return switch (String.valueOf(value).toUpperCase(Locale.ROOT)) {
-            case "BLOCKER" -> RED;
-            case "REVIEW" -> ORANGE;
-            case "INFO" -> MINT;
-            default -> SECONDARY;
-        };
+        String severity = String.valueOf(value).toUpperCase(Locale.ROOT);
+        if (severity.contains("MUST") || severity.contains("BLOCK")) return RED;
+        if (severity.contains("REVIEW")) return ORANGE;
+        if (severity.contains("INFO")) return MINT;
+        return SECONDARY;
     }
 
     private static final class LogoMark extends JComponent {
