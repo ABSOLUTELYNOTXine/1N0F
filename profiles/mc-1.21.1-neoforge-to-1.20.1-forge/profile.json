@@ -143,7 +143,7 @@
         "DataComponents",
         "DataComponentPatch"
       ],
-      "explanation": "The target version predates the Data Components API. A semantic persistence and synchronization design is required; this cannot be safely converted by renaming symbols."
+      "explanation": "Minecraft 1.20.1 has no equivalent DataComponentType registry. DataComponentUsageRule inventories built-in ItemStack get/getOrDefault/set/remove/has callsites where the ItemStack receiver and DataComponents field are proven, including fully-qualified ItemStack and DataComponents references and explicit static imports. Findings retain the operation, component expression and explicit value/default where relevant. This does not convert storage. A target adapter must define stable NBT keys, codecs/type checks, absence/default semantics, copy behavior, and any network synchronization for each component. Custom component registrations, DataComponentPatch operations and unrecognized access patterns remain blocked until dedicated target-version rules and tests exist."
     },
     {
       "id": "neoforge-payload-networking",
