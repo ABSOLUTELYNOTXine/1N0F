@@ -15,6 +15,8 @@
 
 ## 0.2 Build model
 
+- [ ] Profile-driven source-module and source-set selection
+- [ ] Collision-safe assembly of common plus selected loader source roots
 - [ ] Gradle Tooling API project model
 - [ ] Dependency graph with source/target coordinates
 - [ ] ForgeGradle and ModDevGradle profile rules
@@ -50,3 +52,15 @@
 ## 1.0
 
 A profile is release-ready only when its documented feature coverage is backed by fixtures, target builds, runtime tests, and project-specific regression evidence.
+
+## Subterrous reference gate
+
+- [x] Document the pinned mixed source/target workspace and verified partial-build baseline
+- [ ] Recognize the actual source roots and exclude the Fabric adapter and existing Forge target
+- [ ] Assemble the target Forge source/resources with collision detection and provenance
+- [ ] Generate the Forge 1.20.1 build model instead of copying the existing target build
+- [ ] Port the supported API and subsystem slices through tested rules
+- [ ] Build the generated output on Windows with Java 17 and Forge 47.4.28
+- [ ] Run client/server and project-specific parity checks before claiming runtime or gameplay completion
+
+The reference is a partial port. Passing its current build is not a complete-port acceptance result.

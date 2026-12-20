@@ -16,7 +16,7 @@ The exact Forge patch is selected per project profile. Do not invent version com
 3. Do not mutate a source project. All transformations go into a fresh staging/output directory.
 4. Never use global regex replacements for Java source transformations. Use AST parsers and explicit rules.
 5. Never create placeholder classes, fake adapters, empty methods, or temporary compatibility shims to make a build pass.
-6. Unknown API imports and configured manual gates must block strict migration.
+6. Unknown source-loader APIs and configured manual gates must block strict migration.
 7. Every rule needs a stable ID, exact preconditions, a transformation, postconditions, and tests.
 8. Every transform must be attributable in the report to a rule and source file.
 9. A successful compilation is not proof of gameplay parity.
@@ -31,6 +31,7 @@ The exact Forge patch is selected per project profile. Do not invent version com
 18. The source project is the primary migration input. Do not add a separate JAR workflow unless it materially advances source-project migration.
 19. Keep source formatting stable. AST rewriting should edit only the required syntax nodes.
 20. Tests must cover scanner exclusions, module/source-set detection, known Java mappings, unknown import blockers, strict-mode behavior, source immutability, output reporting, collision-safe Studio output naming, rejection of non-Gradle/non-NeoForge folders, safe ZIP export contents and overwrite handling, and square non-button surfaces.
+21. Before using Subterrous as a migration benchmark, read docs/REFERENCE_CASES.md. Subterrous-PORT is a mixed source/reference/target workspace and an explicitly partial port. Never scan or migrate its repository root as if it were a clean NeoForge source tree. Keep source roots, excluded loader modules and the existing Forge target source set distinct.
 
 ## Current implementation map
 
