@@ -307,10 +307,20 @@ class ProjectMigrationServiceTest {
         Files.createDirectories(source.resolve("src/main/resources/assets/example/config"));
         Files.createDirectories(source.resolve("gradle/wrapper"));
         Files.createDirectories(source.resolve("buildSrc/src/main/java/example"));
+        Files.writeString(source.resolve("gradle/libs.versions.toml"), """
+                [versions]
+                core = "1.0.0"
+
+                [libraries]
+                single-core = { module = "org.example:single-core", version.ref = "core" }
+                """);
 
         String originalBuild = """
                 plugins {
                     id 'net.neoforged.moddev'
+                }
+                dependencies {
+                    implementation(libs.single.core)
                 }
                 """;
         String originalSettings = "rootProject.name = 'SingleNeoForge'";
@@ -382,6 +392,8 @@ class ProjectMigrationServiceTest {
                         "[47,)",
                         "[47,)",
                         "",
+                        List.of(new ForgeDependency(
+                                "org.example", "single-core", "1.0.0", "implementation", "")),
                         List.of()
                 )
         );
@@ -401,6 +413,12 @@ class ProjectMigrationServiceTest {
                 .contains("gradle-8.10-bin.zip"));
         assertTrue(Files.exists(output.resolve("gradle/wrapper/gradle-wrapper.jar")));
         assertTrue(Files.exists(output.resolve("gradlew.bat")));
+        assertTrue(Files.exists(output.resolve(
+                "1N0F-MANUAL-INPUTS/build/root/gradle/libs.versions.toml")));
+        assertTrue(Files.readString(output.resolve("build.gradle"))
+                .contains("org.example:single-core:1.0.0"));
+        assertTrue(Files.readString(output.resolve("1N0F-DEPENDENCIES.md"))
+                .contains("org.example:single-core:1.0.0"));
         assertEquals("resource-build-script=true", Files.readString(
                 output.resolve("src/main/resources/assets/example/config/build.gradle")));
         assertEquals("resource-properties=true", Files.readString(
@@ -575,7 +593,9 @@ class ProjectMigrationServiceTest {
         writeModule(project, "common", """
                 plugins { id 'multiloader-common'; id 'net.neoforged.moddev' }
                 dependencies {
-                    implementation(libs.example.core)
+                    implementation(
+                        libs.example.core
+                    )
                     api(libs.bundles.example.utilities)
                 }
                 """);
