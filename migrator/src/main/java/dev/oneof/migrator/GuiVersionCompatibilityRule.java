@@ -89,12 +89,18 @@ final class GuiVersionCompatibilityRule {
         }
 
         FieldDeclaration sourceField = fields.getFirst();
-        VariableDeclarationFragment fragment = sourceField.fragments().stream()
-                .filter(value -> value instanceof VariableDeclarationFragment declaration
-                        && declaration.getName().getIdentifier().equals("SPRITES"))
-                .map(value -> (VariableDeclarationFragment) value)
-                .findFirst()
-                .orElseThrow();
+        VariableDeclarationFragment fragment = null;
+        for (Object value : sourceField.fragments()) {
+            if (value instanceof VariableDeclarationFragment declaration
+                    && declaration.getName().getIdentifier().equals("SPRITES")) {
+                fragment = declaration;
+                break;
+            }
+        }
+        if (fragment == null) {
+            blockers.add("StyledEditBox SPRITES field has no declaration fragment.");
+            return;
+        }
         if (!(fragment.getInitializer() instanceof ClassInstanceCreation creation)
                 || !creation.getType().toString().equals("WidgetSprites")
                 || creation.arguments().size() != 2
