@@ -33,8 +33,7 @@ final class DataComponentUsageRule {
     private static final Set<String> OPERATIONS = Set.of("get", "getOrDefault", "set", "remove", "has");
 
     Result apply(CompilationUnit unit, MigrationProfile profile) {
-        if (!MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile)
-                || !hasImportOrWildcard(unit, ITEM_STACK, ITEM_STACK_PACKAGE)) {
+        if (!MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile)) {
             return new Result(List.of());
         }
 
