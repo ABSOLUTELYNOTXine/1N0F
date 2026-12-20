@@ -2308,6 +2308,96 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void linksCustomDataComponentRegistrationsToItemStackReadWriteCallsites() {
+        MigrationProfile profile = registryProfile(List.of());
+        String source = """
+                package example;
+                import net.minecraft.core.component.DataComponentType;
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.world.item.ItemStack;
+                import net.neoforged.neoforge.registries.DeferredHolder;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+
+                public final class TestMod {
+                    private static final DeferredRegister.DataComponents COMPONENTS =
+                            DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, "example");
+                    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> STORED_FLUID =
+                            COMPONENTS.registerComponentType(
+                                    "stored_fluid",
+                                    builder -> builder.persistent(Codec.INT)
+                                            .networkSynchronized(ByteBufCodecs.VAR_INT)
+                            );
+
+                    void use(ItemStack stack) {
+                        stack.get(STORED_FLUID);
+                        stack.getOrDefault(STORED_FLUID, 0);
+                        stack.set(STORED_FLUID, 5);
+                        stack.remove(STORED_FLUID);
+                        stack.update(STORED_FLUID, 0, current -> current + 1);
+
+                        var local = COMPONENTS.registerComponentType(
+                                "local_counter",
+                                builder -> builder.persistent(Codec.LONG)
+                        );
+                        stack.set(local, 7L);
+                    }
+                }
+
+                final class ExternalAccess {
+                    void read(ItemStack stack) {
+                        stack.get(TestMod.STORED_FLUID);
+                    }
+
+                    void unrelated(Other other) {
+                        other.get(TestMod.STORED_FLUID);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        List<String> registrations = result.unresolvedApis().stream()
+                .filter(api -> api.contains("NeoForge DataComponentType registration"))
+                .toList();
+        List<String> accesses = result.unresolvedApis().stream()
+                .filter(api -> api.contains("Minecraft Custom DataComponent access"))
+                .toList();
+
+        assertTrue(registrations.stream()
+                .anyMatch(api -> api.contains("symbol=example.TestMod.STORED_FLUID")
+                        && api.contains("id=\\"stored_fluid\\"")
+                        && api.contains("persistentCodec=Codec.INT")
+                        && api.contains("networkCodec=ByteBufCodecs.VAR_INT")));
+        assertTrue(registrations.stream()
+                .anyMatch(api -> api.contains("symbol=example.TestMod.local")
+                        && api.contains("id=\\"local_counter\\"")
+                        && api.contains("persistentCodec=Codec.LONG")));
+        assertEquals(7, accesses.size());
+        assertTrue(accesses.stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.get")
+                        && api.contains("component=example.TestMod.STORED_FLUID")
+                        && api.contains("registrationId=\\"stored_fluid\\"")));
+        assertTrue(accesses.stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.getOrDefault")
+                        && api.contains("defaultValue=0")));
+        assertTrue(accesses.stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.set")
+                        && api.contains("value=5")));
+        assertTrue(accesses.stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.remove")));
+        assertTrue(accesses.stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.update")
+                        && api.contains("defaultValue=0")));
+        assertTrue(accesses.stream()
+                .anyMatch(api -> api.contains("registrationId=\\"local_counter\\"")
+                        && api.contains("value=7L")));
+        assertTrue(result.unresolvedApis().stream()
+                .noneMatch(api -> api.contains("operation=Other.get")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void blocksShadowedDataComponentNamesFromStaticWildcardImports() {
         MigrationProfile profile = registryProfile(List.of());
         String source = """
