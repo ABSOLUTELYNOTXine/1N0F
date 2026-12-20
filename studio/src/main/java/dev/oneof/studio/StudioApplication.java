@@ -351,7 +351,7 @@ public final class StudioApplication extends JFrame {
         listPanel.add(label("Items to review", 12, TEXT, Font.BOLD), BorderLayout.NORTH);
         listPanel.add(findingsScroll, BorderLayout.CENTER);
 
-        JPanel inspector = buildFindingInspector();
+        JComponent inspector = buildFindingInspector();
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, listPanel, inspector);
         split.setResizeWeight(0.62);
         split.setDividerSize(7);
@@ -952,7 +952,7 @@ public final class StudioApplication extends JFrame {
         return panel;
     }
 
-    private static JComponent squareScrollPane(Component view) {
+    private static JScrollPane squareScrollPane(Component view) {
         JScrollPane scroll = new JScrollPane(view);
         scroll.setOpaque(true);
         scroll.setBackground(SURFACE);
