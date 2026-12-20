@@ -47,6 +47,30 @@
       "target": "net.minecraftforge.registries.DeferredRegister",
       "classification": "CONSERVATIVE",
       "explanation": "Exact deferred register import mapping; registration lifecycle still requires profile-specific validation."
+    },
+    {
+      "source": "net.neoforged.neoforge.registries.RegisterEvent",
+      "target": "net.minecraftforge.registries.RegisterEvent",
+      "classification": "CONSERVATIVE",
+      "explanation": "Exact registry event import mapping; verified register(ResourceKey, ResourceLocation, Supplier) and register(ResourceKey, Consumer) signatures."
+    },
+    {
+      "source": "net.neoforged.fml.event.IModBusEvent",
+      "target": "net.minecraftforge.fml.event.IModBusEvent",
+      "classification": "CONSERVATIVE",
+      "explanation": "Exact mod-bus event marker interface import mapping."
+    },
+    {
+      "source": "net.neoforged.bus.api.Event",
+      "target": "net.minecraftforge.eventbus.api.Event",
+      "classification": "CONSERVATIVE",
+      "explanation": "Exact event base class import mapping."
+    },
+    {
+      "source": "net.neoforged.bus.api.EventPriority",
+      "target": "net.minecraftforge.eventbus.api.EventPriority",
+      "classification": "CONSERVATIVE",
+      "explanation": "Exact event priority enum import mapping."
     }
   ],
   "manualGates": [
