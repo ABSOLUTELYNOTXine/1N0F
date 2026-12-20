@@ -37,7 +37,13 @@
 - [x] ColoredFallingBlock to SandBlock for the confirmed color/properties constructor
 - [x] BlockBehaviour.Properties.ofFullCopy to copy for confirmed receivers
 - [x] Remove the exact unsupported DiodeBlock MapCodec codec() override for the pinned 1.20.1 Forge target
-- [ ] Remaining registries and deferred-register APIs (generic `DeferredRegister.create(Registry, modId)` mappings for verified Forge registries and `GAME_EVENT` ResourceKey overload are implemented; specialized `Blocks`, `Items`, `Entities` and `DataComponents` APIs remain explicit blockers
+- [x] Generic `DeferredRegister.create(BuiltInRegistries.X, modId)` mappings for verified Forge registries, including the `GAME_EVENT` ResourceKey overload
+- [ ] Specialized `DeferredRegister.Blocks`, `Items`, `Entities` and `DataComponents` APIs
+- [x] Exact two-argument `ResourceLocation.fromNamespaceAndPath` to constructor adaptation
+- [x] `RegisterEvent`, shared FML `FMLEnvironment`/`FMLPaths`/`Dist` type mappings
+- [x] Partial `EventBusSubscriber` nested-annotation and `GAME`→`FORGE` conversion with an explicit manual routing blocker
+- [ ] Per-handler `IModBusEvent` routing equivalence and mixed subscriber splitting
+- [ ] NeoForge constructor-injected mod context to Forge 1.20.1 constructor context
 - [ ] Event lifecycle and sided setup
 - [ ] Networking and payload conversion
 - [ ] Data Components to target persistence/synchronization model
