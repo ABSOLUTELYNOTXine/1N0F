@@ -30,7 +30,7 @@ final class DataComponentUsageRule {
     private static final String ITEM_STACK_PACKAGE = "net.minecraft.world.item";
     private static final String DATA_COMPONENTS = "net.minecraft.core.component.DataComponents";
     private static final String DATA_COMPONENTS_PACKAGE = "net.minecraft.core.component";
-    private static final Set<String> OPERATIONS = Set.of("get", "getOrDefault", "set", "remove", "has");
+    private static final Set<String> OPERATIONS = Set.of("get", "getOrDefault", "set", "remove", "has", "update");
 
     Result apply(CompilationUnit unit, MigrationProfile profile) {
         if (!MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile)) {
@@ -42,13 +42,34 @@ final class DataComponentUsageRule {
             @Override
             public boolean visit(MethodInvocation node) {
                 String operation = node.getName().getIdentifier();
-                if (!OPERATIONS.contains(operation)
-                        || !isItemStackReceiver(node, unit)) {
+                if (!isItemStackReceiver(node, unit)) {
                     return true;
                 }
 
                 List<?> arguments = node.arguments();
-                if (arguments.isEmpty()) {
+                if (operation.equals("applyComponents")
+                        || operation.equals("applyComponentsAndValidate")) {
+                    if (arguments.size() != 1) {
+                        addUnique(unresolved, "Minecraft Data Component bulk access at line "
+                                + unit.getLineNumber(node.getStartPosition())
+                                + ": operation=ItemStack." + operation
+                                + ", argumentCount=" + arguments.size()
+                                + "; the target migration needs a reviewed DataComponentPatch/DataComponentMap adapter");
+                        return true;
+                    }
+                    String acceptedTypes = operation.equals("applyComponentsAndValidate")
+                            ? "DataComponentPatch"
+                            : "DataComponentPatch or DataComponentMap";
+                    addUnique(unresolved, "Minecraft Data Component bulk access at line "
+                            + unit.getLineNumber(node.getStartPosition())
+                            + ": operation=ItemStack." + operation
+                            + ", argument=" + ((Expression) arguments.get(0))
+                            + ", acceptedTypes=" + acceptedTypes
+                            + ". Forge 1.20.1 has no equivalent component map/patch; preserve patch merge, removal, validation, defaults, copying and synchronization behavior.");
+                    return true;
+                }
+
+                if (!OPERATIONS.contains(operation) || arguments.isEmpty()) {
                     return true;
                 }
                 Expression component = (Expression) arguments.get(0);
@@ -56,8 +77,7 @@ final class DataComponentUsageRule {
                     return true;
                 }
 
-                String relatedValue = relatedValue(operation, arguments);
-                String detail = relatedValue.isEmpty() ? "" : ", valueOrFallback=" + relatedValue;
+                String detail = relatedDetails(operation, arguments);
                 addUnique(unresolved, "Minecraft Data Component access at line "
                         + unit.getLineNumber(node.getStartPosition())
                         + ": operation=ItemStack." + operation
@@ -271,9 +291,20 @@ final class DataComponentUsageRule {
         return false;
     }
 
-    private static String relatedValue(String operation, List<?> arguments) {
-        if ((operation.equals("getOrDefault") || operation.equals("set")) && arguments.size() >= 2) {
-            return ((Expression) arguments.get(1)).toString();
+    private static String relatedDetails(String operation, List<?> arguments) {
+        if (operation.equals("getOrDefault") && arguments.size() >= 2) {
+            return ", defaultValue=" + ((Expression) arguments.get(1));
+        }
+        if (operation.equals("set") && arguments.size() >= 2) {
+            return ", value=" + ((Expression) arguments.get(1));
+        }
+        if (operation.equals("update") && arguments.size() >= 3) {
+            String details = ", defaultValue=" + ((Expression) arguments.get(1));
+            if (arguments.size() >= 4) {
+                details += ", updateValue=" + ((Expression) arguments.get(2));
+            }
+            details += ", updater=" + ((Expression) arguments.get(arguments.size() - 1));
+            return details;
         }
         return "";
     }

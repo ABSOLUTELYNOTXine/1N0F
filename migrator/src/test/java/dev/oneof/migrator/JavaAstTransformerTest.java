@@ -2107,6 +2107,8 @@ class JavaAstTransformerTest {
         MigrationProfile profile = registryProfile(List.of());
         String source = """
                 package example;
+                import net.minecraft.core.component.DataComponentMap;
+                import net.minecraft.core.component.DataComponentPatch;
                 import net.minecraft.core.component.DataComponents;
                 import net.minecraft.world.item.ItemStack;
                 import static net.minecraft.core.component.DataComponents.CUSTOM_NAME;
@@ -2119,10 +2121,18 @@ class JavaAstTransformerTest {
                         stack.set(DataComponents.CUSTOM_NAME, null);
                         stack.remove(DataComponents.CUSTOM_NAME);
                         stack.get(CUSTOM_NAME);
+                        stack.update(DataComponents.CUSTOM_NAME, null, value -> value);
+                        stack.update(DataComponents.ENCHANTMENTS, null, null, (current, change) -> current);
+                        DataComponentPatch patch = null;
+                        DataComponentMap components = null;
+                        stack.applyComponents(patch);
+                        stack.applyComponents(components);
+                        stack.applyComponentsAndValidate(patch);
                     }
 
-                    void unrelated(Other other) {
+                    void unrelated(Other other, DataComponentPatch patch) {
                         other.get(DataComponents.CUSTOM_NAME);
+                        other.applyComponents(patch);
                     }
                 }
                 """;
@@ -2130,23 +2140,43 @@ class JavaAstTransformerTest {
         var result = new JavaAstTransformer().transform(source, profile);
 
         assertEquals(source, result.source());
-        assertEquals(6, result.unresolvedApis().size());
+        assertEquals(11, result.unresolvedApis().size());
         assertTrue(result.unresolvedApis().stream()
                 .anyMatch(api -> api.contains("operation=ItemStack.get")
                         && api.contains("component=DataComponents.CUSTOM_NAME")));
         assertTrue(result.unresolvedApis().stream()
                 .anyMatch(api -> api.contains("operation=ItemStack.getOrDefault")
                         && api.contains("component=DataComponents.ENCHANTMENTS")
-                        && api.contains("valueOrFallback=null")));
+                        && api.contains("defaultValue=null")));
         assertTrue(result.unresolvedApis().stream()
                 .anyMatch(api -> api.contains("operation=ItemStack.has")));
         assertTrue(result.unresolvedApis().stream()
                 .anyMatch(api -> api.contains("operation=ItemStack.set")
-                        && api.contains("valueOrFallback=null")));
+                        && api.contains("value=null")));
         assertTrue(result.unresolvedApis().stream()
                 .anyMatch(api -> api.contains("operation=ItemStack.remove")));
         assertTrue(result.unresolvedApis().stream()
                 .anyMatch(api -> api.contains("component=CUSTOM_NAME")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.update")
+                        && api.contains("component=DataComponents.CUSTOM_NAME")
+                        && api.contains("defaultValue=null")
+                        && api.contains("updater=value -> value")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.update")
+                        && api.contains("component=DataComponents.ENCHANTMENTS")
+                        && api.contains("defaultValue=null")
+                        && api.contains("updateValue=null")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.applyComponents")
+                        && api.contains("argument=patch")
+                        && api.contains("acceptedTypes=DataComponentPatch or DataComponentMap")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.applyComponents")
+                        && api.contains("argument=components")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.applyComponentsAndValidate")
+                        && api.contains("acceptedTypes=DataComponentPatch")));
         assertTrue(result.parseErrors().isEmpty());
     }
 
