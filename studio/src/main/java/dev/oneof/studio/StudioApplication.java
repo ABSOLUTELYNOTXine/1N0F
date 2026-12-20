@@ -116,7 +116,8 @@ public final class StudioApplication extends JFrame {
             return false;
         }
     };
-    private final List<MigrationFinding> displayedFindings = new ArrayList<>();    private final ProjectMigrationService migrationService = new ProjectMigrationService();
+    private final List<MigrationFinding> displayedFindings = new ArrayList<>();
+    private final ProjectMigrationService migrationService = new ProjectMigrationService();
     private final TransferHandler projectDropHandler = new ProjectFolderTransferHandler();
 
     private MigrationProfile profile;
@@ -232,7 +233,7 @@ public final class StudioApplication extends JFrame {
         projectPathField.setFont(new Font(UI_FONT_FAMILY, Font.PLAIN, 13));
         projectPathField.setPreferredSize(new Dimension(260, 40));
         projectPathField.setToolTipText("Project folder");
-        projectPathField.putClientProperty("JTextField.placeholderText", "Mod source folder");
+        projectPathField.putClientProperty("JTextField.placeholderText", "Project folder");
         projectPathField.setOpaque(true);
         projectPathField.setBackground(SURFACE_HIGH);
         projectPathField.setForeground(TEXT);
@@ -276,9 +277,6 @@ public final class StudioApplication extends JFrame {
         row.add(portButton, port);
 
         return row;
-    }
-
-        return projectControls;
     }
 
     private JComponent buildResultPanel() {
@@ -884,14 +882,6 @@ public final class StudioApplication extends JFrame {
             case BLOCKER -> "Must fix";
             case WARNING -> "Review";
             case INFO -> "Info";
-        };
-    }
-
-    private static String detailStatusText(MigrationFinding.Severity severity) {
-        return switch (severity) {
-            case BLOCKER -> "MUST BE FIXED";
-            case WARNING -> "REVIEW";
-            case INFO -> "INFORMATION";
         };
     }
 
