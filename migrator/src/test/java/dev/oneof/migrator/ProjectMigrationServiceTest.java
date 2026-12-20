@@ -363,9 +363,11 @@ class ProjectMigrationServiceTest {
         Path jeiSource = source.resolve("common/src/main/java/example/compat/jei/JeiIntegration.java");
         Path sodiumSource = source.resolve("neoforge/src/main/java/example/mixin/sodium/SodiumIntegration.java");
         Path nexusSource = source.resolve("common/src/main/java/example/NexusLibUsage.java");
+        Path nexusUtilitySource = source.resolve("common/src/main/java/example/NexusLibUtilityUsage.java");
         Files.createDirectories(jeiSource.getParent());
         Files.createDirectories(sodiumSource.getParent());
         Files.createDirectories(nexusSource.getParent());
+        Files.createDirectories(nexusUtilitySource.getParent());
         Files.writeString(jeiSource, "package example.compat.jei; final class JeiIntegration {}");
         Files.writeString(sodiumSource, "package example.mixin.sodium; final class SodiumIntegration {}");
         Files.writeString(nexusSource, """
@@ -373,6 +375,16 @@ class ProjectMigrationServiceTest {
                 import net.hecco.nexuslib.platform.NLServices;
                 final class NexusLibUsage {
                     Object services() { return NLServices.PLATFORM; }
+                }
+                """);
+
+        Files.writeString(nexusUtilitySource, """
+                package example;
+                import net.hecco.nexuslib.lib.util.NLMath;
+                import net.hecco.nexuslib.lib.util.NLParticleRenderTypes;
+                final class NexusLibUtilityUsage {
+                    double smooth(float delta) { return NLMath.berp(delta, 0.0F, 0.1F, 5.0F); }
+                    Object cloudRenderType() { return NLParticleRenderTypes.PARTICLE_SHEET_CLOUD; }
                 }
                 """);
 
@@ -416,6 +428,25 @@ class ProjectMigrationServiceTest {
         Path output = temporaryDirectory.resolve("no-library-output");
         service.migrate(source, output, noLib, true);
         String build = Files.readString(output.resolve("build.gradle"));
+
+        Path migratedUtility = output.resolve("src/main/java/example/NexusLibUtilityUsage.java");
+        assertTrue(Files.exists(migratedUtility));
+        String migratedUtilitySource = Files.readString(migratedUtility);
+        assertTrue(migratedUtilitySource.contains("import dev.oneof.generated.compat.nexuslib.NLMath;"));
+        assertTrue(migratedUtilitySource.contains(
+                "import dev.oneof.generated.compat.nexuslib.NLParticleRenderTypes;"));
+        assertFalse(migratedUtilitySource.contains("net.hecco.nexuslib"));
+        Path localMath = output.resolve(
+                "src/main/java/dev/oneof/generated/compat/nexuslib/NLMath.java");
+        Path localParticleRenderTypes = output.resolve(
+                "src/main/java/dev/oneof/generated/compat/nexuslib/NLParticleRenderTypes.java");
+        assertTrue(Files.exists(localMath));
+        assertTrue(Files.readString(localMath).contains("Math.sin(Math.PI * delta)"));
+        assertTrue(Files.exists(localParticleRenderTypes));
+        assertTrue(Files.readString(localParticleRenderTypes).contains("PARTICLE_SHEET_CLOUD"));
+        String migrationReport = Files.readString(output.resolve("1N0F-MIGRATION-REPORT.md"));
+        assertTrue(migrationReport.contains("NO_LIB_NEXUSLIB_NLMATH_BERP"));
+        assertTrue(migrationReport.contains("NO_LIB_NEXUSLIB_PARTICLE_SHEET_CLOUD"));
         assertFalse(build.contains("curse.maven"));
         assertFalse(Files.exists(output.resolve("src/main/java/example/compat/jei/JeiIntegration.java")));
         assertFalse(Files.exists(output.resolve("src/main/java/example/mixin/sodium/SodiumIntegration.java")));
