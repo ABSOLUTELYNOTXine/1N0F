@@ -1013,7 +1013,7 @@ class JavaAstTransformerTest {
                 package example;
 
                 final class Example {
-                    static final var BLOCKS = net.neoforged.neoforge.registries.DeferredRegister.create(
+                    static final Object BLOCKS = net.neoforged.neoforge.registries.DeferredRegister.create(
                             net.minecraft.core.registries.BuiltInRegistries.BLOCK, "example");
                 }
                 """;
