@@ -85,6 +85,13 @@ class ProjectMigrationServiceTest {
     }
 
     private MigrationProfile multiModuleForgeProfile(List<String> metadataPropertyPaths) {
+        return multiModuleForgeProfile(metadataPropertyPaths, List.of());
+    }
+
+    private MigrationProfile multiModuleForgeProfile(
+            List<String> metadataPropertyPaths,
+            List<String> dependencyCatalogPaths
+    ) {
         MigrationProfile base = multiModuleProfile();
         return new MigrationProfile(
                 base.id(),
@@ -107,7 +114,8 @@ class ProjectMigrationServiceTest {
                         "[47,)",
                         "1.0.0-forge-1.20.1",
                         List.of(),
-                        metadataPropertyPaths
+                        metadataPropertyPaths,
+                        dependencyCatalogPaths
                 )
         );
     }
@@ -161,6 +169,99 @@ class ProjectMigrationServiceTest {
                 "1N0F-MANUAL-INPUTS/build/buildSrc/src/main/java/example/BuildLogic.java")));
         assertFalse(Files.readString(output.resolve("1N0F-DEPENDENCIES.md")).contains("build-logic-only"));
         assertTrue(Files.readString(source.resolve("neoforge/build.gradle")).contains("net.neoforged.moddev"));
+    }
+
+    @Test
+    void resolvesGradleVersionCatalogAliasesAndBundlesWithoutExecutingGradle() throws Exception {
+        Path source = createMixedLoaderProject();
+        MigrationProfile profile = multiModuleForgeProfile();
+        ProjectMigrationService service = new ProjectMigrationService();
+
+        var plan = service.plan(source, profile);
+
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_DEPENDENCY_REQUIRES_TARGET_MAPPING")
+                        && item.symbol().contains("org.example:core:1.4.0")));
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_DEPENDENCY_REQUIRES_TARGET_MAPPING")
+                        && item.symbol().contains("org.example:logging:2.3.1")));
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_DEPENDENCY_REQUIRES_TARGET_MAPPING")
+                        && item.symbol().contains("org.example:utils:3.2.0")));
+        assertFalse(plan.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_DEPENDENCY_DECLARATION_REQUIRES_REVIEW")
+                        && item.relativePath().equals("common/build.gradle")));
+
+        Path output = temporaryDirectory.resolve("version-catalog-output");
+        service.migrate(source, output, profile, true);
+
+        assertTrue(Files.exists(output.resolve(
+                "1N0F-MANUAL-INPUTS/build/common/gradle/libs.versions.toml")));
+        String dependencyReport = Files.readString(output.resolve("1N0F-DEPENDENCIES.md"));
+        assertTrue(dependencyReport.contains("org.example:core:1.4.0"));
+        assertTrue(dependencyReport.contains("org.example:logging:2.3.1"));
+        assertTrue(dependencyReport.contains("org.example:utils:3.2.0"));
+    }
+
+    @Test
+    void unresolvedAndDynamicVersionCatalogAliasesRemainExplicitBlockers() throws Exception {
+        Path source = createMixedLoaderProject();
+        Path catalog = source.resolve("common/gradle/libs.versions.toml");
+        Files.writeString(catalog, """
+                [libraries]
+                dynamic = { module = "org.example:dynamic", version = "1.+" }
+                """);
+        Path buildFile = source.resolve("common/build.gradle");
+        Files.writeString(buildFile, """
+                plugins { id 'multiloader-common'; id 'net.neoforged.moddev' }
+                dependencies {
+                    implementation(libs.dynamic)
+                    runtimeOnly(libs.missing.entry)
+                }
+                """);
+
+        var plan = new ProjectMigrationService().plan(source, multiModuleForgeProfile());
+
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_VERSION_CATALOG_ALIAS_UNRESOLVED")
+                        && item.symbol().equals("libs.dynamic")));
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_VERSION_CATALOG_ALIAS_UNRESOLVED")
+                        && item.symbol().equals("libs.missing.entry")));
+    }
+
+    @Test
+    void readsReferenceCatalogOnlyWhenTheProfileWhitelistsIt() throws Exception {
+        Path source = createMixedLoaderProject();
+        Path referenceCatalog = source.resolve("gradle/libs.versions.toml");
+        Files.createDirectories(referenceCatalog.getParent());
+        Files.writeString(referenceCatalog, """
+                [libraries]
+                reference-only = "org.example:reference:9.9.9"
+                """);
+        Files.writeString(source.resolve("common/build.gradle"), """
+                plugins { id 'multiloader-common'; id 'net.neoforged.moddev' }
+                dependencies { implementation(libs.reference.only) }
+                """);
+
+        MigrationProfile withoutPermission = multiModuleForgeProfile();
+        var blocked = new ProjectMigrationService().plan(source, withoutPermission);
+        assertTrue(blocked.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_VERSION_CATALOG_ALIAS_UNRESOLVED")
+                        && item.symbol().equals("libs.reference.only")));
+
+        MigrationProfile withPermission = multiModuleForgeProfile(
+                List.of("gradle.properties"),
+                List.of("gradle/libs.versions.toml"));
+        var allowed = new ProjectMigrationService().plan(source, withPermission);
+        assertTrue(allowed.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_DEPENDENCY_REQUIRES_TARGET_MAPPING")
+                        && item.symbol().contains("org.example:reference:9.9.9")));
+
+        Path output = temporaryDirectory.resolve("whitelisted-catalog-output");
+        new ProjectMigrationService().migrate(source, output, withPermission, true);
+        assertTrue(Files.exists(output.resolve(
+                "1N0F-MANUAL-INPUTS/build/catalogs/gradle/libs.versions.toml")));
     }
 
     @Test
@@ -471,7 +572,28 @@ class ProjectMigrationServiceTest {
                 """);
         writeModule(project, "buildSrc",
                 "plugins { id 'java' }\ndependencies { implementation 'org.example:build-logic-only:1.0' }");
-        writeModule(project, "common", "plugins { id 'multiloader-common'; id 'net.neoforged.moddev' }");
+        writeModule(project, "common", """
+                plugins { id 'multiloader-common'; id 'net.neoforged.moddev' }
+                dependencies {
+                    implementation(libs.example.core)
+                    api(libs.bundles.example.utilities)
+                }
+                """);
+        Path commonCatalog = project.resolve("common/gradle/libs.versions.toml");
+        Files.createDirectories(commonCatalog.getParent());
+        Files.writeString(commonCatalog, """
+                [versions]
+                core = "1.4.0"
+                utilities = "3.2.0"
+
+                [libraries]
+                example-core = { module = "org.example:core", version.ref = "core" }
+                example-logging = { group = "org.example", name = "logging", version = { strictly = "2.3.1" } }
+                example-utils = { module = "org.example:utils", version.ref = "utilities" }
+
+                [bundles]
+                example-utilities = ["example-logging", "example-utils"]
+                """);
         writeModule(project, "neoforge", "plugins { id 'multiloader-loader'; id 'net.neoforged.moddev' }");
         writeModule(project, "fabric", "plugins { id 'multiloader-loader'; id 'fabric-loom' }");
 
