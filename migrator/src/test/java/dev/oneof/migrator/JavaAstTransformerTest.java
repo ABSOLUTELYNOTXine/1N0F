@@ -1251,8 +1251,6 @@ class JavaAstTransformerTest {
                 .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_EVENTBUS_POST_RETURN")));
         assertTrue(result.gateMatches().stream()
                 .anyMatch(match -> match.contains("neoforge-eventbus-api-semantics")));
-        assertTrue(result.gateMatches().stream()
-                .anyMatch(match -> match.contains("neoforge-eventbus-api-semantics")));
         assertTrue(result.unresolvedImports().isEmpty());
         assertTrue(result.parseErrors().isEmpty());
     }
