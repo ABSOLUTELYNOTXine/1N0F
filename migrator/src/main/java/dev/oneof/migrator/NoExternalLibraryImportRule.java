@@ -24,11 +24,17 @@ final class NoExternalLibraryImportRule {
             "dev.oneof.generated.compat.nexuslib.NLMath";
     private static final String NL_PARTICLE_RENDER_TYPES_TARGET =
             "dev.oneof.generated.compat.nexuslib.NLParticleRenderTypes";
+    private static final String NL_SERVICES_IMPORT = "net.hecco.nexuslib.platform.NLServices";
+    private static final String ST_PLATFORM_TARGET = "net.hecco.subterrous.platform.STPlatform";
 
     static final String NL_MATH_MAPPING =
             "NO_LIB_NEXUSLIB_NLMATH_BERP";
     static final String NL_PARTICLE_RENDER_TYPES_MAPPING =
             "NO_LIB_NEXUSLIB_PARTICLE_SHEET_CLOUD";
+    static final String NL_PLATFORM_IS_MOD_LOADED_MAPPING =
+            "NO_LIB_NEXUSLIB_PLATFORM_IS_MOD_LOADED";
+    static final String NL_PLATFORM_IS_DEVELOPMENT_ENVIRONMENT_MAPPING =
+            "NO_LIB_NEXUSLIB_PLATFORM_IS_DEVELOPMENT_ENVIRONMENT";
     static final String NL_MATH_OUTPUT_PATH =
             "src/main/java/dev/oneof/generated/compat/nexuslib/NLMath.java";
     static final String NL_PARTICLE_RENDER_TYPES_OUTPUT_PATH =
@@ -105,6 +111,12 @@ final class NoExternalLibraryImportRule {
                 continue;
             }
 
+            if (importedName.equals(NL_SERVICES_IMPORT)) {
+                applyNlServicesPlatformUsage(
+                        unit, declaration, ast, rewrite, applied, unresolved, handled);
+                continue;
+            }
+
             addUnique(unresolved, importedName
                     + " has no verified no-library replacement in the selected migration profile.");
         }
@@ -169,6 +181,118 @@ final class NoExternalLibraryImportRule {
                     }
                 }
                 """;
+    }
+
+    private static void applyNlServicesPlatformUsage(
+            CompilationUnit unit,
+            ImportDeclaration declaration,
+            AST ast,
+            ASTRewrite rewrite,
+            List<String> applied,
+            List<String> unresolved,
+            List<String> handled
+    ) {
+        List<MethodInvocation> supportedCalls = new ArrayList<>();
+        List<SimpleName> serviceReferences = new ArrayList<>();
+        List<String> unsupportedCalls = new ArrayList<>();
+
+        unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(MethodInvocation node) {
+                if (node.getExpression() == null
+                        || !node.getExpression().toString().equals("NLServices.PLATFORM")) {
+                    return true;
+                }
+                String method = node.getName().getIdentifier();
+                if (method.equals("isModLoaded") && node.arguments().size() == 1) {
+                    supportedCalls.add(node);
+                } else if (method.equals("isDevelopmentEnvironment") && node.arguments().isEmpty()) {
+                    supportedCalls.add(node);
+                } else {
+                    unsupportedCalls.add("NLServices.PLATFORM." + method + " at line "
+                            + unit.getLineNumber(node.getStartPosition()));
+                }
+                return true;
+            }
+
+            @Override
+            public boolean visit(SimpleName node) {
+                if (node.getIdentifier().equals("NLServices") && !isInsideImport(node)) {
+                    serviceReferences.add(node);
+                }
+                return true;
+            }
+        });
+
+        for (MethodInvocation call : supportedCalls) {
+            String method = call.getName().getIdentifier();
+            rewrite.set(
+                    call,
+                    MethodInvocation.EXPRESSION_PROPERTY,
+                    ast.newSimpleName("STPlatform"),
+                    null
+            );
+            if (method.equals("isModLoaded")) {
+                addUnique(applied, NL_PLATFORM_IS_MOD_LOADED_MAPPING
+                        + " -> STPlatform.isModLoaded(String)");
+            } else {
+                addUnique(applied, NL_PLATFORM_IS_DEVELOPMENT_ENVIRONMENT_MAPPING
+                        + " -> STPlatform.isDevelopmentEnvironment()");
+            }
+        }
+
+        int unhandledReferences = serviceReferences.size() - supportedCalls.size();
+        if (unhandledReferences < 0) {
+            unhandledReferences = serviceReferences.size();
+        }
+        if (!supportedCalls.isEmpty()) {
+            ensurePlatformImport(unit, rewrite, ast);
+        }
+
+        if (unhandledReferences == 0) {
+            boolean targetImportAlreadyExists = hasImport(unit, ST_PLATFORM_TARGET);
+            if (supportedCalls.isEmpty() || targetImportAlreadyExists) {
+                rewrite.remove(declaration, null);
+            } else {
+                rewrite.set(
+                        declaration,
+                        ImportDeclaration.NAME_PROPERTY,
+                        ast.newName(ST_PLATFORM_TARGET),
+                        null
+                );
+            }
+        } else {
+            List<String> reasons = new ArrayList<>(unsupportedCalls);
+            if (unhandledReferences > unsupportedCalls.size()) {
+                reasons.add("other NLServices fields or methods (" + unhandledReferences
+                        + " remaining references)");
+            }
+            addUnique(unresolved, NL_SERVICES_IMPORT
+                    + " is only partially supported. Replaced calls: " + supportedCalls.size()
+                    + "; unsupported references: " + String.join(", ", reasons)
+                    + ". NLServices.REGISTRY, NETWORK, client(), datagen and other platform methods need dedicated adapters.");
+        }
+        handled.add(NL_SERVICES_IMPORT);
+    }
+
+    private static boolean hasImport(CompilationUnit unit, String name) {
+        for (Object value : unit.imports()) {
+            ImportDeclaration declaration = (ImportDeclaration) value;
+            if (!declaration.isStatic() && !declaration.isOnDemand()
+                    && declaration.getName().getFullyQualifiedName().equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void ensurePlatformImport(CompilationUnit unit, ASTRewrite rewrite, AST ast) {
+        if (hasImport(unit, ST_PLATFORM_TARGET)) {
+            return;
+        }
+        ImportDeclaration declaration = ast.newImportDeclaration();
+        declaration.setName(ast.newName(ST_PLATFORM_TARGET));
+        rewrite.getListRewrite(unit, CompilationUnit.IMPORTS_PROPERTY).insertLast(declaration, null);
     }
 
     private static String validateNlMathUsage(CompilationUnit unit) {
