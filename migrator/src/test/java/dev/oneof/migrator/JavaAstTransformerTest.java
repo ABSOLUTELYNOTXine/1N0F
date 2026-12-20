@@ -185,6 +185,138 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void reordersDropExperienceBlockArgumentsOnlyForTheConfirmedTargetConstructor() {
+        MigrationProfile profile = new MigrationProfile(
+                "test",
+                "test",
+                new EnvironmentDescriptor("1.21.1", "NeoForge"),
+                new EnvironmentDescriptor("1.20.1", "Forge"),
+                21,
+                17,
+                List.of(),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.util.valueproviders.UniformInt;
+                import net.minecraft.world.level.block.DropExperienceBlock;
+                import net.minecraft.world.level.block.Block;
+                import net.minecraft.world.level.block.state.BlockBehaviour;
+                import net.minecraft.world.level.block.Blocks;
+
+                final class Example {
+                    Block first = new DropExperienceBlock(
+                            UniformInt.of(3, 7),
+                            BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_ORE).strength(3.0F, 3.0F)
+                    );
+                    Block second = new DropExperienceBlock(
+                            UniformInt.of(4, 8),
+                            BlockBehaviour.Properties.ofFullCopy(Blocks.DEEPSLATE_IRON_ORE).strength(4.5F, 3.0F)
+                    );
+                    Object unrelated = new OtherBlock(
+                            UniformInt.of(1, 2),
+                            BlockBehaviour.Properties.ofFullCopy(Blocks.STONE)
+                    );
+                    Block unknownProperties = new DropExperienceBlock(
+                            UniformInt.of(1, 2),
+                            properties
+                    );
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        int firstConstructor = result.source().indexOf("new DropExperienceBlock(");
+        int firstProperties = result.source().indexOf("BlockBehaviour.Properties.ofFullCopy", firstConstructor);
+        int firstUniform = result.source().indexOf("UniformInt.of", firstConstructor);
+        int secondConstructor = result.source().indexOf("new DropExperienceBlock(", firstConstructor + 1);
+        int secondProperties = result.source().indexOf("BlockBehaviour.Properties.ofFullCopy", secondConstructor);
+        int secondUniform = result.source().indexOf("UniformInt.of", secondConstructor);
+        assertTrue(firstProperties > firstConstructor && firstUniform > firstProperties);
+        assertTrue(secondProperties > secondConstructor && secondUniform > secondProperties);
+        assertTrue(result.source().contains("""
+                new OtherBlock(
+                            UniformInt.of(1, 2),
+                            BlockBehaviour.Properties.ofFullCopy(Blocks.STONE)
+                    )
+                """));
+        assertTrue(result.source().contains("""
+                new DropExperienceBlock(
+                            UniformInt.of(1, 2),
+                            properties
+                    )
+                """));
+        assertEquals(2, result.appliedMappings().stream()
+                .filter(mapping -> mapping.contains("MC1211_FORGE1201_DROP_EXPERIENCE_BLOCK_CTOR_ORDER"))
+                .count());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void doesNotReorderDropExperienceBlockOutsideThePinnedVersionDirection() {
+        MigrationProfile profile = new MigrationProfile(
+                "reverse",
+                "reverse",
+                new EnvironmentDescriptor("1.20.1", "Forge"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge"),
+                17,
+                21,
+                List.of(),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.util.valueproviders.UniformInt;
+                import net.minecraft.world.level.block.DropExperienceBlock;
+                import net.minecraft.world.level.block.state.BlockBehaviour;
+                import net.minecraft.world.level.block.Blocks;
+                final class Example {
+                    DropExperienceBlock block = new DropExperienceBlock(
+                            UniformInt.of(3, 7),
+                            BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_ORE)
+                    );
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertTrue(result.appliedMappings().isEmpty());
+    }
+
+    @Test
+    void doesNotReorderDropExperienceBlockArgumentsWhenCommentsArePresent() {
+        MigrationProfile profile = new MigrationProfile(
+                "test",
+                "test",
+                new EnvironmentDescriptor("1.21.1", "NeoForge"),
+                new EnvironmentDescriptor("1.20.1", "Forge"),
+                21,
+                17,
+                List.of(),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.util.valueproviders.UniformInt;
+                import net.minecraft.world.level.block.DropExperienceBlock;
+                import net.minecraft.world.level.block.state.BlockBehaviour;
+                import net.minecraft.world.level.block.Blocks;
+                final class Example {
+                    DropExperienceBlock block = new DropExperienceBlock(
+                            UniformInt.of(3, 7), // experience range
+                            BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_ORE)
+                    );
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertTrue(result.appliedMappings().isEmpty());
+    }
+
+    @Test
     void blocksUnmappedNeoForgeImportsWithoutChangingSource() {
         MigrationProfile profile = new MigrationProfile(
                 "test",

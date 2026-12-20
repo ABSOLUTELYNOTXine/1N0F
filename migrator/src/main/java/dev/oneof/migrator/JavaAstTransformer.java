@@ -58,6 +58,7 @@ public final class JavaAstTransformer {
         AST ast = unit.getAST();
         ASTRewrite rewrite = ASTRewrite.create(ast);
         appliedMappings.addAll(new DyeColorMapColorRule().apply(unit, rewrite, profile));
+        appliedMappings.addAll(new DropExperienceBlockConstructorRule().apply(unit, rewrite, profile));
 
         for (Object value : unit.imports()) {
             ImportDeclaration declaration = (ImportDeclaration) value;
