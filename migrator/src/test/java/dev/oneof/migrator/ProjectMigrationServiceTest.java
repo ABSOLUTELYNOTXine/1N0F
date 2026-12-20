@@ -3,6 +3,8 @@ package dev.oneof.migrator;
 import dev.oneof.core.model.EnvironmentDescriptor;
 import dev.oneof.core.model.ManualGate;
 import dev.oneof.core.model.MigrationProfile;
+import dev.oneof.core.model.ModuleRole;
+import dev.oneof.core.model.ProjectLayoutProfile;
 import dev.oneof.core.model.MigrationFinding;
 import dev.oneof.core.model.SymbolMapping;
 import org.junit.jupiter.api.Test;
@@ -43,6 +45,131 @@ class ProjectMigrationServiceTest {
                         "Requires manual semantic migration."
                 ))
         );
+    }
+
+    private MigrationProfile multiModuleProfile() {
+        return new MigrationProfile(
+                "mixed-layout-profile",
+                "Mixed layout profile",
+                new EnvironmentDescriptor("1.21.1", "NeoForge"),
+                new EnvironmentDescriptor("1.20.1", "Forge"),
+                21,
+                17,
+                List.of(new SymbolMapping(
+                        "net.neoforged.fml.common.Mod",
+                        "net.minecraftforge.fml.common.Mod",
+                        "CONSERVATIVE",
+                        "Test import mapping"
+                )),
+                List.of(),
+                new ProjectLayoutProfile(
+                        true,
+                        List.of(ModuleRole.COMMON, ModuleRole.NEOFORGE),
+                        List.of(ModuleRole.FABRIC),
+                        List.of(ModuleRole.FORGE),
+                        List.of("main"),
+                        List.of("src/main/generated", "src/generated/resources"),
+                        "src/main/java",
+                        "src/main/resources"
+                )
+        );
+    }
+
+    @Test
+    void roleBasedPlanUsesCommonAndNeoForgeButIgnoresFabricAndExistingForgeReference() throws Exception {
+        Path source = createMixedLoaderProject();
+
+        var plan = new ProjectMigrationService().plan(source, multiModuleProfile());
+
+        assertEquals(2, plan.javaFiles());
+        assertEquals(1, plan.candidateFiles());
+        assertEquals(1, plan.knownMappings());
+        assertTrue(plan.findings().stream().anyMatch(item -> item.code().equals("NEOFORGE_METADATA")));
+        assertTrue(plan.findings().stream().anyMatch(item -> item.code().equals("SOURCE_BUILD_MODEL_REQUIRED")));
+        assertFalse(plan.findings().stream().anyMatch(item -> item.symbol().contains("FabricOnly")));
+        assertFalse(plan.findings().stream().anyMatch(item -> item.symbol().contains("ForgeReferenceOnly")));
+    }
+
+    @Test
+    void roleBasedAssemblyMergesOnlySelectedSourcesAndPreservesManualBuildInputs() throws Exception {
+        Path source = createMixedLoaderProject();
+        Path output = temporaryDirectory.resolve("assembled");
+
+        new ProjectMigrationService().migrate(source, output, multiModuleProfile(), true);
+
+        assertTrue(Files.exists(output.resolve("src/main/java/example/CommonContent.java")));
+        assertTrue(Files.exists(output.resolve("src/main/java/example/NeoForgeAdapter.java")));
+        assertTrue(Files.readString(output.resolve("src/main/java/example/NeoForgeAdapter.java"))
+                .contains("net.minecraftforge.fml.common.Mod"));
+        assertFalse(Files.exists(output.resolve("src/main/java/example/FabricOnly.java")));
+        assertFalse(Files.exists(output.resolve("src/main/java/example/ForgeReferenceOnly.java")));
+        assertTrue(Files.exists(output.resolve("src/main/resources/assets/example/models/block/stone.json")));
+        assertTrue(Files.exists(output.resolve("src/main/resources/assets/example/blockstates/generated.json")));
+        assertTrue(Files.exists(output.resolve("1N0F-MANUAL-INPUTS/build/common/build.gradle")));
+        assertTrue(Files.exists(output.resolve("1N0F-MANUAL-INPUTS/build/neoforge/build.gradle")));
+        assertTrue(Files.exists(output.resolve(
+                "1N0F-MANUAL-INPUTS/metadata/neoforge/META-INF/neoforge.mods.toml")));
+        assertTrue(Files.exists(output.resolve("1N0F-SOURCE-MANIFEST.md")));
+        assertTrue(Files.readString(source.resolve("neoforge/src/main/java/example/NeoForgeAdapter.java"))
+                .contains("net.neoforged.fml.common.Mod"));
+    }
+
+    @Test
+    void roleBasedSelectionBlocksUnclassifiedModulesWithSourceCode() throws Exception {
+        Path source = createMixedLoaderProject();
+        Path unknown = source.resolve("mystery/src/main/java/example/Mystery.java");
+        Files.createDirectories(unknown.getParent());
+        writeModule(source, "mystery", "plugins { id 'java' }");
+        Files.writeString(unknown, "package example; final class Mystery {}");
+
+        var plan = new ProjectMigrationService().plan(source, multiModuleProfile());
+
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("UNCLASSIFIED_MODULE_SOURCE") && item.relativePath().equals("mystery")));
+    }
+
+    private Path createMixedLoaderProject() throws Exception {
+        Path project = temporaryDirectory.resolve("mixed-subterrous");
+        Files.createDirectories(project);
+        Files.writeString(project.resolve("build.gradle"), "plugins { id 'net.minecraftforge.gradle' }");
+        Files.writeString(project.resolve("settings.gradle"), "rootProject.name = 'ReferenceForge'");
+        writeModule(project, "common", "plugins { id 'multiloader-common'; id 'net.neoforged.moddev' }");
+        writeModule(project, "neoforge", "plugins { id 'multiloader-loader'; id 'net.neoforged.moddev' }");
+        writeModule(project, "fabric", "plugins { id 'multiloader-loader'; id 'fabric-loom' }");
+
+        Path commonJava = project.resolve("common/src/main/java/example/CommonContent.java");
+        Path neoJava = project.resolve("neoforge/src/main/java/example/NeoForgeAdapter.java");
+        Path fabricJava = project.resolve("fabric/src/main/java/example/FabricOnly.java");
+        Path referenceJava = project.resolve("src/main/java/example/ForgeReferenceOnly.java");
+        Files.createDirectories(commonJava.getParent());
+        Files.createDirectories(neoJava.getParent());
+        Files.createDirectories(fabricJava.getParent());
+        Files.createDirectories(referenceJava.getParent());
+        Files.writeString(commonJava, "package example; final class CommonContent {}");
+        Files.writeString(neoJava,
+                "package example; import net.neoforged.fml.common.Mod; @Mod(\"test\") final class NeoForgeAdapter {}");
+        Files.writeString(fabricJava,
+                "package example; import net.neoforged.fabric.Unsupported; final class FabricOnly {}");
+        Files.writeString(referenceJava,
+                "package example; import net.neoforged.reference.Unsupported; final class ForgeReferenceOnly {}");
+
+        Path resource = project.resolve("common/src/main/resources/assets/example/models/block/stone.json");
+        Path generated = project.resolve("common/src/main/generated/assets/example/blockstates/generated.json");
+        Files.createDirectories(resource.getParent());
+        Files.createDirectories(generated.getParent());
+        Files.writeString(resource, "{\"parent\":\"block/cube_all\"}");
+        Files.writeString(generated, "{\"variants\":{}}");
+
+        Path metadata = project.resolve("neoforge/src/main/resources/META-INF/neoforge.mods.toml");
+        Files.createDirectories(metadata.getParent());
+        Files.writeString(metadata, "modLoader = \"javafml\"");
+        return project;
+    }
+
+    private static void writeModule(Path project, String name, String buildScript) throws Exception {
+        Path module = project.resolve(name);
+        Files.createDirectories(module);
+        Files.writeString(module.resolve("build.gradle"), buildScript);
     }
 
     @Test

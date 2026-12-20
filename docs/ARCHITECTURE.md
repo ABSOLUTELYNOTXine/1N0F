@@ -20,12 +20,14 @@ The scanner uses Java NIO file-tree traversal without following symbolic links. 
 
 Module discovery is conservative: nearest Gradle build file and conventional source-set layout are used. The scanner reads Gradle build files as text but does not execute scripts. Explicit plugin IDs classify a module as COMMON, NEOFORGE, FORGE or FABRIC; conflicting or unrecognized markers remain UNKNOWN. Directory names are never treated as proof of loader identity.
 
+For role-based profiles, `ProjectLayoutSelector` selects source modules by their detected role, excludes explicitly named loader modules, and records existing target modules as references. It merges selected Java source sets and resources into the target source tree, includes generated resource roots declared by the profile, preserves original loader metadata and build scripts under `1N0F-MANUAL-INPUTS`, and blocks unknown source modules or destination collisions. It never copies an existing target source tree into the new source set.
+
 ## Java transformation
 Eclipse JDT parses Java source into a compilation unit. ASTRewrite edits exact import declarations and corresponding unambiguous type/annotation references. It does not replace strings, comments, method bodies, or similarly named symbols globally.
 
 The transformer parses source using the profile's declared source Java level and performs a second syntax check using the target Java level. Syntax unavailable at the target level is a blocker tied to the source file and line. This is a syntax compatibility check, not a source downleveling transformation.
 
-The first profile contains exact NeoForge/Forge import mappings and two narrow, version-gated API adaptations verified against Subterrous:
+The first profile contains exact NeoForge/Forge import mappings and three narrow, version-gated API adaptations verified against Subterrous:
 
 - `DyeColorMapColorRule` changes only confirmed `BlockBehaviour.Properties.mapColor(DyeColor)` arguments to `getMapColor()`. It requires explicit type evidence from an import or fully-qualified enum constant, and ambiguous variable names are left unchanged.
 - `DropExperienceBlockConstructorRule` swaps the exact two-argument `DropExperienceBlock` form only when the first argument is `UniformInt.of(min, max)` and the second is a `BlockBehaviour.Properties` factory chain. Calls with comments inside the constructor are left untouched so their placement is preserved.
@@ -33,7 +35,7 @@ The first profile contains exact NeoForge/Forge import mappings and two narrow, 
 
 All three rules are limited to Minecraft 1.21.1 NeoForge to Minecraft 1.20.1 Forge. They run through the same ASTRewrite transaction; constructor argument moves preserve nested edits. Unit tests cover positive cases, unsupported direction, ambiguous/unrecognized cases, comments and nested-rule interaction.
 
-These two adaptations do not transform Data Components, payload protocols, Gradle plugins, world generation, rendering APIs, mixins, access transformers, or arbitrary code.
+These three adaptations do not transform Data Components, payload protocols, Gradle plugins, world generation, rendering APIs, mixins, access transformers, or arbitrary code.
 
 ## Migration output
 The source project is copied to a temporary sibling staging directory. Transformations run against that copy. The output directory must not already exist and cannot overlap the source. If a blocker or transform failure occurs in strict mode, no output is committed.

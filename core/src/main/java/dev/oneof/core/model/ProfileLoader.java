@@ -6,7 +6,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.EnumSet;
+import java.util.List;
 
 public final class ProfileLoader {
     private final ObjectMapper mapper;
@@ -48,6 +51,55 @@ public final class ProfileLoader {
             if (gate.id() == null || gate.id().isBlank() || gate.identifiers().isEmpty()) {
                 throw new IllegalArgumentException("Manual gates require an id and at least one AST identifier");
             }
+        }
+        validateProjectLayout(profile.projectLayout());
+    }
+
+    private static void validateProjectLayout(ProjectLayoutProfile layout) {
+        if (!layout.roleBased()) {
+            return;
+        }
+        if (layout.sourceModuleRoles().isEmpty()) {
+            throw new IllegalArgumentException("Role-based project layout requires at least one source module role");
+        }
+
+        EnumSet<ModuleRole> source = enumSet(layout.sourceModuleRoles());
+        EnumSet<ModuleRole> excluded = enumSet(layout.excludedModuleRoles());
+        EnumSet<ModuleRole> reference = enumSet(layout.referenceModuleRoles());
+
+        if (!java.util.Collections.disjoint(source, excluded)
+                || !java.util.Collections.disjoint(source, reference)
+                || !java.util.Collections.disjoint(excluded, reference)) {
+            throw new IllegalArgumentException("Source, excluded and reference module roles must be disjoint");
+        }
+        if (layout.sourceSets().stream().anyMatch(value -> value == null || !value.matches("[A-Za-z0-9_-]+"))) {
+            throw new IllegalArgumentException("Source set names must be simple Gradle source-set identifiers");
+        }
+        layout.generatedResourceRoots().forEach(ProfileLoader::validateRelativeDirectory);
+        validateRelativeDirectory(layout.javaDestination());
+        validateRelativeDirectory(layout.resourceDestination());
+    }
+
+    private static EnumSet<ModuleRole> enumSet(List<ModuleRole> roles) {
+        return roles.isEmpty() ? EnumSet.noneOf(ModuleRole.class) : EnumSet.copyOf(roles);
+    }
+
+    private static void validateRelativeDirectory(String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("Project layout paths must be non-empty relative directories");
+        }
+        try {
+            Path path = Path.of(value).normalize();
+            if (path.isAbsolute() || path.startsWith("..") || value.indexOf(':') >= 0) {
+                throw new IllegalArgumentException("Project layout paths must be safe relative directories");
+            }
+            for (Path component : path) {
+                if (component.toString().equals("..")) {
+                    throw new IllegalArgumentException("Project layout paths cannot traverse parent directories");
+                }
+            }
+        } catch (InvalidPathException exception) {
+            throw new IllegalArgumentException("Invalid project layout path: " + value, exception);
         }
     }
 }

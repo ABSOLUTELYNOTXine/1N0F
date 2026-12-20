@@ -16,8 +16,8 @@
 ## 0.2 Build model
 
 - [x] Gradle module loader-role detection from explicit plugin IDs
-- [ ] Profile-driven source-module and source-set selection
-- [ ] Collision-safe assembly of common plus selected loader source roots
+- [x] Profile-driven source-module and source-set selection
+- [x] Collision-safe assembly of common plus selected loader source roots
 - [ ] Gradle Tooling API project model
 - [ ] Dependency graph with source/target coordinates
 - [ ] ForgeGradle and ModDevGradle profile rules

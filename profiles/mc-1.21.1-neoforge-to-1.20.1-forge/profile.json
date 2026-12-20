@@ -54,15 +54,46 @@
       "id": "minecraft-data-components",
       "title": "Minecraft Data Components",
       "classification": "BLOCKED",
-      "identifiers": ["DataComponentType", "DataComponents", "DataComponentPatch"],
+      "identifiers": [
+        "DataComponentType",
+        "DataComponents",
+        "DataComponentPatch"
+      ],
       "explanation": "The target version predates the Data Components API. A semantic persistence and synchronization design is required; this cannot be safely converted by renaming symbols."
     },
     {
       "id": "neoforge-payload-networking",
       "title": "NeoForge payload networking",
       "classification": "BLOCKED",
-      "identifiers": ["CustomPacketPayload", "PayloadRegistrar", "StreamCodec", "RegisterPayloadHandlersEvent"],
+      "identifiers": [
+        "CustomPacketPayload",
+        "PayloadRegistrar",
+        "StreamCodec",
+        "RegisterPayloadHandlersEvent"
+      ],
       "explanation": "Payload registration, codecs, direction, execution thread, and packet semantics need a dedicated target-version adapter."
     }
-  ]
+  ],
+  "projectLayout": {
+    "roleBased": true,
+    "sourceModuleRoles": [
+      "COMMON",
+      "NEOFORGE"
+    ],
+    "excludedModuleRoles": [
+      "FABRIC"
+    ],
+    "referenceModuleRoles": [
+      "FORGE"
+    ],
+    "sourceSets": [
+      "main"
+    ],
+    "generatedResourceRoots": [
+      "src/main/generated",
+      "src/generated/resources"
+    ],
+    "javaDestination": "src/main/java",
+    "resourceDestination": "src/main/resources"
+  }
 }

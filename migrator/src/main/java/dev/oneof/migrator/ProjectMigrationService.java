@@ -8,6 +8,7 @@ import dev.oneof.core.model.MigrationProfile;
 import dev.oneof.core.model.MigrationResult;
 import dev.oneof.core.model.ProjectFile;
 import dev.oneof.core.model.ProjectSnapshot;
+import dev.oneof.core.model.ProjectLayoutProfile;
 import dev.oneof.core.model.TransformationRecord;
 import dev.oneof.scanner.ProjectScanner;
 
@@ -37,6 +38,7 @@ public final class ProjectMigrationService {
 
     private final ProjectScanner scanner;
     private final JavaAstTransformer transformer;
+    private final ProjectLayoutSelector layoutSelector = new ProjectLayoutSelector();
 
     public ProjectMigrationService() {
         this(new ProjectScanner(), new JavaAstTransformer());
@@ -52,13 +54,25 @@ public final class ProjectMigrationService {
     }
 
     public MigrationPlan plan(ProjectSnapshot snapshot, MigrationProfile profile) throws IOException {
-        List<MigrationFinding> findings = new ArrayList<>();
+        ProjectLayoutSelector.Selection selection = layoutSelector.select(snapshot, profile.projectLayout());
+        return plan(snapshot, profile, selection);
+    }
+
+    private MigrationPlan plan(
+            ProjectSnapshot snapshot,
+            MigrationProfile profile,
+            ProjectLayoutSelector.Selection selection
+    ) throws IOException {
+        List<MigrationFinding> findings = new ArrayList<>(selection.findings());
         int candidateFiles = 0;
         int knownMappings = 0;
+        int selectedJavaFiles = 0;
 
-        for (ProjectFile file : snapshot.files()) {
+        for (ProjectLayoutSelector.SelectedFile selectedFile : selection.files()) {
+            ProjectFile file = selectedFile.sourceFile();
             Path filePath = snapshot.root().resolve(file.relativePath());
             if (file.kind() == FileKind.JAVA) {
+                selectedJavaFiles++;
                 String source = Files.readString(filePath, StandardCharsets.UTF_8);
                 JavaAstTransformer.TransformResult result = transformer.transform(source, profile);
                 if (!result.parseErrors().isEmpty()) {
@@ -128,6 +142,16 @@ public final class ProjectMigrationService {
                         "neoforge.mods.toml"
                 ));
             } else if (file.kind() == FileKind.GRADLE) {
+                if (profile.projectLayout().roleBased()) {
+                    findings.add(new MigrationFinding(
+                            MigrationFinding.Severity.BLOCKER,
+                            "SOURCE_BUILD_MODEL_REQUIRED",
+                            "The source module build file is retained as migration input, but a Forge target build model has not been generated.",
+                            file.relativePath(),
+                            file.kind().name()
+                    ));
+                    continue;
+                }
                 String content = Files.readString(filePath, StandardCharsets.UTF_8);
                 if (content.contains("net.neoforged.moddev") || content.contains("net.neoforged.gradle")
                         || content.contains("net.neoforged:neoforge")) {
@@ -160,7 +184,7 @@ public final class ProjectMigrationService {
                 profile.id(),
                 profile.name(),
                 snapshot.files().size(),
-                Math.toIntExact(snapshot.javaFileCount()),
+                selectedJavaFiles,
                 candidateFiles,
                 knownMappings,
                 findings
@@ -178,7 +202,8 @@ public final class ProjectMigrationService {
         validatePaths(sourceRoot, output);
 
         ProjectSnapshot snapshot = scanner.scan(sourceRoot);
-        MigrationPlan plan = plan(snapshot, profile);
+        ProjectLayoutSelector.Selection selection = layoutSelector.select(snapshot, profile.projectLayout());
+        MigrationPlan plan = plan(snapshot, profile, selection);
         if (!allowManualGates && plan.blockerCount() > 0) {
             throw new MigrationBlockedException(plan);
         }
@@ -197,13 +222,19 @@ public final class ProjectMigrationService {
         List<MigrationFinding> findings = new ArrayList<>(plan.findings());
 
         try {
-            copyProject(sourceRoot, staging);
-            for (ProjectFile file : snapshot.files()) {
+            if (profile.projectLayout().roleBased()) {
+                copySelectedFiles(sourceRoot, staging, selection);
+            } else {
+                copyProject(sourceRoot, staging);
+            }
+            for (ProjectLayoutSelector.SelectedFile selectedFile : selection.files()) {
+                ProjectFile file = selectedFile.sourceFile();
                 if (file.kind() != FileKind.JAVA) {
                     continue;
                 }
-                Path stagedFile = staging.resolve(file.relativePath());
-                String before = Files.readString(stagedFile, StandardCharsets.UTF_8);
+                Path sourceFile = sourceRoot.resolve(file.relativePath());
+                Path stagedFile = resolveOutputPath(staging, selectedFile.outputPath());
+                String before = Files.readString(sourceFile, StandardCharsets.UTF_8);
                 JavaAstTransformer.TransformResult result = transformer.transform(before, profile);
                 if (!result.parseErrors().isEmpty()) {
                     throw new IOException("Java AST changed between planning and transformation: " + file.relativePath());
@@ -229,7 +260,8 @@ public final class ProjectMigrationService {
                     transformations,
                     findings
             );
-            writeReport(staging.resolve("1N0F-MIGRATION-REPORT.md"), result, plan);
+            writeReport(staging.resolve("1N0F-MIGRATION-REPORT.md"), result, plan, selection);
+            writeSourceManifest(staging.resolve("1N0F-SOURCE-MANIFEST.md"), snapshot, selection);
             moveStaging(staging, output);
             return result;
         } catch (Exception exception) {
@@ -274,7 +306,12 @@ public final class ProjectMigrationService {
         });
     }
 
-    private static void writeReport(Path reportPath, MigrationResult result, MigrationPlan plan) throws IOException {
+    private static void writeReport(
+            Path reportPath,
+            MigrationResult result,
+            MigrationPlan plan,
+            ProjectLayoutSelector.Selection selection
+    ) throws IOException {
         StringBuilder report = new StringBuilder();
         report.append("# 1N0F Migration Report\n\n");
         report.append("- Profile: ").append(result.profileId()).append('\n');
@@ -300,6 +337,23 @@ public final class ProjectMigrationService {
                 report.append('\n');
             }
         }
+        report.append("## Selected source layout\n\n");
+        if (selection.sourceModules().isEmpty()) {
+            report.append("Single-project layout: original relative paths were preserved.\n\n");
+        } else {
+            report.append("Source modules:\n");
+            for (var module : selection.sourceModules()) {
+                report.append("- ").append(module.name()).append(" [").append(module.role())
+                        .append("] (").append(module.relativeRoot()).append(")\n");
+            }
+            report.append("\nReference and excluded modules:\n");
+            if (selection.omittedModules().isEmpty()) {
+                report.append("- None\n");
+            } else {
+                selection.omittedModules().forEach(module -> report.append("- ").append(module).append('\n'));
+            }
+            report.append("\nSelected files: ").append(selection.files().size()).append("\n\n");
+        }
         report.append("## Findings\n\n");
         if (result.findings().isEmpty()) {
             report.append("No configured blockers or warnings were found. This is not a runtime parity claim.\n");
@@ -317,6 +371,66 @@ public final class ProjectMigrationService {
             }
         }
         Files.writeString(reportPath, report.toString(), StandardCharsets.UTF_8);
+    }
+
+    private static void copySelectedFiles(
+            Path sourceRoot,
+            Path staging,
+            ProjectLayoutSelector.Selection selection
+    ) throws IOException {
+        for (ProjectLayoutSelector.SelectedFile selectedFile : selection.files()) {
+            Path source = sourceRoot.resolve(selectedFile.sourceFile().relativePath()).normalize();
+            Path destination = resolveOutputPath(staging, selectedFile.outputPath());
+            if (!source.startsWith(sourceRoot)
+                    || !Files.isRegularFile(source, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                throw new IOException("Selected source file is missing or unsafe: "
+                        + selectedFile.sourceFile().relativePath());
+            }
+            Files.createDirectories(destination.getParent());
+            Files.copy(source, destination, StandardCopyOption.COPY_ATTRIBUTES);
+        }
+    }
+
+    private static Path resolveOutputPath(Path staging, String relativePath) throws IOException {
+        Path destination = staging.resolve(relativePath).normalize();
+        if (!destination.startsWith(staging) || destination.equals(staging)) {
+            throw new IOException("Project layout produced an unsafe output path: " + relativePath);
+        }
+        return destination;
+    }
+
+    private static void writeSourceManifest(
+            Path manifestPath,
+            ProjectSnapshot snapshot,
+            ProjectLayoutSelector.Selection selection
+    ) throws IOException {
+        StringBuilder manifest = new StringBuilder();
+        manifest.append("# 1N0F Source Manifest\n\n");
+        manifest.append("- Scanned files: ").append(snapshot.files().size()).append('\n');
+        manifest.append("- Selected files: ").append(selection.files().size()).append('\n');
+        manifest.append("- Selected Java files: ")
+                .append(selection.files().stream().filter(item -> item.sourceFile().kind() == FileKind.JAVA).count())
+                .append("\n\n");
+        manifest.append("## Source modules\n\n");
+        if (selection.sourceModules().isEmpty()) {
+            manifest.append("- Single-project input\n");
+        } else {
+            for (var module : selection.sourceModules()) {
+                manifest.append("- ").append(module.relativeRoot()).append(" [").append(module.role()).append("]\n");
+            }
+        }
+        manifest.append("\n## Reference and excluded modules\n\n");
+        if (selection.omittedModules().isEmpty()) {
+            manifest.append("- None\n");
+        } else {
+            selection.omittedModules().forEach(module -> manifest.append("- ").append(module).append('\n'));
+        }
+        manifest.append("\n## File mapping\n\n");
+        for (ProjectLayoutSelector.SelectedFile item : selection.files()) {
+            manifest.append("- ").append(item.sourceFile().relativePath()).append(" -> ")
+                    .append(item.outputPath()).append(" [").append(item.sourceFile().sha256()).append("]\n");
+        }
+        Files.writeString(manifestPath, manifest.toString(), StandardCharsets.UTF_8);
     }
 
     private static void moveStaging(Path staging, Path output) throws IOException {

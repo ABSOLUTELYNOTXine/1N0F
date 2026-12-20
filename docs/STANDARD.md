@@ -32,6 +32,7 @@ The scanner records:
 - source set, when recognizable;
 - module build files, Java roots and resource roots;
 - module loader role derived from explicit Gradle plugin IDs, or UNKNOWN when no unambiguous marker exists;
+- profile-selected source, excluded and reference module roles, source sets, generated resource roots, and output-root mappings;
 - scan warnings, ignored directories and symbolic links skipped.
 
 Known project structures include single-module Gradle, multi-module Gradle, common/loader split projects, source sets such as main, client, common, neoforge, forge, and fabric, generated source, resource packs, and data-generation outputs.

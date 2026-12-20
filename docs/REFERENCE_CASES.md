@@ -35,7 +35,7 @@ The root is already a Forge 1.20.1 target project. The original multi-loader imp
 
 The scanner can identify the four module roles from the actual Gradle plugin IDs: `multiloader-common` marks `common` as COMMON (even though that build also uses ModDevGradle), `net.neoforged.moddev` marks `neoforge` as NEOFORGE, `fabric-loom` marks `fabric` as FABRIC, and `net.minecraftforge.gradle` marks the root target as FORGE. These are read as text; Gradle scripts are not executed during scanning. Unknown or conflicting markers remain UNKNOWN.
 
-This classification is inventory metadata only. Profile-driven source selection, target-reference handling, and collision-safe source assembly are still unimplemented. The root target currently contains 14 Java files. The original source candidates contain 415 Java files before Fabric is excluded. This is evidence of a useful partial port, not evidence that all 415 files have already been migrated.
+The initial profile now selects `COMMON` and `NEOFORGE`, excludes `FABRIC`, and marks `FORGE` as reference-only. The selector merges the selected `main` Java/resource roots, includes configured generated resource roots, preserves source build scripts and NeoForge metadata under `1N0F-MANUAL-INPUTS`, and blocks unknown modules or conflicting destination paths. Target Forge build generation and metadata conversion remain separate blockers. The root target currently contains 14 Java files. The original source candidates contain 415 Java files before Fabric is excluded. This is evidence of a useful partial port, not evidence that all 415 files have already been migrated.
 
 ## 2. What is verified, and what is not
 
