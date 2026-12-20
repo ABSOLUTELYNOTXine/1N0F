@@ -50,6 +50,12 @@ Loader matching accepts the production profile labels `NeoForge 21.1.x` and `For
 
 These rules do not transform Data Components, payload protocols, constructor-injected mod contexts, full event routing, Gradle plugins, world generation, rendering APIs, mixins, access transformers, or arbitrary code.
 
+## Forge 1.20.1 block interaction result compatibility
+
+The `ItemInteractionResultForgeRule` adapts only the exact NeoForge seven-argument `useItemOn(ItemStack, BlockState, Level, BlockPos, Player, InteractionHand, BlockHitResult)` override when it returns `ItemInteractionResult`. The Forge 1.20.1 target override is `public InteractionResult use(BlockState, Level, BlockPos, Player, InteractionHand, BlockHitResult)`. The adapter removes the ItemStack parameter, recreates its original local name from `player.getItemInHand(hand)`, changes the return type and method name, and removes the corresponding first argument from supported `super.useItemOn` calls. Unknown parameter layouts, signatures, or super-call shapes stay blockers. It does not rewrite arbitrary item-use events or infer a hand where none is available.
+
+The profile also contains exact Minecraft type-name mappings from `TreeGrower` to `AbstractTreeGrower` and from `TransparentBlock` to `HalfTransparentBlock`. These are package-qualified import/type mappings only, not proof that unrelated block behavior is equivalent.
+
 ## Java 21 record-pattern compatibility
 
 A narrowly scoped AST rule converts simple Java 21 record patterns for Java 17 targets. It requires a unique matching record declaration in the same compilation unit, exact positional component-count and type agreement, explicit type patterns, and a stable receiver consisting of a local name or `this`. For a direct `if` condition it emits a classic `instanceof` test and accessor-backed local declarations at the start of the true block. For the left operand of short-circuit `&&`, it replaces pattern-variable references in the right-hand expressions (and a directly enclosing `if` true block) with cast-and-accessor expressions. This preserves short-circuit evaluation and avoids evaluating the receiver more than it already would have been evaluated.

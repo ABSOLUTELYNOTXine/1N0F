@@ -79,6 +79,10 @@ public final class JavaAstTransformer {
             appliedMappings.addAll(recordPatternResult.appliedMappings());
             unresolvedApis.addAll(recordPatternResult.unresolvedApis());
         }
+        ItemInteractionResultForgeRule.Result itemInteractionResult =
+                new ItemInteractionResultForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(itemInteractionResult.appliedMappings());
+        unresolvedApis.addAll(itemInteractionResult.unresolvedApis());
         appliedMappings.addAll(new DyeColorMapColorRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new DropExperienceBlockConstructorRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new ColoredFallingBlockSandBlockRule().apply(unit, rewrite, profile));

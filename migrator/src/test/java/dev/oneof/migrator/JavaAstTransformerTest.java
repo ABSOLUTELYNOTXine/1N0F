@@ -14,6 +14,93 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JavaAstTransformerTest {
     @Test
+    void adaptsItemInteractionResultUseItemOnToForgeUseAndReadsTheStackFromTheHand() {
+        MigrationProfile profile = java21To17Profile();
+        String source = """
+                package example;
+                import net.minecraft.world.InteractionHand;
+                import net.minecraft.world.ItemInteractionResult;
+                import net.minecraft.world.entity.player.Player;
+                import net.minecraft.world.item.ItemStack;
+                import net.minecraft.world.level.Level;
+                import net.minecraft.world.level.block.Block;
+                import net.minecraft.world.level.block.state.BlockState;
+                import net.minecraft.core.BlockPos;
+                import net.minecraft.world.phys.BlockHitResult;
+                class Example extends Block {
+                    Example(Properties properties) { super(properties); }
+                    @Override
+                    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level,
+                            BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
+                        if (stack.isEmpty()) {
+                            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+                        }
+                        return super.useItemOn(stack, state, level, pos, player, hand, hitResult);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+        String normalized = result.source().replaceAll("\\s+", "");
+
+        assertTrue(normalized.contains("publicInteractionResultuse(BlockStatestate,Levellevel,BlockPospos,Playerplayer,InteractionHandhand,BlockHitResulthitResult)"));
+        assertTrue(normalized.contains("ItemStackstack=player.getItemInHand(hand)"));
+        assertTrue(normalized.contains("super.use(state,level,pos,player,hand,hitResult)"));
+        assertTrue(normalized.contains("InteractionResult.sidedSuccess(level.isClientSide)"));
+        assertTrue(result.source().contains("import net.minecraft.world.InteractionResult;"));
+        assertFalse(result.source().contains("ItemInteractionResult"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_ITEM_INTERACTION_RESULT")));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void keepsUnsupportedItemInteractionResultSignaturesAsBlockersWithoutChangingSource() {
+        MigrationProfile profile = java21To17Profile();
+        String source = """
+                package example;
+                import net.minecraft.world.ItemInteractionResult;
+                import net.minecraft.world.entity.player.Player;
+                import net.minecraft.world.level.Level;
+                import net.minecraft.world.level.block.state.BlockState;
+                class Example {
+                    protected ItemInteractionResult useItemOn(BlockState state, Level level, Player player) {
+                        return ItemInteractionResult.SUCCESS;
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertTrue(result.appliedMappings().isEmpty());
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("exact seven-parameter NeoForge signature")));
+    }
+
+    @Test
+    void mapsVerifiedMinecraftBlockAndTreeSuperclassTypes() {
+        MigrationProfile profile = targetTypeMappingProfile();
+        String source = """
+                package example;
+                import net.minecraft.world.level.block.TransparentBlock;
+                import net.minecraft.world.level.block.grower.TreeGrower;
+                class Example extends TransparentBlock {
+                    TreeGrower generator;
+                    Example(Properties properties) { super(properties); }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("net.minecraft.world.level.block.HalfTransparentBlock"));
+        assertTrue(result.source().contains("net.minecraft.world.level.block.grower.AbstractTreeGrower"));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void convertsSimpleRecordPatternInIfConditionToJava17InstanceofAndAccessorLocals() {
         MigrationProfile profile = java21To17Profile();
         String source = """
@@ -2839,7 +2926,32 @@ class JavaAstTransformerTest {
         );
     }
 
-    private static MigrationProfile registryProfile(List<SymbolMapping> mappings) {
+    private static MigrationProfile targetTypeMappingProfile() {
+        return new MigrationProfile(
+                "verified-target-type-mappings",
+                "Verified Minecraft target type mappings",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(
+                        new SymbolMapping(
+                                "net.minecraft.world.level.block.grower.TreeGrower",
+                                "net.minecraft.world.level.block.grower.AbstractTreeGrower",
+                                "CONSERVATIVE",
+                                "Minecraft 1.20.1 uses AbstractTreeGrower for the same growTree signature."
+                        ),
+                        new SymbolMapping(
+                                "net.minecraft.world.level.block.TransparentBlock",
+                                "net.minecraft.world.level.block.HalfTransparentBlock",
+                                "CONSERVATIVE",
+                                "Minecraft 1.20.1 exposes the half-transparent block base class under this name."
+                        )
+                ),
+                List.of()
+        );
+    }
+
         return new MigrationProfile(
                 "registry-test",
                 "registry-test",

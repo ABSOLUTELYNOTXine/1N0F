@@ -132,6 +132,18 @@
       "classification": "CONSERVATIVE",
       "explanation": "Maps the nested subscriber bus enum type; GAME is separately rewritten to Forge's FORGE constant."
     }
+    {
+      "source": "net.minecraft.world.level.block.grower.TreeGrower",
+      "target": "net.minecraft.world.level.block.grower.AbstractTreeGrower",
+      "classification": "CONSERVATIVE",
+      "explanation": "Minecraft 1.20.1 uses AbstractTreeGrower for the matching growTree(ServerLevel, ChunkGenerator, BlockPos, BlockState, RandomSource) contract."
+    },
+    {
+      "source": "net.minecraft.world.level.block.TransparentBlock",
+      "target": "net.minecraft.world.level.block.HalfTransparentBlock",
+      "classification": "CONSERVATIVE",
+      "explanation": "Minecraft 1.20.1 provides HalfTransparentBlock with the same BlockBehaviour.Properties constructor role."
+    }
   ],
   "manualGates": [
     {

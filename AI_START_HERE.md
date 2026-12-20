@@ -59,6 +59,9 @@ The exact Forge patch is selected per project profile. Do not invent version com
 45. Java source transformations run in a bounded fixed thread pool. The default worker limit is the number of detected logical processors; users may override it with the oneof.cpu.workers system property or ONEOF_CPU_WORKERS environment variable. Transformations must remain deterministic and output files must not be concurrently written to the same destination.
 
 46. Java 21 record patterns are only converted by the dedicated Java 17 AST rule when the record declaration is unique in the same compilation unit, every component is an explicit type pattern matching the record declaration positionally, the receiver is stable, and the pattern is either a direct if condition with a block body or the left operand of short-circuit &&. Unsupported/nested/ambiguous patterns are blockers. Check target Java language compatibility against the rewritten source rather than the original Java 21 text.
+47. `ItemInteractionResultForgeRule` supports only the exact seven-parameter NeoForge `useItemOn(ItemStack, BlockState, Level, BlockPos, Player, InteractionHand, BlockHitResult)` override. It changes this into Forge `public InteractionResult use(BlockState, Level, BlockPos, Player, InteractionHand, BlockHitResult)`, recreates the former stack variable using `player.getItemInHand(hand)`, and adapts matching `super.useItemOn` calls by removing their first argument. Every unsupported method shape or super-call form must remain a blocker.
+48. The pinned 1.21.1-to-1.20.1 profile maps `TreeGrower` to `AbstractTreeGrower` and `TransparentBlock` to `HalfTransparentBlock` only as exact package-qualified Minecraft type mappings. This does not imply general rendering, growth, or block API parity.
+
 ## Current implementation map
 
 - core: shared models and profile loading
