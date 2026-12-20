@@ -119,6 +119,24 @@ class ProjectScannerTest {
     }
 
     @Test
+    void representsTheRootGradleModuleWithDotAndTheProjectFolderName() throws Exception {
+        Path project = temporaryDirectory.resolve("root-forge");
+        Path javaFile = project.resolve("src/main/java/example/Root.java");
+        Files.createDirectories(javaFile.getParent());
+        Files.writeString(project.resolve("build.gradle"), "plugins { id 'net.minecraftforge.gradle' }");
+        Files.writeString(javaFile, "package example; final class Root {}");
+
+        ProjectSnapshot snapshot = new ProjectScanner().scan(project);
+
+        var rootModule = snapshot.modules().stream()
+                .filter(module -> module.relativeRoot().equals("."))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("root-forge", rootModule.name());
+        assertEquals(ModuleRole.FORGE, rootModule.role());
+    }
+
+    @Test
     void hashesFilesDeterministically() throws Exception {
         Path project = temporaryDirectory.resolve("hash-project");
         Files.createDirectories(project);

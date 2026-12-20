@@ -149,6 +149,9 @@ public final class ProjectScanner {
     }
 
     private static String relative(Path root, Path path) {
+        if (root.equals(path)) {
+            return ".";
+        }
         return root.relativize(path).toString().replace('\\', '/');
     }
 
