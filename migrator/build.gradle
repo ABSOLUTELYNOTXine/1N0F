@@ -4,3 +4,5 @@ dependencies {
     implementation 'org.eclipse.jdt:org.eclipse.jdt.core:3.39.0'
     implementation 'org.eclipse.platform:org.eclipse.text:3.14.300'
 }
+
+implementation 'org.tomlj:tomlj:2.2.0'

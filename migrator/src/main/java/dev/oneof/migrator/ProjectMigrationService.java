@@ -39,6 +39,7 @@ public final class ProjectMigrationService {
     private final ProjectScanner scanner;
     private final JavaAstTransformer transformer;
     private final ProjectLayoutSelector layoutSelector = new ProjectLayoutSelector();
+    private final ForgeBuildGenerator forgeBuildGenerator = new ForgeBuildGenerator();
 
     public ProjectMigrationService() {
         this(new ProjectScanner(), new JavaAstTransformer());
@@ -55,15 +56,18 @@ public final class ProjectMigrationService {
 
     public MigrationPlan plan(ProjectSnapshot snapshot, MigrationProfile profile) throws IOException {
         ProjectLayoutSelector.Selection selection = layoutSelector.select(snapshot, profile.projectLayout());
-        return plan(snapshot, profile, selection);
+        ForgeBuildGenerator.BuildPlan buildPlan = forgeBuildGenerator.plan(snapshot, selection, profile);
+        return plan(snapshot, profile, selection, buildPlan);
     }
 
     private MigrationPlan plan(
             ProjectSnapshot snapshot,
             MigrationProfile profile,
-            ProjectLayoutSelector.Selection selection
+            ProjectLayoutSelector.Selection selection,
+            ForgeBuildGenerator.BuildPlan buildPlan
     ) throws IOException {
         List<MigrationFinding> findings = new ArrayList<>(selection.findings());
+        findings.addAll(buildPlan.findings());
         int candidateFiles = 0;
         int knownMappings = 0;
         int selectedJavaFiles = 0;
@@ -141,22 +145,27 @@ public final class ProjectMigrationService {
                         ""
                 ));
             } else if (file.kind() == FileKind.TOML && file.relativePath().toLowerCase().contains("neoforge.mods.toml")) {
-                findings.add(new MigrationFinding(
-                        MigrationFinding.Severity.BLOCKER,
-                        "NEOFORGE_METADATA",
-                        "NeoForge mod metadata requires a dedicated target metadata rule.",
-                        file.relativePath(),
-                        "neoforge.mods.toml"
-                ));
+                if (profile.forgeBuild() == null) {
+                    findings.add(new MigrationFinding(
+                            MigrationFinding.Severity.BLOCKER,
+                            "NEOFORGE_METADATA",
+                            "NeoForge mod metadata requires a dedicated target metadata rule.",
+                            file.relativePath(),
+                            "neoforge.mods.toml"
+                    ));
+                }
             } else if (file.kind() == FileKind.GRADLE) {
-                if (profile.projectLayout().roleBased()) {
+                if (profile.projectLayout().roleBased() && profile.forgeBuild() == null) {
                     findings.add(new MigrationFinding(
                             MigrationFinding.Severity.BLOCKER,
                             "SOURCE_BUILD_MODEL_REQUIRED",
-                            "The source module build file is retained as migration input, but a Forge target build model has not been generated.",
+                            "The source module build file is retained as migration input, but a Forge target build profile is not configured.",
                             file.relativePath(),
                             file.kind().name()
                     ));
+                    continue;
+                }
+                if (profile.forgeBuild() != null) {
                     continue;
                 }
                 String content = Files.readString(filePath, StandardCharsets.UTF_8);
@@ -210,7 +219,8 @@ public final class ProjectMigrationService {
 
         ProjectSnapshot snapshot = scanner.scan(sourceRoot);
         ProjectLayoutSelector.Selection selection = layoutSelector.select(snapshot, profile.projectLayout());
-        MigrationPlan plan = plan(snapshot, profile, selection);
+        ForgeBuildGenerator.BuildPlan buildPlan = forgeBuildGenerator.plan(snapshot, selection, profile);
+        MigrationPlan plan = plan(snapshot, profile, selection, buildPlan);
         if (!allowManualGates && plan.blockerCount() > 0) {
             throw new MigrationBlockedException(plan);
         }
@@ -258,6 +268,10 @@ public final class ProjectMigrationService {
                 }
             }
 
+            if (buildPlan.configured() && buildPlan.metadataReady()) {
+                forgeBuildGenerator.generate(staging, profile, buildPlan);
+            }
+
             MigrationResult result = new MigrationResult(
                     profile.id(),
                     sourceRoot,
@@ -267,7 +281,7 @@ public final class ProjectMigrationService {
                     transformations,
                     findings
             );
-            writeReport(staging.resolve("1N0F-MIGRATION-REPORT.md"), result, plan, selection);
+            writeReport(staging.resolve("1N0F-MIGRATION-REPORT.md"), result, plan, selection, buildPlan);
             writeSourceManifest(staging.resolve("1N0F-SOURCE-MANIFEST.md"), snapshot, selection);
             moveStaging(staging, output);
             return result;
@@ -317,7 +331,8 @@ public final class ProjectMigrationService {
             Path reportPath,
             MigrationResult result,
             MigrationPlan plan,
-            ProjectLayoutSelector.Selection selection
+            ProjectLayoutSelector.Selection selection,
+            ForgeBuildGenerator.BuildPlan buildPlan
     ) throws IOException {
         StringBuilder report = new StringBuilder();
         report.append("# 1N0F Migration Report\n\n");
@@ -330,6 +345,16 @@ public final class ProjectMigrationService {
         report.append("- Java files: ").append(plan.javaFiles()).append('\n');
         report.append("- Changed files: ").append(result.transformations().size()).append('\n');
         report.append("- Applied mappings: ").append(result.transformations().stream().mapToInt(TransformationRecord::mappingCount).sum()).append("\n\n");
+        report.append("## Target Forge build model\n\n");
+        if (!buildPlan.configured()) {
+            report.append("No Forge build profile is configured; no target Gradle build files were generated.\n\n");
+        } else if (!buildPlan.metadataReady()) {
+            report.append("The Forge build profile is configured, but required source metadata could not be resolved; the target build files were not generated.\n\n");
+        } else {
+            report.append("ForgeGradle build files and target mods.toml were generated from the profile.\n");
+            report.append("- Generated wrapper, settings.gradle, build.gradle, gradle.properties and META-INF/mods.toml.\n");
+            report.append("- External source dependencies still require explicit target approval when listed as blockers.\n\n");
+        }
         report.append("## Transformations\n\n");
         if (result.transformations().isEmpty()) {
             report.append("No Java transformations were applied.\n\n");

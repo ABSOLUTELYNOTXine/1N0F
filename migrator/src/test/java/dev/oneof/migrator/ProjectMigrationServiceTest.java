@@ -1,10 +1,12 @@
 package dev.oneof.migrator;
 
 import dev.oneof.core.model.EnvironmentDescriptor;
+import dev.oneof.core.model.ForgeBuildProfile;
 import dev.oneof.core.model.ManualGate;
 import dev.oneof.core.model.MigrationProfile;
 import dev.oneof.core.model.ModuleRole;
 import dev.oneof.core.model.ProjectLayoutProfile;
+import dev.oneof.core.model.ForgeDependency;
 import dev.oneof.core.model.MigrationFinding;
 import dev.oneof.core.model.SymbolMapping;
 import org.junit.jupiter.api.Test;
@@ -76,6 +78,75 @@ class ProjectMigrationServiceTest {
                                 "subterrous.neoforge.mixins.json")
                 )
         );
+    }
+
+    private MigrationProfile multiModuleForgeProfile() {
+        MigrationProfile base = multiModuleProfile();
+        return new MigrationProfile(
+                base.id(),
+                base.name(),
+                base.source(),
+                base.target(),
+                base.javaSource(),
+                base.javaTarget(),
+                base.symbolMappings(),
+                base.manualGates(),
+                base.projectLayout(),
+                new ForgeBuildProfile(
+                        "8.10",
+                        "[6.0,6.2)",
+                        "47.4.28",
+                        "official",
+                        "1.20.1",
+                        "[1.20.1,1.21)",
+                        "[47,)",
+                        "[47,)",
+                        "1.0.0-forge-1.20.1",
+                        List.of()
+                )
+        );
+    }
+
+    @Test
+    void generatesAForgeBuildSkeletonAndTargetMetadataFromTheProfile() throws Exception {
+        Path source = createMixedLoaderProject();
+        Path output = temporaryDirectory.resolve("forge-build-output");
+        MigrationProfile profile = multiModuleForgeProfile();
+
+        var plan = new ProjectMigrationService().plan(source, profile);
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_MOD_DEPENDENCY_REQUIRES_TARGET_MAPPING")
+                        && item.symbol().contains("source-addon")));
+
+        new ProjectMigrationService().migrate(source, output, profile, true);
+
+        assertTrue(Files.exists(output.resolve("settings.gradle")));
+        assertTrue(Files.exists(output.resolve("gradle.properties")));
+        assertTrue(Files.exists(output.resolve("build.gradle")));
+        assertTrue(Files.exists(output.resolve("gradle/wrapper/gradle-wrapper.properties")));
+        assertTrue(Files.exists(output.resolve("gradle/wrapper/gradle-wrapper.jar")));
+        assertTrue(Files.exists(output.resolve("gradlew")));
+        assertTrue(Files.exists(output.resolve("gradlew.bat")));
+        assertTrue(Files.exists(output.resolve("src/main/resources/META-INF/mods.toml")));
+        assertTrue(Files.exists(output.resolve("1N0F-DEPENDENCIES.md")));
+
+        String build = Files.readString(output.resolve("build.gradle"));
+        assertTrue(build.contains("net.minecraftforge.gradle"));
+        assertTrue(build.contains("47.4.28"));
+        assertTrue(build.contains("JavaLanguageVersion.of(17)"));
+        assertFalse(build.contains("net.neoforged.moddev"));
+
+        String metadata = Files.readString(output.resolve("src/main/resources/META-INF/mods.toml"));
+        assertTrue(metadata.contains("modId=\"testmod\""));
+        assertTrue(metadata.contains("modId=\"forge\""));
+        assertTrue(metadata.contains("modId=\"minecraft\""));
+        assertFalse(metadata.contains("modId=\"source-addon\""));
+
+        String report = Files.readString(output.resolve("1N0F-MIGRATION-REPORT.md"));
+        assertTrue(report.contains("Target Forge build model"));
+        assertTrue(report.contains("SOURCE_MOD_DEPENDENCY_REQUIRES_TARGET_MAPPING"));
+        assertTrue(Files.exists(output.resolve("1N0F-MANUAL-INPUTS/build/common/build.gradle")));
+        assertTrue(Files.readString(source.resolve("neoforge/build.gradle")).contains("net.neoforged.moddev"));
     }
 
     @Test
@@ -208,6 +279,15 @@ class ProjectMigrationServiceTest {
         Files.createDirectories(project);
         Files.writeString(project.resolve("build.gradle"), "plugins { id 'net.minecraftforge.gradle' }");
         Files.writeString(project.resolve("settings.gradle"), "rootProject.name = 'ReferenceForge'");
+        Files.writeString(project.resolve("gradle.properties"), """
+                mod_id=testmod
+                mod_name=Test Mod
+                mod_version=1.2.3
+                mod_group_id=example.subterrous
+                mod_license=MIT
+                mod_authors=Test Author
+                mod_description=A test mod
+                """);
         writeModule(project, "buildSrc", "plugins { id 'java' }");
         writeModule(project, "common", "plugins { id 'multiloader-common'; id 'net.neoforged.moddev' }");
         writeModule(project, "neoforge", "plugins { id 'multiloader-loader'; id 'net.neoforged.moddev' }");
@@ -253,7 +333,39 @@ class ProjectMigrationServiceTest {
 
         Path metadata = project.resolve("neoforge/src/main/resources/META-INF/neoforge.mods.toml");
         Files.createDirectories(metadata.getParent());
-        Files.writeString(metadata, "modLoader = \"javafml\"");
+        Files.writeString(metadata, """
+                modLoader = "javafml"
+                loaderVersion = "[21,)"
+                license = "${license}"
+
+                [[mods]]
+                modId = "${mod_id}"
+                version = "${version}"
+                displayName = "${mod_name}"
+                authors = "${mod_author}"
+                description = "${description}"
+
+                [[dependencies.testmod]]
+                modId = "neoforge"
+                mandatory = true
+                versionRange = "[21,)"
+                ordering = "NONE"
+                side = "BOTH"
+
+                [[dependencies.testmod]]
+                modId = "minecraft"
+                mandatory = true
+                versionRange = "[1.21.1,1.22)"
+                ordering = "NONE"
+                side = "BOTH"
+
+                [[dependencies.testmod]]
+                modId = "source-addon"
+                mandatory = true
+                versionRange = "[1,)"
+                ordering = "NONE"
+                side = "BOTH"
+                """);
         return project;
     }
 

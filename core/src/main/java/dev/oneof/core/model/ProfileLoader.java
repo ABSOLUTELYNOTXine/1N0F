@@ -53,6 +53,60 @@ public final class ProfileLoader {
             }
         }
         validateProjectLayout(profile.projectLayout());
+        validateForgeBuild(profile);
+    }
+
+    private static void validateForgeBuild(MigrationProfile profile) {
+        ForgeBuildProfile build = profile.forgeBuild();
+        if (build == null) {
+            return;
+        }
+        if (!profile.target().loader().toLowerCase(java.util.Locale.ROOT).startsWith("forge")) {
+            throw new IllegalArgumentException("A Forge build profile can only target Forge");
+        }
+        requireToken(build.gradleVersion(), "Gradle version");
+        requireToken(build.forgeGradlePluginVersion(), "ForgeGradle plugin version");
+        requireToken(build.forgeVersion(), "Forge version");
+        requireToken(build.mappingChannel(), "Mapping channel");
+        requireToken(build.mappingVersion(), "Mapping version");
+        requireToken(build.minecraftVersionRange(), "Minecraft version range");
+        requireToken(build.forgeVersionRange(), "Forge version range");
+        requireToken(build.loaderVersionRange(), "Loader version range");
+
+        if (!build.gradleVersion().matches("[0-9]+(?:\\.[0-9]+){1,2}")) {
+            throw new IllegalArgumentException("Gradle version must be a numeric release version");
+        }
+        if (!build.forgeVersion().matches("[0-9]+(?:\\.[0-9]+){1,3}")) {
+            throw new IllegalArgumentException("Forge version must be a numeric release version");
+        }
+        if (!build.mappingChannel().matches("[A-Za-z0-9_-]+")) {
+            throw new IllegalArgumentException("Mapping channel contains unsupported characters");
+        }
+        if (!build.modVersionOverride().isEmpty()
+                && !build.modVersionOverride().matches("[A-Za-z0-9.+_-]+")) {
+            throw new IllegalArgumentException("Target mod version override contains unsupported characters");
+        }
+
+        for (ForgeDependency dependency : build.dependencies()) {
+            requireToken(dependency.groupId(), "Dependency group");
+            requireToken(dependency.artifactId(), "Dependency artifact");
+            requireToken(dependency.version(), "Dependency version");
+            if (!dependency.configuration().matches("[A-Za-z][A-Za-z0-9]*")) {
+                throw new IllegalArgumentException("Dependency configuration is not a valid Gradle configuration name");
+            }
+            if (!dependency.repositoryUrl().isBlank()
+                    && !dependency.repositoryUrl().startsWith("https://")) {
+                throw new IllegalArgumentException("Dependency repository URLs must use HTTPS");
+            }
+        }
+    }
+
+    private static void requireToken(String value, String label) {
+        if (value == null || value.isBlank()
+                || value.contains("\n") || value.contains("\r")
+                || value.contains("'") || value.contains("\"")) {
+            throw new IllegalArgumentException(label + " is required and must be a single safe token");
+        }
     }
 
     private static void validateProjectLayout(ProjectLayoutProfile layout) {
