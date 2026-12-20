@@ -1186,6 +1186,68 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void convertsFullyQualifiedCancellableEventInterfaceWithoutAnImport() {
+        MigrationProfile profile = registryProfile(List.of(new SymbolMapping(
+                "net.neoforged.bus.api.Event",
+                "net.minecraftforge.eventbus.api.Event",
+                "CONSERVATIVE",
+                "Event base type mapping."
+        )));
+        String source = """
+                package example;
+
+                public final class ExampleEvent
+                        extends net.neoforged.bus.api.Event
+                        implements net.neoforged.bus.api.ICancellableEvent {
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("@net.minecraftforge.eventbus.api.Cancelable"));
+        assertTrue(result.source().contains("extends net.minecraftforge.eventbus.api.Event"));
+        assertFalse(result.source().contains("net.neoforged.bus.api.ICancellableEvent"));
+        assertFalse(result.source().contains("implements "));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_CANCELLABLE_EVENT")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void blocksFullyQualifiedCancellableInterfaceUsesOutsideImplementsClauses() {
+        MigrationProfile profile = registryProfile(List.of(new SymbolMapping(
+                "net.neoforged.bus.api.Event",
+                "net.minecraftforge.eventbus.api.Event",
+                "CONSERVATIVE",
+                "Event base type mapping."
+        )));
+        String source = """
+                package example;
+
+                final class ExampleEvent
+                        extends net.neoforged.bus.api.Event
+                        implements net.neoforged.bus.api.ICancellableEvent {
+                }
+
+                final class Example {
+                    void inspect(net.neoforged.bus.api.ICancellableEvent event) {
+                        event.isCanceled();
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("implements net.neoforged.bus.api.ICancellableEvent"));
+        assertTrue(result.source().contains("inspect(net.neoforged.bus.api.ICancellableEvent event)"));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("ICancellableEvent is used outside a direct implements clause")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void blocksCancellableInterfaceWhenEventBaseClassIsNotProven() {
         MigrationProfile profile = registryProfile(List.of());
         String source = """
