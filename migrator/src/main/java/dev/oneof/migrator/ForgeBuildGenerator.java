@@ -5,6 +5,8 @@ import dev.oneof.core.model.ForgeBuildProfile;
 import dev.oneof.core.model.ForgeDependency;
 import dev.oneof.core.model.MigrationFinding;
 import dev.oneof.core.model.MigrationProfile;
+import dev.oneof.core.model.ModuleModel;
+import dev.oneof.core.model.ModuleRole;
 import dev.oneof.core.model.ProjectFile;
 import dev.oneof.core.model.ProjectSnapshot;
 import org.tomlj.Toml;
@@ -229,6 +231,7 @@ public final class ForgeBuildGenerator {
         selection.files().stream()
                 .map(ProjectLayoutSelector.SelectedFile::sourceFile)
                 .filter(file -> file.relativePath().endsWith("/gradle.properties"))
+                .filter(file -> !isBuildLogicInput(snapshot, file.relativePath()))
                 .map(file -> snapshot.root().resolve(file.relativePath()))
                 .filter(Files::isRegularFile)
                 .filter(path -> !candidates.contains(path))
@@ -361,7 +364,8 @@ public final class ForgeBuildGenerator {
 
         for (ProjectLayoutSelector.SelectedFile selected : selection.files()) {
             ProjectFile file = selected.sourceFile();
-            if (file.kind() != FileKind.GRADLE || !isGradleScript(file.relativePath())) {
+            if (file.kind() != FileKind.GRADLE || !isGradleScript(file.relativePath())
+                    || isBuildLogicInput(snapshot, file.relativePath())) {
                 continue;
             }
             String content = Files.readString(snapshot.root().resolve(file.relativePath()), StandardCharsets.UTF_8);
@@ -449,6 +453,17 @@ public final class ForgeBuildGenerator {
 
     private static boolean containsRecognizedCoordinate(String line) {
         return QUOTED_COORDINATE.matcher(line).find() || NAMED_COORDINATE.matcher(line).find();
+    }
+
+    private static boolean isBuildLogicInput(ProjectSnapshot snapshot, String relativePath) {
+        String normalized = relativePath.replace('\\', '/');
+        return snapshot.modules().stream()
+                .filter(module -> module.role() == ModuleRole.BUILD_LOGIC)
+                .anyMatch(module -> {
+                    String root = module.relativeRoot() == null
+                            ? "" : module.relativeRoot().replace('\\', '/');
+                    return !root.isBlank() && (normalized.equals(root) || normalized.startsWith(root + "/"));
+                });
     }
 
     private static boolean isGradleScript(String path) {
