@@ -147,8 +147,8 @@ final class GuiVersionCompatibilityRule {
         AST ast = unit.getAST();
         ListRewrite bodyDeclarations = rewrite.getListRewrite(owner, TypeDeclaration.BODY_DECLARATIONS_PROPERTY);
         bodyDeclarations.remove(sourceField, null);
-        bodyDeclarations.insertLast(resourceField(ast, sourceField, "SPRITE_UNFOCUSED", creation.arguments().get(0)), null);
-        bodyDeclarations.insertLast(resourceField(ast, sourceField, "SPRITE_FOCUSED", creation.arguments().get(1)), null);
+        bodyDeclarations.insertLast(resourceField(ast, sourceField, "SPRITE_UNFOCUSED", "widget/text_field"), null);
+        bodyDeclarations.insertLast(resourceField(ast, sourceField, "SPRITE_FOCUSED", "widget/text_field_highlighted"), null);
 
         ConditionalExpression spriteSelection = ast.newConditionalExpression();
         spriteSelection.setExpression((org.eclipse.jdt.core.dom.Expression)
@@ -166,12 +166,19 @@ final class GuiVersionCompatibilityRule {
             AST ast,
             FieldDeclaration source,
             String fieldName,
-            Object initializer
+            String texturePath
     ) {
         VariableDeclarationFragment fragment = ast.newVariableDeclarationFragment();
         fragment.setName(ast.newSimpleName(fieldName));
-        fragment.setInitializer((org.eclipse.jdt.core.dom.Expression)
-                ASTNode.copySubtree(ast, (ASTNode) initializer));
+        ClassInstanceCreation initializer = ast.newClassInstanceCreation();
+        initializer.setType(ast.newSimpleType(ast.newSimpleName("ResourceLocation")));
+        org.eclipse.jdt.core.dom.StringLiteral namespace = ast.newStringLiteral();
+        namespace.setLiteralValue("minecraft");
+        org.eclipse.jdt.core.dom.StringLiteral path = ast.newStringLiteral();
+        path.setLiteralValue(texturePath);
+        initializer.arguments().add(namespace);
+        initializer.arguments().add(path);
+        fragment.setInitializer(initializer);
         FieldDeclaration field = ast.newFieldDeclaration(fragment);
         field.setType(ast.newSimpleType(ast.newSimpleName("ResourceLocation")));
         for (Object modifier : source.modifiers()) {

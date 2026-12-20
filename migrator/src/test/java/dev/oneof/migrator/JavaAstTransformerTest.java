@@ -174,6 +174,9 @@ class JavaAstTransformerTest {
 
         assertTrue(result.source().contains("ResourceLocation SPRITE_UNFOCUSED"), result.source());
         assertTrue(result.source().contains("ResourceLocation SPRITE_FOCUSED"), result.source());
+        assertTrue(normalized.contains("newResourceLocation(\"minecraft\",\"widget/text_field\")"), result.source());
+        assertTrue(normalized.contains("newResourceLocation(\"minecraft\",\"widget/text_field_highlighted\")"), result.source());
+        assertFalse(result.source().contains("withDefaultNamespace"));
         assertTrue(normalized.contains("this.isFocused()?SPRITE_FOCUSED:SPRITE_UNFOCUSED"), result.source());
         assertFalse(result.source().contains("WidgetSprites"));
         assertTrue(result.appliedMappings().stream()
@@ -201,7 +204,8 @@ class JavaAstTransformerTest {
 
         var result = new JavaAstTransformer().transform(source, guiProfile());
 
-        assertTrue(result.source().contains("GuiGraphics graphics, float deltaTracker"), result.source());
+        String normalized = result.source().replaceAll("\\s+", "");
+        assertTrue(normalized.contains("GuiGraphicsgraphics,floatdeltaTracker"), result.source());
         assertFalse(result.source().contains("DeltaTracker"));
         assertTrue(result.appliedMappings().stream()
                 .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_UNUSED_DELTA_TRACKER")));
