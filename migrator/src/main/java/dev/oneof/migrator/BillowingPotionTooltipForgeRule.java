@@ -137,6 +137,7 @@ final class BillowingPotionTooltipForgeRule {
         removeImport(unit, rewrite, "net.minecraft.core.component.DataComponents");
         removeImport(unit, rewrite, "net.minecraft.world.item.alchemy.PotionContents");
         ensureImport(unit, rewrite, "net.minecraft.world.item.alchemy.PotionUtils");
+        ensureImport(unit, rewrite, "net.minecraft.world.level.Level");
 
         return new Result(
                 List.of(ID + ": converted PotionContents tooltip/name access to the Forge 1.20.1 PotionUtils API"),
