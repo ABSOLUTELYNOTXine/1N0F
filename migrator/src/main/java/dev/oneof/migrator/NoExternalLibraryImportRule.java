@@ -25,7 +25,7 @@ final class NoExternalLibraryImportRule {
     private static final String NL_PARTICLE_RENDER_TYPES_TARGET =
             "dev.oneof.generated.compat.nexuslib.NLParticleRenderTypes";
     private static final String NL_SERVICES_IMPORT = "net.hecco.nexuslib.platform.NLServices";
-    private static final String ST_PLATFORM_TARGET = "net.hecco.subterrous.platform.STPlatform";
+    private static final String SERVICES_TARGET = "net.hecco.subterrous.platform.Services";
 
     static final String NL_MATH_MAPPING =
             "NO_LIB_NEXUSLIB_NLMATH_BERP";
@@ -229,15 +229,15 @@ final class NoExternalLibraryImportRule {
             rewrite.set(
                     call,
                     MethodInvocation.EXPRESSION_PROPERTY,
-                    ast.newSimpleName("STPlatform"),
+                    ast.newName("Services.PLATFORM"),
                     null
             );
             if (method.equals("isModLoaded")) {
                 addUnique(applied, NL_PLATFORM_IS_MOD_LOADED_MAPPING
-                        + " -> STPlatform.isModLoaded(String)");
+                        + " -> Services.PLATFORM.isModLoaded(String)");
             } else {
                 addUnique(applied, NL_PLATFORM_IS_DEVELOPMENT_ENVIRONMENT_MAPPING
-                        + " -> STPlatform.isDevelopmentEnvironment()");
+                        + " -> Services.PLATFORM.isDevelopmentEnvironment()");
             }
         }
 
@@ -246,14 +246,14 @@ final class NoExternalLibraryImportRule {
             unhandledReferences = serviceReferences.size();
         }
         if (unhandledReferences == 0) {
-            boolean targetImportAlreadyExists = hasImport(unit, ST_PLATFORM_TARGET);
+            boolean targetImportAlreadyExists = hasImport(unit, SERVICES_TARGET);
             if (supportedCalls.isEmpty() || targetImportAlreadyExists) {
                 rewrite.remove(declaration, null);
             } else {
                 rewrite.set(
                         declaration,
                         ImportDeclaration.NAME_PROPERTY,
-                        ast.newName(ST_PLATFORM_TARGET),
+                        ast.newName(SERVICES_TARGET),
                         null
                 );
             }
@@ -286,11 +286,11 @@ final class NoExternalLibraryImportRule {
     }
 
     private static void ensurePlatformImport(CompilationUnit unit, ASTRewrite rewrite, AST ast) {
-        if (hasImport(unit, ST_PLATFORM_TARGET)) {
+        if (hasImport(unit, SERVICES_TARGET)) {
             return;
         }
         ImportDeclaration declaration = ast.newImportDeclaration();
-        declaration.setName(ast.newName(ST_PLATFORM_TARGET));
+        declaration.setName(ast.newName(SERVICES_TARGET));
         rewrite.getListRewrite(unit, CompilationUnit.IMPORTS_PROPERTY).insertLast(declaration, null);
     }
 

@@ -3485,10 +3485,10 @@ class JavaAstTransformerTest {
         var result = new JavaAstTransformer().transform(source, noExternalLibrariesProfile());
 
         assertTrue(result.source().contains(
-                "import net.hecco.subterrous.platform.STPlatform;"), result.source());
+                "import net.hecco.subterrous.platform.Services;"), result.source());
         assertFalse(result.source().contains("NLServices"), result.source());
-        assertTrue(result.source().contains("STPlatform.isModLoaded(modId)"), result.source());
-        assertTrue(result.source().contains("STPlatform.isDevelopmentEnvironment()"), result.source());
+        assertTrue(result.source().contains("Services.PLATFORM.isModLoaded(modId)"), result.source());
+        assertTrue(result.source().contains("Services.PLATFORM.isDevelopmentEnvironment()"), result.source());
         assertTrue(result.appliedMappings().stream()
                 .anyMatch(mapping -> mapping.contains("NO_LIB_NEXUSLIB_PLATFORM_IS_MOD_LOADED")));
         assertTrue(result.appliedMappings().stream()
@@ -3518,8 +3518,8 @@ class JavaAstTransformerTest {
         assertTrue(result.source().contains(
                 "import net.hecco.nexuslib.platform.NLServices;"), result.source());
         assertTrue(result.source().contains(
-                "import net.hecco.subterrous.platform.STPlatform;"), result.source());
-        assertTrue(result.source().contains("STPlatform.isModLoaded(modId)"), result.source());
+                "import net.hecco.subterrous.platform.Services;"), result.source());
+        assertTrue(result.source().contains("Services.PLATFORM.isModLoaded(modId)"), result.source());
         assertTrue(result.source().contains("NLServices.PLATFORM.isDatagen()"), result.source());
         assertTrue(result.appliedMappings().stream()
                 .anyMatch(mapping -> mapping.contains("NO_LIB_NEXUSLIB_PLATFORM_IS_MOD_LOADED")));
