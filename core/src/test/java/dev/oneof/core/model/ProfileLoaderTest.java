@@ -204,10 +204,99 @@ class ProfileLoaderTest {
                 new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
     }
 
+    @Test
+    void acceptsAnExactExternalModDependencyMapping() {
+        String json = withModMappings("""
+                [{
+                  "sourceModId": "source-addon",
+                  "sourceVersionRange": "[1,)",
+                  "targetModId": "forge_addon",
+                  "targetVersionRange": "[2,)",
+                  "mandatory": false,
+                  "ordering": "AFTER",
+                  "side": "CLIENT",
+                  "rationale": "Forge-compatible optional client-side replacement"
+                }]
+                """);
+
+        assertDoesNotThrow(() -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void rejectsExternalModDependencyMappingWithoutExplicitMandatoryValue() {
+        String json = withModMappings("""
+                [{
+                  "sourceModId": "source-addon",
+                  "sourceVersionRange": "[1,)",
+                  "targetModId": "forge_addon",
+                  "targetVersionRange": "[2,)",
+                  "ordering": "AFTER",
+                  "side": "CLIENT"
+                }]
+                """);
+
+        assertThrows(IllegalArgumentException.class, () -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void rejectsUnsupportedExternalModDependencySide() {
+        String json = withModMappings("""
+                [{
+                  "sourceModId": "source-addon",
+                  "sourceVersionRange": "[1,)",
+                  "targetModId": "forge_addon",
+                  "targetVersionRange": "[2,)",
+                  "mandatory": true,
+                  "ordering": "AFTER",
+                  "side": "ALL"
+                }]
+                """);
+
+        assertThrows(IllegalArgumentException.class, () -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void rejectsDuplicateSourceModIdAndVersionRangeMappings() {
+        String json = withModMappings("""
+                [
+                  {
+                    "sourceModId": "source-addon",
+                    "sourceVersionRange": "[1,)",
+                    "targetModId": "forge_addon",
+                    "targetVersionRange": "[2,)",
+                    "mandatory": true,
+                    "ordering": "NONE",
+                    "side": "BOTH"
+                  },
+                  {
+                    "sourceModId": "source-addon",
+                    "sourceVersionRange": "[1,)",
+                    "targetModId": "forge_addon_alt",
+                    "targetVersionRange": "[3,)",
+                    "mandatory": true,
+                    "ordering": "NONE",
+                    "side": "BOTH"
+                  }
+                ]
+                """);
+
+        assertThrows(IllegalArgumentException.class, () -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
     private static String withMappings(String mappings) {
         return profile("gradle.properties").replace(
                 "\"dependencyMappings\": []",
                 "\"dependencyMappings\": " + mappings);
+    }
+
+    private static String withModMappings(String mappings) {
+        return profile("gradle.properties").replace(
+                "\\"modDependencyMappings\\": []",
+                "\\"modDependencyMappings\\": " + mappings);
     }
 
     private static String withDependencies(String dependencies) {
@@ -247,7 +336,8 @@ class ProfileLoaderTest {
                     "dependencies": [],
                     "metadataPropertyPaths": ["%s"],
                     "dependencyCatalogPaths": [%s],
-                    "dependencyMappings": []
+                    "dependencyMappings": [],
+                    "modDependencyMappings": []
                   }
                 }
                 """.formatted(metadataPropertyPath,
