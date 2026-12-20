@@ -2049,6 +2049,45 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void reportsNeoForgePayloadRegistrationDetailsForSimpleChannelMigration() {
+        MigrationProfile profile = registryProfile(List.of());
+        String source = """
+                package example;
+                import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+                import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+
+                final class Example {
+                    void register(RegisterPayloadHandlersEvent event) {
+                        PayloadRegistrar registrar = event.registrar("1");
+                        registrar.playToClient(ClientPayload.TYPE, ClientPayload.STREAM_CODEC, ClientPayload::handle);
+                        event.registrar("2")
+                                .optional()
+                                .executesOn(net.neoforged.neoforge.network.registration.HandlerThread.NETWORK)
+                                .playToServer(ServerPayload.TYPE, ServerPayload.STREAM_CODEC, ServerPayload::handle);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("route=PLAY_CLIENTBOUND")
+                        && api.contains("payloadType=ClientPayload.TYPE")
+                        && api.contains("codec=ClientPayload.STREAM_CODEC")
+                        && api.contains("handler=ClientPayload::handle")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("route=PLAY_SERVERBOUND")
+                        && api.contains("payloadType=ServerPayload.TYPE")
+                        && api.contains("handlerThread=net.neoforged.neoforge.network.registration.HandlerThread.NETWORK")
+                        && api.contains("registrarOptions=optional")));
+        assertTrue(result.unresolvedApis().stream()
+                .allMatch(api -> api.contains("SimpleChannel message ID")
+                        && api.contains("FriendlyByteBuf encoder/decoder")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void mapsRegisterEventAndModBusBaseTypesWithoutChangingRegistrationCalls() {
         MigrationProfile profile = registryProfile(List.of(
                 new SymbolMapping(
