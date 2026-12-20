@@ -1,0 +1,260 @@
+package dev.oneof.migrator;
+
+import dev.oneof.core.model.MigrationProfile;
+import org.eclipse.jdt.core.dom.AST;
+import org.eclipse.jdt.core.dom.ASTNode;
+import org.eclipse.jdt.core.dom.ASTVisitor;
+import org.eclipse.jdt.core.dom.Annotation;
+import org.eclipse.jdt.core.dom.Block;
+import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.ImportDeclaration;
+import org.eclipse.jdt.core.dom.IExtendedModifier;
+import org.eclipse.jdt.core.dom.MethodDeclaration;
+import org.eclipse.jdt.core.dom.Modifier;
+import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
+import org.eclipse.jdt.core.dom.TypeDeclaration;
+import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
+import org.eclipse.jdt.core.dom.VariableDeclarationStatement;
+import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
+import org.eclipse.jdt.core.dom.rewrite.ListRewrite;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+final class ModConstructorContextRule {
+    private static final String SOURCE_MOD = "net.neoforged.fml.common.Mod";
+    private static final String SOURCE_EVENT_BUS = "net.neoforged.bus.api.IEventBus";
+    private static final String SOURCE_DIST = "net.neoforged.api.distmarker.Dist";
+    private static final String TARGET_CONTEXT = "net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext";
+    private static final String TARGET_ENVIRONMENT = "net.minecraftforge.fml.loading.FMLEnvironment";
+
+    Result apply(CompilationUnit unit, ASTRewrite rewrite, MigrationProfile profile) {
+        if (!MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile)) {
+            return new Result(List.of(), List.of());
+        }
+
+        AST ast = unit.getAST();
+        List<String> applied = new ArrayList<>();
+        List<String> unresolved = new ArrayList<>();
+        boolean[] needsContextImport = {false};
+        boolean[] needsEnvironmentImport = {false};
+
+        unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(TypeDeclaration type) {
+                if (!isModType(type, unit)) {
+                    return true;
+                }
+
+                List<MethodDeclaration> constructors = new ArrayList<>();
+                for (Object bodyDeclaration : type.bodyDeclarations()) {
+                    if (bodyDeclaration instanceof MethodDeclaration method && method.isConstructor()
+                            && Modifier.isPublic(method.getModifiers())) {
+                        constructors.add(method);
+                    }
+                }
+
+                if (constructors.isEmpty()) {
+                    boolean declaresConstructor = type.bodyDeclarations().stream()
+                            .anyMatch(value -> value instanceof MethodDeclaration method && method.isConstructor());
+                    if (declaresConstructor) {
+                        addUnique(unresolved, "@Mod class " + type.getName().getIdentifier()
+                                + " declares constructors but has no public constructor accepted by NeoForge FML");
+                    }
+                    return true;
+                }
+                if (constructors.size() != 1) {
+                    addUnique(unresolved, "@Mod class " + type.getName().getIdentifier()
+                            + " has " + constructors.size()
+                            + " public constructors; Forge 1.20.1 JavaFML requires one supported constructor");
+                    return true;
+                }
+
+                MethodDeclaration constructor = constructors.get(0);
+                if (constructor.parameters().isEmpty()) {
+                    return true;
+                }
+                if (constructor.getBody() == null) {
+                    addUnique(unresolved, "@Mod constructor " + constructor.getName().getIdentifier()
+                            + " has no body to adapt");
+                    return true;
+                }
+
+                List<InjectedParameter> injected = new ArrayList<>();
+                Set<String> seenTypes = new HashSet<>();
+                for (Object value : constructor.parameters()) {
+                    SingleVariableDeclaration parameter = (SingleVariableDeclaration) value;
+                    String typeName = parameter.getType().toString();
+                    InjectedParameter injection = resolveParameter(typeName, unit);
+                    if (injection == null || parameter.isVarargs()
+                            || parameter.modifiers().stream().anyMatch(modifier -> modifier instanceof Annotation)) {
+                        addUnique(unresolved, "@Mod constructor injection requires a target adapter for parameter "
+                                + typeName + " " + parameter.getName().getIdentifier());
+                        return true;
+                    }
+                    if (!seenTypes.add(injection.sourceType())) {
+                        addUnique(unresolved, "@Mod constructor has duplicate injected parameter type "
+                                + injection.sourceType());
+                        return true;
+                    }
+                    injected.add(injection.withName(parameter.getName().getIdentifier(),
+                            Modifier.isFinal(parameter.getModifiers())));
+                }
+
+                String contextName = uniqueContextName(type, constructor);
+                ListRewrite parameters = rewrite.getListRewrite(constructor, MethodDeclaration.PARAMETERS_PROPERTY);
+                for (Object value : constructor.parameters()) {
+                    parameters.remove((ASTNode) value, null);
+                }
+                SingleVariableDeclaration contextParameter = ast.newSingleVariableDeclaration();
+                contextParameter.setType(ast.newSimpleType(ast.newSimpleName("FMLJavaModLoadingContext")));
+                contextParameter.setName(ast.newSimpleName(contextName));
+                parameters.insertLast(contextParameter, null);
+                needsContextImport[0] = true;
+
+                ListRewrite statements = rewrite.getListRewrite(constructor.getBody(), Block.STATEMENTS_PROPERTY);
+                for (int index = injected.size() - 1; index >= 0; index--) {
+                    InjectedParameter parameter = injected.get(index);
+                    VariableDeclarationFragment fragment = ast.newVariableDeclarationFragment();
+                    fragment.setName(ast.newSimpleName(parameter.name()));
+                    org.eclipse.jdt.core.dom.Expression initializer;
+                    if (parameter.sourceType().equals(SOURCE_EVENT_BUS)) {
+                        var call = ast.newMethodInvocation();
+                        call.setExpression(ast.newSimpleName(contextName));
+                        call.setName(ast.newSimpleName("getModEventBus"));
+                        initializer = call;
+                    } else {
+                        initializer = ast.newName("FMLEnvironment.dist");
+                        needsEnvironmentImport[0] = true;
+                    }
+                    fragment.setInitializer(initializer);
+                    VariableDeclarationStatement local = ast.newVariableDeclarationStatement(fragment);
+                    local.setType((org.eclipse.jdt.core.dom.Type) ASTNode.copySubtree(ast, parameter.typeNode()));
+                    if (parameter.isFinal()) {
+                        local.modifiers().add(ast.newModifier(Modifier.ModifierKeyword.FINAL_KEYWORD));
+                    }
+                    statements.insertFirst(local, null);
+                }
+
+                applied.add("MC1211_FORGE1201_MOD_CONSTRUCTOR_CONTEXT at line "
+                        + unit.getLineNumber(constructor.getStartPosition())
+                        + ": injected " + injected.stream().map(InjectedParameter::sourceType).toList()
+                        + " -> " + TARGET_CONTEXT);
+                return true;
+            }
+        });
+
+        if (needsContextImport[0]) {
+            addImport(unit, rewrite, ast, TARGET_CONTEXT);
+        }
+        if (needsEnvironmentImport[0]) {
+            addImport(unit, rewrite, ast, TARGET_ENVIRONMENT);
+        }
+
+        return new Result(List.copyOf(applied), List.copyOf(unresolved));
+    }
+
+    private static InjectedParameter resolveParameter(String typeName, CompilationUnit unit) {
+        if (typeName.equals("IEventBus") && hasImport(unit, SOURCE_EVENT_BUS)) {
+            return new InjectedParameter(SOURCE_EVENT_BUS, null, "", false);
+        }
+        if (typeName.equals(SOURCE_EVENT_BUS)) {
+            return new InjectedParameter(SOURCE_EVENT_BUS, null, "", false);
+        }
+        if (typeName.equals("Dist") && hasImport(unit, SOURCE_DIST)) {
+            return new InjectedParameter(SOURCE_DIST, null, "", false);
+        }
+        if (typeName.equals(SOURCE_DIST)) {
+            return new InjectedParameter(SOURCE_DIST, null, "", false);
+        }
+        return null;
+    }
+
+    private static boolean isModType(TypeDeclaration type, CompilationUnit unit) {
+        for (Object value : type.modifiers()) {
+            if (!(value instanceof Annotation annotation)) {
+                continue;
+            }
+            String name = annotation.getTypeName().getFullyQualifiedName();
+            if (name.equals(SOURCE_MOD) || name.equals("Mod") && hasImport(unit, SOURCE_MOD)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String uniqueContextName(TypeDeclaration type, MethodDeclaration constructor) {
+        Set<String> identifiers = new HashSet<>();
+        type.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(org.eclipse.jdt.core.dom.SimpleName node) {
+                identifiers.add(node.getIdentifier());
+                return true;
+            }
+        });
+        constructor.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(org.eclipse.jdt.core.dom.SimpleName node) {
+                identifiers.add(node.getIdentifier());
+                return true;
+            }
+        });
+        String candidate = "oneofModContext";
+        int suffix = 1;
+        while (identifiers.contains(candidate)) {
+            candidate = "oneofModContext" + suffix++;
+        }
+        return candidate;
+    }
+
+    private static boolean hasImport(CompilationUnit unit, String expected) {
+        for (Object value : unit.imports()) {
+            ImportDeclaration declaration = (ImportDeclaration) value;
+            if (!declaration.isStatic() && !declaration.isOnDemand()
+                    && declaration.getName().getFullyQualifiedName().equals(expected)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void addImport(
+            CompilationUnit unit,
+            ASTRewrite rewrite,
+            AST ast,
+            String importName
+    ) {
+        if (hasImport(unit, importName)) {
+            return;
+        }
+        ImportDeclaration declaration = ast.newImportDeclaration();
+        declaration.setName(ast.newName(importName));
+        rewrite.getListRewrite(unit, CompilationUnit.IMPORTS_PROPERTY).insertLast(declaration, null);
+    }
+
+    private static void addUnique(List<String> values, String value) {
+        if (!values.contains(value)) {
+            values.add(value);
+        }
+    }
+
+    private record InjectedParameter(
+            String sourceType,
+            ASTNode typeNode,
+            String name,
+            boolean isFinal
+    ) {
+        InjectedParameter withName(String name, boolean isFinal) {
+            return new InjectedParameter(sourceType, typeNode, name, isFinal);
+        }
+    }
+
+    record Result(List<String> appliedMappings, List<String> unresolvedApis) {
+        Result {
+            appliedMappings = List.copyOf(appliedMappings);
+            unresolvedApis = List.copyOf(unresolvedApis);
+        }
+    }
+}
