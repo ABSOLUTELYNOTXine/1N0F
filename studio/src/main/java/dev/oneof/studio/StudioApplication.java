@@ -639,6 +639,7 @@ public final class StudioApplication extends JFrame {
         actions.setOpaque(false);
         copyReportButton.addActionListener(event -> copyReport());
         openReportButton.addActionListener(event -> openReportFile());
+        copyReportButton.setEnabled(false);
         openReportButton.setEnabled(false);
         actions.add(copyReportButton);
         actions.add(openReportButton);
@@ -963,7 +964,6 @@ public final class StudioApplication extends JFrame {
             showPage("findings");
             statusLabel.setText("COPY NOT CREATED  ·  SELECT AN ITEM IN ANALYSIS TO SEE WHY");
             return;
-            return;
         }
 
         Path defaultParent = project.getParent() == null ? project : project.getParent();
@@ -1080,6 +1080,7 @@ public final class StudioApplication extends JFrame {
         updateFindingInspector(null);
         updateFileInspector(null);
         lastReportPath = null;
+        copyReportButton.setEnabled(false);
         openReportButton.setEnabled(false);
         findingsFilterField.setText("");
         filesFilterField.setText("");
@@ -1161,8 +1162,8 @@ public final class StudioApplication extends JFrame {
     private static String statusText(MigrationFinding.Severity severity) {
         return switch (severity) {
             case BLOCKER -> "Stops copy";
-            case WARNING -> "Review";
-            case INFO -> "Info";
+            case WARNING -> "Review · copy allowed";
+            case INFO -> "Info · copy allowed";
         };
     }
 
@@ -1180,10 +1181,10 @@ public final class StudioApplication extends JFrame {
         report.append("FINDINGS\n");
         report.append("────────────────────────────────────────\n\n");
         if (plan.findings().isEmpty()) {
-            report.append("No configured blockers or warnings were found.\n");
+            report.append("No issues matched the current migration profile. This is not proof of build or gameplay compatibility.\n");
         } else {
             for (MigrationFinding finding : plan.findings()) {
-                report.append(finding.severity()).append("  ").append(finding.code()).append('\n');
+                report.append(statusText(finding.severity())).append("  ").append(findingTableSummary(finding)).append('\n');
                 if (!finding.relativePath().isBlank()) {
                     report.append("  ").append(finding.relativePath()).append('\n');
                 }
@@ -1196,6 +1197,7 @@ public final class StudioApplication extends JFrame {
         }
         report.append("\nA clean plan is not proof of build, runtime, or gameplay parity.");
         lastReportPath = null;
+        copyReportButton.setEnabled(true);
         openReportButton.setEnabled(false);
         activityArea.setText(report.toString());
         activityArea.setCaretPosition(0);
@@ -1224,6 +1226,7 @@ public final class StudioApplication extends JFrame {
         report.append("REPORT      ").append(result.output().resolve("1N0F-MIGRATION-REPORT.md")).append("\n\n");
         report.append("Validation level: TRANSFORMED. Build, startup, and gameplay parity have not been validated.");
         lastReportPath = result.output().resolve("1N0F-MIGRATION-REPORT.md");
+        copyReportButton.setEnabled(true);
         openReportButton.setEnabled(Files.isRegularFile(lastReportPath));
         activityArea.setText(report.toString());
         activityArea.setCaretPosition(0);
