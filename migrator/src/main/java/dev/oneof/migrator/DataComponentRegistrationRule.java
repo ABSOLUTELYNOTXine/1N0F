@@ -143,7 +143,7 @@ final class DataComponentRegistrationRule {
                                     : parent instanceof VariableDeclarationExpression expression
                                     ? expression.getType()
                                     : null;
-                            matches[0] = declaredType != null
+                            matches[0] = declaredType != null && !declaredType.toString().equals("var")
                                     ? isDataComponentsType(declaredType, unit)
                                     : isDataComponentsFactory(node.getInitializer(), unit);
                             return false;
@@ -232,8 +232,14 @@ final class DataComponentRegistrationRule {
     private static boolean hasImport(CompilationUnit unit, String expected) {
         for (Object value : unit.imports()) {
             ImportDeclaration declaration = (ImportDeclaration) value;
-            if (!declaration.isStatic() && !declaration.isOnDemand()
-                    && declaration.getName().getFullyQualifiedName().equals(expected)) {
+            if (declaration.isStatic()) {
+                continue;
+            }
+            String importedName = declaration.getName().getFullyQualifiedName();
+            if (!declaration.isOnDemand() && importedName.equals(expected)
+                    || declaration.isOnDemand()
+                    && (expected.equals(SOURCE_DEFERRED_REGISTER) && importedName.equals(REGISTRATION_PACKAGE)
+                    || expected.equals(SOURCE_DATA_COMPONENTS) && importedName.equals(SOURCE_DEFERRED_REGISTER))) {
                 return true;
             }
         }
@@ -243,8 +249,12 @@ final class DataComponentRegistrationRule {
     private static boolean hasStaticImport(CompilationUnit unit, String expected) {
         for (Object value : unit.imports()) {
             ImportDeclaration declaration = (ImportDeclaration) value;
-            if (declaration.isStatic() && !declaration.isOnDemand()
-                    && declaration.getName().getFullyQualifiedName().equals(expected)) {
+            if (!declaration.isStatic()) {
+                continue;
+            }
+            String importedName = declaration.getName().getFullyQualifiedName();
+            if (!declaration.isOnDemand() && importedName.equals(expected)
+                    || declaration.isOnDemand() && expected.startsWith(importedName + ".")) {
                 return true;
             }
         }
