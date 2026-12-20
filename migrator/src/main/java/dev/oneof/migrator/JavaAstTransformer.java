@@ -86,12 +86,13 @@ public final class JavaAstTransformer {
         NetworkPayloadRule.Result networkPayloadResult =
                 new NetworkPayloadRule().apply(unit, profile);
         unresolvedApis.addAll(networkPayloadResult.unresolvedApis());
-        DataComponentUsageRule.Result dataComponentResult =
-                new DataComponentUsageRule().apply(unit, profile);
-        unresolvedApis.addAll(dataComponentResult.unresolvedApis());
         DataComponentRegistrationRule.Result dataComponentRegistrationResult =
                 new DataComponentRegistrationRule().apply(unit, profile);
         unresolvedApis.addAll(dataComponentRegistrationResult.unresolvedApis());
+        DataComponentUsageRule.Result dataComponentResult =
+                new DataComponentUsageRule().apply(
+                        unit, profile, dataComponentRegistrationResult.registrations());
+        unresolvedApis.addAll(dataComponentResult.unresolvedApis());
         ModConstructorContextRule.Result constructorResult =
                 new ModConstructorContextRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(constructorResult.appliedMappings());
