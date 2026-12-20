@@ -139,7 +139,10 @@ public final class ProjectLayoutSelector {
 
         if (module.buildFiles().contains(file.relativePath())
                 || moduleRelative.equals("gradle.properties")) {
-            return manualInput(module, moduleRelative);
+            return new Destination(
+                    join("1N0F-MANUAL-INPUTS/build", safeModuleName(module), moduleRelative),
+                    false
+            );
         }
 
         String lower = moduleRelative.toLowerCase(Locale.ROOT);
