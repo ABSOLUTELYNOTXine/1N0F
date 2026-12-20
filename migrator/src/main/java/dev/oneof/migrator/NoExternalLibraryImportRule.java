@@ -245,10 +245,6 @@ final class NoExternalLibraryImportRule {
         if (unhandledReferences < 0) {
             unhandledReferences = serviceReferences.size();
         }
-        if (!supportedCalls.isEmpty()) {
-            ensurePlatformImport(unit, rewrite, ast);
-        }
-
         if (unhandledReferences == 0) {
             boolean targetImportAlreadyExists = hasImport(unit, ST_PLATFORM_TARGET);
             if (supportedCalls.isEmpty() || targetImportAlreadyExists) {
@@ -262,6 +258,9 @@ final class NoExternalLibraryImportRule {
                 );
             }
         } else {
+            if (!supportedCalls.isEmpty()) {
+                ensurePlatformImport(unit, rewrite, ast);
+            }
             List<String> reasons = new ArrayList<>(unsupportedCalls);
             if (unhandledReferences > unsupportedCalls.size()) {
                 reasons.add("other NLServices fields or methods (" + unhandledReferences
