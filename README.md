@@ -86,7 +86,7 @@ Launch the CLI:
 
     .\cli\bin/cli.bat profiles
 
-Studio uses a macOS-inspired dark desktop workspace with a compact project row: Browse, Clear, Analyze, and Create copy. Choosing a folder or dropping one onto the application starts analysis automatically; Clear resets the path and all project results. The four tabs are Issues, Files, Compatibility, and Report. Select a finding or file to inspect it. Search filters results as you type; double-click a file to open it, or copy its full path. Reports can be copied, and a generated migration report can be opened after a copy is created. Rounded surfaces clip their contents, so tables and viewports do not leave square corners. Your original source folder is never modified. A compiled JAR is not a substitute for source code and is not a separate migration mode.
+Studio uses a macOS-inspired Onyx desktop workspace. Drop a project folder or choose it with Browse, then press Port project. That single action scans, plans, and attempts a strict migration; there is no separate Analyze or Create copy step. The output is created beside the source in a new folder, with a numeric suffix when a previous output already exists. Blockers are shown with their source location and next action. Successful copies expose Open output, Open report, and Copy report. Only buttons have rounded corners; all other interface surfaces are square. The source folder is never modified. A compiled JAR is not a substitute for source code and is not a separate migration mode.
 
 ## First profile limits
 
