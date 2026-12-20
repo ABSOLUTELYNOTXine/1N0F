@@ -824,6 +824,79 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void mapsRegisterEventAndModBusBaseTypesWithoutChangingRegistrationCalls() {
+        MigrationProfile profile = registryProfile(List.of(
+                new SymbolMapping(
+                        "net.neoforged.bus.api.Event",
+                        "net.minecraftforge.eventbus.api.Event",
+                        "CONSERVATIVE",
+                        "Exact event base class."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.bus.api.EventPriority",
+                        "net.minecraftforge.eventbus.api.EventPriority",
+                        "CONSERVATIVE",
+                        "Exact event priority enum."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.fml.event.IModBusEvent",
+                        "net.minecraftforge.fml.event.IModBusEvent",
+                        "CONSERVATIVE",
+                        "Exact mod bus marker."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.neoforge.registries.RegisterEvent",
+                        "net.minecraftforge.registries.RegisterEvent",
+                        "CONSERVATIVE",
+                        "Matching RegisterEvent overloads."
+                )
+        ));
+        String source = """
+                package example;
+                import java.util.function.Supplier;
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.resources.ResourceLocation;
+                import net.minecraft.world.level.block.Block;
+                import net.neoforged.bus.api.Event;
+                import net.neoforged.bus.api.EventPriority;
+                import net.neoforged.fml.event.IModBusEvent;
+                import net.neoforged.neoforge.registries.RegisterEvent;
+
+                final class Example extends Event implements IModBusEvent {
+                    EventPriority priority() {
+                        return EventPriority.HIGH;
+                    }
+
+                    void register(RegisterEvent event, Supplier<Block> block) {
+                        event.register(
+                                Registries.BLOCK,
+                                ResourceLocation.fromNamespaceAndPath("example", "test"),
+                                block
+                        );
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains(
+                "import net.minecraftforge.registries.RegisterEvent;"));
+        assertTrue(result.source().contains(
+                "import net.minecraftforge.fml.event.IModBusEvent;"));
+        assertTrue(result.source().contains(
+                "import net.minecraftforge.eventbus.api.Event;"));
+        assertTrue(result.source().contains(
+                "import net.minecraftforge.eventbus.api.EventPriority;"));
+        assertTrue(result.source().contains(
+                "event.register(\\n                Registries.BLOCK,"));
+        assertTrue(result.source().contains(
+                "ResourceLocation.fromNamespaceAndPath(\\"example\\", \\"test\\")"));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void mapsExactVanillaDeferredRegistersToForgeRegistries() {
         MigrationProfile profile = registryProfile(List.of(new SymbolMapping(
                 "net.neoforged.neoforge.registries.DeferredRegister",
