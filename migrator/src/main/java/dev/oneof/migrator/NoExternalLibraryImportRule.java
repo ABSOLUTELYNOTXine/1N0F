@@ -34,20 +34,26 @@ final class NoExternalLibraryImportRule {
     static final String NL_PARTICLE_RENDER_TYPES_OUTPUT_PATH =
             "src/main/java/dev/oneof/generated/compat/nexuslib/NLParticleRenderTypes.java";
 
-    record Result(List<String> unresolvedImports, List<String> appliedMappings) {
+    record Result(
+            List<String> unresolvedImports,
+            List<String> appliedMappings,
+            List<String> handledImports
+    ) {
         Result {
             unresolvedImports = List.copyOf(unresolvedImports);
             appliedMappings = List.copyOf(appliedMappings);
+            handledImports = List.copyOf(handledImports);
         }
     }
 
     Result apply(CompilationUnit unit, MigrationProfile profile, ASTRewrite rewrite) {
         if (profile.forgeBuild() == null || !profile.forgeBuild().noExternalLibraries()) {
-            return new Result(List.of(), List.of());
+            return new Result(List.of(), List.of(), List.of());
         }
 
         List<String> unresolved = new ArrayList<>();
         List<String> applied = new ArrayList<>();
+        List<String> handled = new ArrayList<>();
         AST ast = unit.getAST();
 
         for (Object value : unit.imports()) {
@@ -77,6 +83,7 @@ final class NoExternalLibraryImportRule {
                 );
                 applied.add(NL_MATH_MAPPING
                         + " -> generated local implementation of the used berp(float, float, float, float) helper");
+                handled.add(importedName);
                 continue;
             }
 
@@ -94,6 +101,7 @@ final class NoExternalLibraryImportRule {
                 );
                 applied.add(NL_PARTICLE_RENDER_TYPES_MAPPING
                         + " -> generated local translucent cloud particle render type");
+                handled.add(importedName);
                 continue;
             }
 
@@ -101,7 +109,7 @@ final class NoExternalLibraryImportRule {
                     + " has no verified no-library replacement in the selected migration profile.");
         }
 
-        return new Result(unresolved, applied);
+        return new Result(unresolved, applied, handled);
     }
 
     static String nlMathSource() {
