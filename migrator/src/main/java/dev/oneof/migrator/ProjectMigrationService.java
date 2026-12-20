@@ -56,6 +56,9 @@ public final class ProjectMigrationService {
 
     public MigrationPlan plan(ProjectSnapshot snapshot, MigrationProfile profile) throws IOException {
         ProjectLayoutSelector.Selection selection = layoutSelector.select(snapshot, profile.projectLayout());
+        if (!profile.projectLayout().roleBased() && profile.forgeBuild() != null) {
+            selection = preserveSingleProjectBuildInputs(selection);
+        }
         ForgeBuildGenerator.BuildPlan buildPlan = forgeBuildGenerator.plan(snapshot, selection, profile);
         return plan(snapshot, profile, selection, buildPlan);
     }
@@ -219,6 +222,9 @@ public final class ProjectMigrationService {
 
         ProjectSnapshot snapshot = scanner.scan(sourceRoot);
         ProjectLayoutSelector.Selection selection = layoutSelector.select(snapshot, profile.projectLayout());
+        if (!profile.projectLayout().roleBased() && profile.forgeBuild() != null) {
+            selection = preserveSingleProjectBuildInputs(selection);
+        }
         ForgeBuildGenerator.BuildPlan buildPlan = forgeBuildGenerator.plan(snapshot, selection, profile);
         MigrationPlan plan = plan(snapshot, profile, selection, buildPlan);
         if (!allowManualGates && plan.blockerCount() > 0) {
@@ -239,7 +245,7 @@ public final class ProjectMigrationService {
         List<MigrationFinding> findings = new ArrayList<>(plan.findings());
 
         try {
-            if (profile.projectLayout().roleBased()) {
+            if (profile.projectLayout().roleBased() || profile.forgeBuild() != null) {
                 copySelectedFiles(sourceRoot, staging, selection);
             } else {
                 copyProject(sourceRoot, staging);
@@ -303,6 +309,51 @@ public final class ProjectMigrationService {
         }
     }
 
+    private static ProjectLayoutSelector.Selection preserveSingleProjectBuildInputs(
+            ProjectLayoutSelector.Selection selection
+    ) {
+        List<ProjectLayoutSelector.SelectedFile> files = selection.files().stream()
+                .map(selected -> {
+                    String sourcePath = selected.sourceFile().relativePath().replace('\\', '/');
+                    if (!isBuildModelInput(sourcePath)) {
+                        return selected;
+                    }
+                    return new ProjectLayoutSelector.SelectedFile(
+                            selected.sourceFile(),
+                            "1N0F-MANUAL-INPUTS/build/root/" + sourcePath,
+                            false
+                    );
+                })
+                .toList();
+        return new ProjectLayoutSelector.Selection(
+                files,
+                selection.sourceModules(),
+                selection.omittedModules(),
+                selection.findings()
+        );
+    }
+
+    private static boolean isBuildModelInput(String relativePath) {
+        String normalized = relativePath.replace('\\', '/');
+        String lower = normalized.toLowerCase(java.util.Locale.ROOT);
+        if (lower.startsWith("src/") && lower.contains("/resources/")) {
+            return false;
+        }
+        if (lower.equals("buildsrc") || lower.startsWith("buildsrc/")) {
+            return true;
+        }
+        if (lower.equals("gradle") || lower.startsWith("gradle/") || lower.contains("/gradle/")) {
+            return true;
+        }
+        String name = lower.substring(lower.lastIndexOf('/') + 1);
+        if (name.equals("build.gradle") || name.equals("build.gradle.kts")
+                || name.equals("settings.gradle") || name.equals("settings.gradle.kts")
+                || name.equals("gradle.properties")) {
+            return true;
+        }
+        return !lower.contains("/") && (name.equals("gradlew") || name.equals("gradlew.bat"));
+    }
+
     private static void copyProject(Path source, Path target) throws IOException {
         Files.walkFileTree(source, new SimpleFileVisitor<>() {
             @Override
@@ -353,6 +404,10 @@ public final class ProjectMigrationService {
         } else {
             report.append("ForgeGradle build files and target mods.toml were generated from the profile.\n");
             report.append("- Generated wrapper, settings.gradle, build.gradle, gradle.properties and META-INF/mods.toml.\n");
+            if (selection.files().stream().anyMatch(
+                    item -> item.outputPath().startsWith("1N0F-MANUAL-INPUTS/build/root/"))) {
+                report.append("- Original source Gradle files and build logic are preserved under \`1N0F-MANUAL-INPUTS/build/root/\`.\n");
+            }
             report.append("- External source dependencies still require explicit target approval when listed as blockers.\n\n");
         }
         report.append("## Transformations\n\n");
