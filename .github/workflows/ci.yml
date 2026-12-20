@@ -167,12 +167,14 @@ jobs:
           Copy-Item $template $source -Force
 
           @'
-          plugins.withId('java') {
-              tasks.register('compileDataComponentNbtAdapter', JavaCompile) {
-                  source files("$rootDir/build/adapter-check/src/main/java/oneof/generated/DataComponentNbt.java")
-                  classpath = sourceSets.main.compileClasspath
-                  destinationDirectory = layout.buildDirectory.dir("adapter-check/classes")
-                  options.release = 17
+          gradle.projectsEvaluated {
+              def targetProject = gradle.rootProject
+              def mainSourceSet = targetProject.extensions.getByName('sourceSets').getByName('main')
+              targetProject.tasks.register('compileDataComponentNbtAdapter', org.gradle.api.tasks.compile.JavaCompile) {
+                  source(targetProject.file('build/adapter-check/src/main/java/oneof/generated/DataComponentNbt.java'))
+                  classpath = mainSourceSet.compileClasspath
+                  destinationDirectory.set(targetProject.layout.buildDirectory.dir('adapter-check/classes'))
+                  options.release.set(17)
                   options.encoding = 'UTF-8'
               }
           }
