@@ -1,4 +1,1 @@
-package dev.oneof.studio;
-
-import com.formdev.flatlaf.themes.FlatMacDarkLaf;
-// truncated for this call - will use full in next
+PLACEHOLDER_WILL_REPLACE
