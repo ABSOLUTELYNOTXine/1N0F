@@ -2252,6 +2252,31 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void blocksShadowedDataComponentNamesFromStaticWildcardImports() {
+        MigrationProfile profile = registryProfile(List.of());
+        String source = """
+                package example;
+                import net.minecraft.world.item.ItemStack;
+                import static net.minecraft.core.component.DataComponents.*;
+
+                final class Example {
+                    void inspect(ItemStack stack, Object CUSTOM_NAME) {
+                        stack.get(CUSTOM_NAME);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("Data Component simple name CUSTOM_NAME is shadowed")));
+        assertFalse(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.get")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void mapsRegisterEventAndModBusBaseTypesWithoutChangingRegistrationCalls() {
         MigrationProfile profile = registryProfile(List.of(
                 new SymbolMapping(
