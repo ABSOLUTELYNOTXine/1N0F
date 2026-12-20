@@ -1234,9 +1234,6 @@ public final class ForgeBuildGenerator {
             }
         }
         report.append("\nUnmapped mod IDs and unapproved Maven coordinates remain migration blockers.\n");
-        if (plan.approvedDependencies().isEmpty()) {
-            report.append("No external library coordinates are added to the generated Forge build.\n");
-        }
         return report.toString();
     }
 

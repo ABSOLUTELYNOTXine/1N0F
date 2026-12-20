@@ -33,6 +33,33 @@ class ProfileLoaderTest {
     }
 
     @Test
+    void rejectsTargetMavenDependenciesInNoExternalLibrariesProfiles() {
+        String json = withDependencies("""
+                [{
+                  "groupId": "org.example",
+                  "artifactId": "unwanted-library",
+                  "version": "1.0.0",
+                  "configuration": "implementation"
+                }]
+                """).replace(
+                "\"forgeBuild\": {",
+                "\"forgeBuild\": { \"noExternalLibraries\": true,");
+        assertThrows(IllegalArgumentException.class, () -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void rejectsUnsafeOptionalIntegrationSourcePaths() {
+        String json = profile("gradle.properties").replace(
+                "\"forgeBuild\": {",
+                "\"projectLayout\": {\"roleBased\": true, \"sourceModuleRoles\":[\"COMMON\"], "
+                        + "\"excludedOptionalSourcePaths\":[\"../outside\"]},\n"
+                        + "\"forgeBuild\": {");
+        assertThrows(IllegalArgumentException.class, () -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
     void acceptsNormalizedRelativeGradlePropertiesPaths() {
         String json = profile("shared/gradle.properties");
 

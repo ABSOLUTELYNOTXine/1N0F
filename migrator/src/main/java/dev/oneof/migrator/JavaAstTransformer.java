@@ -282,6 +282,14 @@ public final class JavaAstTransformer {
             }
         });
 
+        NoExternalLibraryImportRule.Result noExternalLibraryResult =
+                new NoExternalLibraryImportRule().apply(unit, profile);
+        for (String unresolvedImport : noExternalLibraryResult.unresolvedImports()) {
+            if (!unresolvedImports.contains(unresolvedImport)) {
+                unresolvedImports.add(unresolvedImport);
+            }
+        }
+
         List<String> gateMatches = new ArrayList<>();
         Set<String> identifiers = new HashSet<>();
         unit.accept(new ASTVisitor() {

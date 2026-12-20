@@ -91,6 +91,48 @@ class ProjectMigrationServiceTest {
         );
     }
 
+    private MigrationProfile noExternalLibraryProfile(List<String> optionalPaths, List<String> excludedCoordinates) {
+        MigrationProfile base = multiModuleProfile();
+        ForgeBuildProfile sourceBuild = multiModuleForgeProfile().forgeBuild();
+        ProjectLayoutProfile sourceLayout = base.projectLayout();
+        ProjectLayoutProfile layout = new ProjectLayoutProfile(
+                sourceLayout.roleBased(),
+                sourceLayout.sourceModuleRoles(),
+                sourceLayout.requiredSourceModuleRoles(),
+                sourceLayout.excludedModuleRoles(),
+                sourceLayout.referenceModuleRoles(),
+                sourceLayout.sourceSets(),
+                sourceLayout.generatedResourceRoots(),
+                sourceLayout.javaDestination(),
+                sourceLayout.resourceDestination(),
+                sourceLayout.manualResourcePaths(),
+                optionalPaths
+        );
+        ForgeBuildProfile build = new ForgeBuildProfile(
+                sourceBuild.gradleVersion(),
+                sourceBuild.forgeGradlePluginVersion(),
+                sourceBuild.forgeVersion(),
+                sourceBuild.mappingChannel(),
+                sourceBuild.mappingVersion(),
+                sourceBuild.minecraftVersionRange(),
+                sourceBuild.forgeVersionRange(),
+                sourceBuild.loaderVersionRange(),
+                sourceBuild.modVersionOverride(),
+                List.of(),
+                sourceBuild.metadataPropertyPaths(),
+                sourceBuild.dependencyCatalogPaths(),
+                List.of(),
+                List.of(),
+                true,
+                excludedCoordinates
+        );
+        return new MigrationProfile(
+                base.id(), base.name(), base.source(), base.target(),
+                base.javaSource(), base.javaTarget(), base.symbolMappings(), base.manualGates(),
+                layout, build
+        );
+    }
+
     private MigrationProfile multiModuleForgeProfile() {
         return multiModuleForgeProfile(List.of("gradle.properties"));
     }
@@ -313,6 +355,74 @@ class ProjectMigrationServiceTest {
         String dependencyReport = Files.readString(output.resolve("1N0F-DEPENDENCIES.md"));
         assertTrue(dependencyReport.contains(
                 "curse.maven:jei-238222:7420587 -> curse.maven:jei-238222:7391695 [PROFILE_MAPPING]"));
+    }
+
+    @Test
+    void noLibraryProfileExcludesOptionalIntegrationsButDoesNotHideCoreLibraryImports() throws Exception {
+        Path source = createMixedLoaderProject();
+        Path jeiSource = source.resolve("common/src/main/java/example/compat/jei/JeiIntegration.java");
+        Path sodiumSource = source.resolve("neoforge/src/main/java/example/mixin/sodium/SodiumIntegration.java");
+        Path nexusSource = source.resolve("common/src/main/java/example/NexusLibUsage.java");
+        Files.createDirectories(jeiSource.getParent());
+        Files.createDirectories(sodiumSource.getParent());
+        Files.createDirectories(nexusSource.getParent());
+        Files.writeString(jeiSource, "package example.compat.jei; final class JeiIntegration {}");
+        Files.writeString(sodiumSource, "package example.mixin.sodium; final class SodiumIntegration {}");
+        Files.writeString(nexusSource, """
+                package example;
+                import net.hecco.nexuslib.platform.NLServices;
+                final class NexusLibUsage {
+                    Object services() { return NLServices.PLATFORM; }
+                }
+                """);
+
+        Files.writeString(source.resolve("common/build.gradle"),
+                Files.readString(source.resolve("common/build.gradle"))
+                        + "\ndependencies { compileOnlyApi('curse.maven:jei-238222:7420587') }\n");
+        Files.writeString(source.resolve("neoforge/build.gradle"),
+                Files.readString(source.resolve("neoforge/build.gradle"))
+                        + "\ndependencies { compileOnly('curse.maven:sodium-394468:6382651') }\n");
+
+        MigrationProfile noLib = noExternalLibraryProfile(
+                List.of(
+                        "common/src/main/java/example/compat/jei",
+                        "neoforge/src/main/java/example/mixin/sodium"
+                ),
+                List.of("curse.maven:jei-238222:7420587", "curse.maven:sodium-394468:6382651")
+        );
+
+        ProjectMigrationService service = new ProjectMigrationService();
+        MigrationPlan plan = service.plan(source, noLib);
+
+        assertFalse(plan.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_DEPENDENCY_REQUIRES_TARGET_MAPPING")
+                        && (item.symbol().contains("jei-238222") || item.symbol().contains("sodium-394468"))));
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("OPTIONAL_SOURCE_LIBRARY_EXCLUDED")
+                        && item.symbol().contains("jei-238222")));
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("OPTIONAL_SOURCE_LIBRARY_EXCLUDED")
+                        && item.symbol().contains("sodium-394468")));
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("OPTIONAL_INTEGRATION_EXCLUDED")
+                        && item.relativePath().endsWith("JeiIntegration.java")));
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("OPTIONAL_INTEGRATION_EXCLUDED")
+                        && item.relativePath().endsWith("SodiumIntegration.java")));
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("UNKNOWN_SOURCE_IMPORT")
+                        && item.symbol().contains("net.hecco.nexuslib.platform.NLServices")));
+
+        Path output = temporaryDirectory.resolve("no-library-output");
+        service.migrate(source, output, noLib, true);
+        String build = Files.readString(output.resolve("build.gradle"));
+        assertFalse(build.contains("curse.maven"));
+        assertFalse(Files.exists(output.resolve("src/main/java/example/compat/jei/JeiIntegration.java")));
+        assertFalse(Files.exists(output.resolve("src/main/java/example/mixin/sodium/SodiumIntegration.java")));
+        String dependencies = Files.readString(output.resolve("1N0F-DEPENDENCIES.md"));
+        assertTrue(dependencies.contains("NO_LIB_POLICY"));
+        assertFalse(dependencies.contains("curse.maven:jei-238222:7391695"));
+        assertFalse(dependencies.contains("curse.maven:sodium-394468"));
     }
 
     @Test
