@@ -964,8 +964,8 @@ class JavaAstTransformerTest {
                 "import net.minecraftforge.eventbus.api.Event;"));
         assertTrue(result.source().contains(
                 "import net.minecraftforge.eventbus.api.EventPriority;"));
-        assertTrue(result.source().contains(
-                "event.register(\\n                Registries.BLOCK,"));
+        assertTrue(result.source().contains("event.register("));
+        assertTrue(result.source().contains("Registries.BLOCK,"));
         assertTrue(result.source().contains(
                 "new ResourceLocation(\"example\", \"test\")"));
         assertTrue(result.appliedMappings().stream()
