@@ -222,7 +222,7 @@ jobs:
               "",
               "Result: **PASSED**",
               "",
-              "Command: `gradlew.bat compileJava --no-daemon --stacktrace`",
+              'Command: gradlew.bat compileJava --no-daemon --stacktrace',
               "Environment: Windows, Java 17, Forge 47.4.28 target profile."
             ) | Set-Content -Path $status -Encoding UTF8
             Write-Host "Generated Subterrous Java sources compiled against the Forge 1.20.1 target."
@@ -233,9 +233,9 @@ jobs:
             @(
               "# Generated Subterrous source compilation",
               "",
-              "Result: **FAILED** (diagnostic gate; this step is non-blocking while migration rules are incomplete)",
+              "Result: **FAILED**; the generated Java source set is not BUILT until these diagnostics are resolved.",
               "",
-              "Command: `gradlew.bat compileJava --no-daemon --stacktrace`",
+              'Command: gradlew.bat compileJava --no-daemon --stacktrace',
               "Exit code: $compileExitCode",
               "Environment: Windows, Java 17, Forge 47.4.28 target profile.",
               "",
@@ -245,7 +245,7 @@ jobs:
               $diagnostics,
               ' ```',
               "",
-              "Full output: `subterrous-generated-compile.log`"
+              'Full output: subterrous-generated-compile.log'
             ) | Set-Content -Path $status -Encoding UTF8
             Write-Host "::warning title=Generated Subterrous compile failed::See subterrous-generated-compile.log artifact for compiler diagnostics."
             throw "The generated Subterrous Java source set does not compile yet. Diagnostic log was retained."
