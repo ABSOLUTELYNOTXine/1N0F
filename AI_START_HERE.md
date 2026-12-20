@@ -86,6 +86,8 @@ The exact Forge patch is selected per project profile. Do not invent version com
 - cli: scan, plan, migrate, profiles
 - studio: Swing + FlatLaf macOS-style desktop workbench
 
+The required output of a completed Forge migration is a target mod JAR, not merely a folder containing rewritten source. The generated project must run `clean build` with the exact target JDK, pass ForgeGradle `reobfJar`, and yield one verified JAR containing `META-INF/mods.toml` and compiled classes. Source transformation, Gradle configuration, JAR build, and in-game/runtime verification are separate result levels.
+
 ## Definition of done for a migration
 
 A migration is not complete merely because a transformed copy exists. It must have:

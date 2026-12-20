@@ -133,6 +133,15 @@
 - [ ] Let strategy providers consume planner ordering and project-specific execution plans
 - [ ] Persist versioned model weights and training provenance
 
+## 0.9 Target JAR as the migration output
+
+- [x] Generate the no-external-libraries target profile and optional integration exclusions
+- [x] Keep unreplaced NexusLib API calls as explicit blockers
+- [x] Add a CI stage that runs Gradle clean build and validates the reobfuscated mod archive
+- [ ] Add automatic JDK 17 discovery and target JAR build to CLI and Studio
+- [ ] Pass the full Subterrous compile and produce a verified Forge mod JAR
+- [ ] Run client/server startup and gameplay regression checks
+
 ## 1.0
 
 A profile is release-ready only when its documented feature coverage is backed by fixtures, target builds, runtime tests, and project-specific regression evidence.
