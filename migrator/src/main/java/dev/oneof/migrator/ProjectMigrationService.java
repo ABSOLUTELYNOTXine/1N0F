@@ -118,6 +118,15 @@ public final class ProjectMigrationService {
                             symbol
                     )));
                 }
+                if (!result.unresolvedApis().isEmpty()) {
+                    result.unresolvedApis().forEach(symbol -> findings.add(new MigrationFinding(
+                            MigrationFinding.Severity.BLOCKER,
+                            "UNKNOWN_SOURCE_API",
+                            "No verified target API mapping exists for this source-loader registry.",
+                            file.relativePath(),
+                            symbol
+                    )));
+                }
                 if (!result.gateMatches().isEmpty()) {
                     result.gateMatches().forEach(match -> findings.add(new MigrationFinding(
                             MigrationFinding.Severity.BLOCKER,
