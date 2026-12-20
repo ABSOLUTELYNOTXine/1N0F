@@ -473,6 +473,7 @@ public final class StudioApplication extends JFrame {
         actions.add(openFindingFileButton);
         actions.add(copyFindingPathButton);
         panel.add(actions, BorderLayout.SOUTH);
+        updateFindingInspector(null);
         return panel;
     }
 
@@ -542,6 +543,7 @@ public final class StudioApplication extends JFrame {
         actions.add(openSelectedFileButton);
         actions.add(copySelectedFilePathButton);
         panel.add(actions, BorderLayout.SOUTH);
+        updateFileInspector(null);
         return panel;
     }
 
@@ -609,6 +611,7 @@ public final class StudioApplication extends JFrame {
         panel.setPreferredSize(new Dimension(340, 0));
         panel.setLayout(new BorderLayout(0, 12));
         panel.add(ruleTitleLabel, BorderLayout.NORTH);
+        setDetailText(ruleDetailArea, "Choose a verified mapping or a manual-review item to see what it does, why it exists, and what work it requires.");
         JScrollPane scroll = new JScrollPane(ruleDetailArea);
         scroll.setBorder(null);
         scroll.setOpaque(false);
@@ -690,17 +693,26 @@ public final class StudioApplication extends JFrame {
         if (!selected) {
             findingStatusLabel.setText(lastPlan == null ? "WAITING FOR ANALYSIS" : "NO MATCHES");
             findingStatusLabel.setForeground(SECONDARY);
-            findingTitleLabel.setText(lastPlan == null ? "Select a project to begin" : "No issues matched");
+            boolean filtered = !findingsFilterField.getText().isBlank();
+            findingTitleLabel.setText(lastPlan == null
+                    ? "Select a project to begin"
+                    : filtered ? "No matching findings" : "No known issues found");
             setDetailText(findingWhatArea, lastPlan == null
                     ? "Choose the source folder and run Analyze. 1N0F will inspect the project locally."
+                    : filtered
+                    ? "No finding matches this search. Clear or change the search field to see the other results."
                     : "The current profile did not match any configured migration issues."
                             + "\n\nThis does not prove that the target build or gameplay behaviour is compatible.");
             setDetailText(findingWhyArea, "Analysis only checks transformations and incompatibilities that this profile knows about.");
-            setDetailText(findingNextArea, "Review the Files and Rules views, then create a separate copy only when the analysis allows it.");
+            setDetailText(findingNextArea, lastPlan == null
+                    ? "After analysis, select any result to see what it means and how to address it."
+                    : filtered
+                    ? "Clear the search to return to the full findings list."
+                    : "Review the Files and Rules views. A separate copy can be created only when no known stopping issue remains.");
             return;
         }
         FindingExplanation explanation = explainFinding(finding);
-        findingStatusLabel.setText(statusText(finding.severity()));
+        findingStatusLabel.setText(detailStatusText(finding.severity()));
         findingStatusLabel.setForeground(severityColor(statusText(finding.severity())));
         findingTitleLabel.setText(explanation.title());
         setDetailText(findingWhatArea, explanation.what());
@@ -1175,8 +1187,16 @@ public final class StudioApplication extends JFrame {
     private static String statusText(MigrationFinding.Severity severity) {
         return switch (severity) {
             case BLOCKER -> "Stops copy";
-            case WARNING -> "Review · copy allowed";
-            case INFO -> "Info · copy allowed";
+            case WARNING -> "Review";
+            case INFO -> "Info";
+        };
+    }
+
+    private static String detailStatusText(MigrationFinding.Severity severity) {
+        return switch (severity) {
+            case BLOCKER -> "Stops copy · must be resolved";
+            case WARNING -> "Review · copy is still allowed";
+            case INFO -> "Information · copy is still allowed";
         };
     }
 
