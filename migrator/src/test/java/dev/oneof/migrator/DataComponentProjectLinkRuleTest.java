@@ -194,4 +194,61 @@ class DataComponentProjectLinkRuleTest {
                         && finding.message().contains("FirstComponents.ENERGY")
                         && finding.message().contains("SecondComponents.ENERGY")));
     }
+    @Test
+    void refusesProjectWideConversionWhenAnExternalComponentReferenceIsShadowed() {
+        String registration = """
+                package example.content;
+                import com.mojang.serialization.Codec;
+                import net.minecraft.core.component.DataComponentType;
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.network.codec.ByteBufCodecs;
+                import net.minecraft.world.item.ItemStack;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+                public final class ModComponents {
+                    private static final DeferredRegister.DataComponents COMPONENTS =
+                            DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, "example");
+                    public static final DataComponentType<Integer> ENERGY = COMPONENTS.registerComponentType(
+                            "energy", builder -> builder.persistent(Codec.INT)
+                                    .networkSynchronized(ByteBufCodecs.VAR_INT));
+                    void read(ItemStack stack) {
+                        stack.get(ENERGY);
+                    }
+                }
+                """;
+        String shadowedAccess = """
+                package example.items;
+                import static example.content.ModComponents.ENERGY;
+                import net.minecraft.world.item.ItemStack;
+                final class ShadowedReader {
+                    void read(ItemStack stack, Object ENERGY) {
+                        stack.get(ENERGY);
+                    }
+                }
+                """;
+        String registrationPath = "src/main/java/example/content/ModComponents.java";
+        String readerPath = "src/main/java/example/items/ShadowedReader.java";
+
+        DataComponentProjectLinkRule.Analysis analysis = new DataComponentProjectLinkRule().analyzeProject(List.of(
+                new DataComponentProjectLinkRule.SourceFile(registrationPath, registration),
+                new DataComponentProjectLinkRule.SourceFile(readerPath, shadowedAccess)
+        ), profile());
+
+        assertTrue(analysis.findings().stream().anyMatch(finding ->
+                finding.code().equals("DATA_COMPONENT_ACCESS_SHADOWED")));
+        assertTrue(analysis.convertedRegistrationKeys().isEmpty());
+
+        JavaAstTransformer transformer = new JavaAstTransformer();
+        JavaAstTransformer.TransformResult transformedRegistration =
+                transformer.transform(registration, profile(), registrationPath, analysis);
+        JavaAstTransformer.TransformResult transformedReader =
+                transformer.transform(shadowedAccess, profile(), readerPath, analysis);
+
+        assertTrue(transformedRegistration.source().contains("DataComponentType<Integer> ENERGY"));
+        assertTrue(transformedRegistration.source().contains("registerComponentType"));
+        assertTrue(transformedRegistration.source().contains("stack.get(ENERGY)"));
+        assertFalse(transformedRegistration.source().contains("oneof.generated.DataComponentNbt"));
+        assertTrue(transformedReader.source().contains("stack.get(ENERGY)"));
+        assertFalse(transformedReader.source().contains("oneof.generated.DataComponentNbt"));
+    }
+
 }
