@@ -135,6 +135,7 @@ final class NoExternalLibraryImportRule {
 
                 import com.mojang.blaze3d.systems.RenderSystem;
                 import com.mojang.blaze3d.vertex.BufferBuilder;
+                import com.mojang.blaze3d.vertex.BufferUploader;
                 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
                 import com.mojang.blaze3d.vertex.Tesselator;
                 import com.mojang.blaze3d.vertex.VertexFormat;
@@ -145,12 +146,17 @@ final class NoExternalLibraryImportRule {
                 public final class NLParticleRenderTypes {
                     public static final ParticleRenderType PARTICLE_SHEET_CLOUD = new ParticleRenderType() {
                         @Override
-                        public BufferBuilder begin(Tesselator tesselator, TextureManager textureManager) {
+                        public void begin(BufferBuilder builder, TextureManager textureManager) {
                             RenderSystem.depthMask(true);
                             RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
                             RenderSystem.enableBlend();
                             RenderSystem.defaultBlendFunc();
-                            return tesselator.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
+                            builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.PARTICLE);
+                        }
+
+                        @Override
+                        public void end(Tesselator tesselator) {
+                            BufferUploader.drawWithShader(tesselator.end());
                         }
 
                         @Override
