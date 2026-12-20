@@ -335,17 +335,6 @@ final class DataComponentUsageRule {
                 || qualifier.endsWith("." + simpleOwner);
     }
 
-    private static boolean hasStaticImport(CompilationUnit unit, String exactName) {
-        for (Object value : unit.imports()) {
-            ImportDeclaration declaration = (ImportDeclaration) value;
-            if (declaration.isStatic() && !declaration.isOnDemand()
-                    && declaration.getName().getFullyQualifiedName().equals(exactName)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private record CustomRegistrationMatch(
             DataComponentRegistrationRule.Registration registration,
             boolean ambiguous,
