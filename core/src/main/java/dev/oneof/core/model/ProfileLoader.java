@@ -147,6 +147,37 @@ public final class ProfileLoader {
                                 + mapping.sourceCoordinate());
             }
         }
+
+        Set<String> mappedSourceModDependencies = new HashSet<>();
+        for (ModDependencyMapping mapping : build.modDependencyMappings()) {
+            requireToken(mapping.sourceModId(), "Source mod dependency id");
+            requireToken(mapping.sourceVersionRange(), "Source mod dependency version range");
+            requireToken(mapping.targetModId(), "Target mod dependency id");
+            requireToken(mapping.targetVersionRange(), "Target mod dependency version range");
+            if (!mapping.sourceModId().matches("[a-z0-9_-]{1,64}")
+                    || !mapping.targetModId().matches("[a-z0-9_]{1,64}")) {
+                throw new IllegalArgumentException("Mod dependency mapping contains an invalid mod id");
+            }
+            if (!isSafeModVersionRange(mapping.sourceVersionRange())
+                    || !isSafeModVersionRange(mapping.targetVersionRange())) {
+                throw new IllegalArgumentException("Mod dependency mappings require safe, explicit version ranges");
+            }
+            if (!mapping.ordering().matches("NONE|BEFORE|AFTER")) {
+                throw new IllegalArgumentException("Mod dependency ordering must be NONE, BEFORE, or AFTER");
+            }
+            if (!mapping.side().matches("BOTH|CLIENT|SERVER")) {
+                throw new IllegalArgumentException("Mod dependency side must be BOTH, CLIENT, or SERVER");
+            }
+            String source = mapping.sourceModId() + "|" + mapping.sourceVersionRange();
+            if (!mappedSourceModDependencies.add(source)) {
+                throw new IllegalArgumentException(
+                        "A source mod dependency cannot have more than one target mapping: " + source);
+            }
+        }
+    }
+
+    private static boolean isSafeModVersionRange(String value) {
+        return value != null && value.matches("[A-Za-z0-9_.+,()\\[\\]-]+");
     }
 
     private static boolean isFixedDependencyVersion(String value) {
