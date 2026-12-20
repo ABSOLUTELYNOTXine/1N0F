@@ -191,19 +191,19 @@ class ProjectMigrationServiceTest {
         Files.writeString(source.resolve("src/main/resources/META-INF/neoforge.mods.toml"), """
                 modLoader = "javafml"
                 loaderVersion = "[21,)"
-                license = "\${license}"
+                license = "${license}"
 
                 [[mods]]
-                modId = "\${mod_id}"
-                version = "\${version}"
-                displayName = "\${mod_name}"
-                authors = "\${mod_author}"
-                description = "\${description}"
+                modId = "${mod_id}"
+                version = "${version}"
+                displayName = "${mod_name}"
+                authors = "${mod_author}"
+                description = "${description}"
 
-                [[dependencies.\${mod_id}]]
+                [[dependencies.${mod_id}]]
                 modId = "minecraft"
                 mandatory = true
-                versionRange = "\${minecraft_version_range}"
+                versionRange = "${minecraft_version_range}"
                 ordering = "NONE"
                 side = "BOTH"
                 """);
