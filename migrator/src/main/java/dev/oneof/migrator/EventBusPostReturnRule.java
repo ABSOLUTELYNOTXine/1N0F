@@ -3,6 +3,7 @@ package dev.oneof.migrator;
 import dev.oneof.core.model.MigrationProfile;
 import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.ASTNode;
+import org.eclipse.jdt.core.dom.AnonymousClassDeclaration;
 import org.eclipse.jdt.core.dom.ASTVisitor;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.Expression;
@@ -79,8 +80,21 @@ final class EventBusPostReturnRule {
         }
 
         if (expression instanceof SimpleName name) {
+            String receiverName = name.getIdentifier();
             MethodDeclaration method = enclosingMethod(invocation);
-            return method != null && isEventBusParameter(method, name.getIdentifier(), unit);
+            if (method != null) {
+                for (Object value : method.parameters()) {
+                    SingleVariableDeclaration parameter = (SingleVariableDeclaration) value;
+                    if (parameter.getName().getIdentifier().equals(receiverName)) {
+                        return isEventBusType(parameter.getType(), unit);
+                    }
+                }
+                if (declaresLocalName(method, receiverName)) {
+                    return false;
+                }
+            }
+            TypeDeclaration type = enclosingType(invocation);
+            return type != null && isEventBusField(type, receiverName, unit);
         }
         if (expression instanceof FieldAccess fieldAccess
                 && fieldAccess.getExpression() instanceof ThisExpression) {
@@ -90,15 +104,39 @@ final class EventBusPostReturnRule {
         return false;
     }
 
-    private static boolean isEventBusParameter(MethodDeclaration method, String name, CompilationUnit unit) {
-        for (Object value : method.parameters()) {
-            SingleVariableDeclaration parameter = (SingleVariableDeclaration) value;
-            if (parameter.getName().getIdentifier().equals(name)
-                    && isEventBusType(parameter.getType(), unit)) {
-                return true;
-            }
+    private static boolean declaresLocalName(MethodDeclaration method, String name) {
+        if (method.getBody() == null) {
+            return false;
         }
-        return false;
+        boolean[] found = {false};
+        method.getBody().accept(new ASTVisitor() {
+            @Override
+            public boolean visit(TypeDeclaration node) {
+                return false;
+            }
+
+            @Override
+            public boolean visit(AnonymousClassDeclaration node) {
+                return false;
+            }
+
+            @Override
+            public boolean visit(VariableDeclarationFragment node) {
+                if (node.getName().getIdentifier().equals(name)) {
+                    found[0] = true;
+                }
+                return !found[0];
+            }
+
+            @Override
+            public boolean visit(SingleVariableDeclaration node) {
+                if (node.getName().getIdentifier().equals(name)) {
+                    found[0] = true;
+                }
+                return !found[0];
+            }
+        });
+        return found[0];
     }
 
     private static boolean isEventBusField(TypeDeclaration type, String name, CompilationUnit unit) {
@@ -146,6 +184,9 @@ final class EventBusPostReturnRule {
 
     private static TypeDeclaration enclosingType(ASTNode node) {
         for (ASTNode current = node.getParent(); current != null; current = current.getParent()) {
+            if (current instanceof AnonymousClassDeclaration) {
+                return null;
+            }
             if (current instanceof TypeDeclaration type) {
                 return type;
             }
