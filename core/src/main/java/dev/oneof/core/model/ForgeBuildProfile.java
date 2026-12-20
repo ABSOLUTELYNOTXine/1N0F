@@ -15,7 +15,8 @@ public record ForgeBuildProfile(
         List<ForgeDependency> dependencies,
         List<String> metadataPropertyPaths,
         List<String> dependencyCatalogPaths,
-        List<DependencyMapping> dependencyMappings
+        List<DependencyMapping> dependencyMappings,
+        List<ModDependencyMapping> modDependencyMappings
 ) {
     public ForgeBuildProfile {
         modVersionOverride = modVersionOverride == null ? "" : modVersionOverride.strip();
@@ -25,6 +26,27 @@ public record ForgeBuildProfile(
         dependencyCatalogPaths = dependencyCatalogPaths == null
                 ? List.of() : List.copyOf(dependencyCatalogPaths);
         dependencyMappings = dependencyMappings == null ? List.of() : List.copyOf(dependencyMappings);
+        modDependencyMappings = modDependencyMappings == null ? List.of() : List.copyOf(modDependencyMappings);
+    }
+
+    public ForgeBuildProfile(
+            String gradleVersion,
+            String forgeGradlePluginVersion,
+            String forgeVersion,
+            String mappingChannel,
+            String mappingVersion,
+            String minecraftVersionRange,
+            String forgeVersionRange,
+            String loaderVersionRange,
+            String modVersionOverride,
+            List<ForgeDependency> dependencies,
+            List<String> metadataPropertyPaths,
+            List<String> dependencyCatalogPaths,
+            List<DependencyMapping> dependencyMappings
+    ) {
+        this(gradleVersion, forgeGradlePluginVersion, forgeVersion, mappingChannel, mappingVersion,
+                minecraftVersionRange, forgeVersionRange, loaderVersionRange, modVersionOverride,
+                dependencies, metadataPropertyPaths, dependencyCatalogPaths, dependencyMappings, List.of());
     }
 
     public ForgeBuildProfile(
@@ -42,8 +64,8 @@ public record ForgeBuildProfile(
             List<String> dependencyCatalogPaths
     ) {
         this(gradleVersion, forgeGradlePluginVersion, forgeVersion, mappingChannel, mappingVersion,
-                minecraftVersionRange, forgeVersionRange, loaderVersionRange, modVersionOverride,
-                dependencies, metadataPropertyPaths, dependencyCatalogPaths, List.of());
+                minecraftVersionRange, forgeVersionRange, loaderVersionRange,
+                modVersionOverride, dependencies, metadataPropertyPaths, dependencyCatalogPaths, List.of(), List.of());
     }
 
     public ForgeBuildProfile(
@@ -61,7 +83,7 @@ public record ForgeBuildProfile(
     ) {
         this(gradleVersion, forgeGradlePluginVersion, forgeVersion, mappingChannel, mappingVersion,
                 minecraftVersionRange, forgeVersionRange, loaderVersionRange, modVersionOverride,
-                dependencies, metadataPropertyPaths, List.of(), List.of());
+                dependencies, metadataPropertyPaths, List.of(), List.of(), List.of());
     }
 
     public ForgeBuildProfile(
@@ -78,6 +100,7 @@ public record ForgeBuildProfile(
     ) {
         this(gradleVersion, forgeGradlePluginVersion, forgeVersion, mappingChannel, mappingVersion,
                 minecraftVersionRange, forgeVersionRange, loaderVersionRange, modVersionOverride,
-                dependencies, List.of(), List.of(), List.of());
+                dependencies, List.of(), List.of(), List.of(), List.of());
     }
+
 }
