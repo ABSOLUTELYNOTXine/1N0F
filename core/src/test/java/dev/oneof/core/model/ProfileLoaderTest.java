@@ -57,6 +57,76 @@ class ProfileLoaderTest {
                 new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
     }
 
+    @Test
+    void acceptsAnExactSourceToTargetDependencyMapping() {
+        String json = withMappings("""
+                [{
+                  "sourceGroupId": "org.example",
+                  "sourceArtifactId": "legacy-core",
+                  "sourceVersion": "1.4.0",
+                  "targetGroupId": "com.example.forge",
+                  "targetArtifactId": "core-forge",
+                  "targetVersion": "2.1.0",
+                  "configuration": "implementation",
+                  "repositoryUrl": "https://repo.example.org/releases",
+                  "rationale": "Forge-compatible replacement"
+                }]
+                """);
+
+        assertDoesNotThrow(() -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void rejectsDynamicDependencyMappingVersions() {
+        String json = withMappings("""
+                [{
+                  "sourceGroupId": "org.example",
+                  "sourceArtifactId": "legacy-core",
+                  "sourceVersion": "1.+",
+                  "targetGroupId": "com.example.forge",
+                  "targetArtifactId": "core-forge",
+                  "targetVersion": "2.1.0"
+                }]
+                """);
+
+        assertThrows(IllegalArgumentException.class, () -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void rejectsMoreThanOneMappingForTheSameSourceCoordinate() {
+        String json = withMappings("""
+                [
+                  {
+                    "sourceGroupId": "org.example",
+                    "sourceArtifactId": "legacy-core",
+                    "sourceVersion": "1.4.0",
+                    "targetGroupId": "com.example.forge",
+                    "targetArtifactId": "core-forge",
+                    "targetVersion": "2.1.0"
+                  },
+                  {
+                    "sourceGroupId": "org.example",
+                    "sourceArtifactId": "legacy-core",
+                    "sourceVersion": "1.4.0",
+                    "targetGroupId": "com.example.forge",
+                    "targetArtifactId": "core-forge-alt",
+                    "targetVersion": "2.2.0"
+                  }
+                ]
+                """);
+
+        assertThrows(IllegalArgumentException.class, () -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    private static String withMappings(String mappings) {
+        return profile("gradle.properties").replace(
+                "\\"dependencyMappings\\": []",
+                "\\"dependencyMappings\\": " + mappings);
+    }
+
     private static String profile(String metadataPropertyPath) {
         return profile(metadataPropertyPath, "");
     }
@@ -87,7 +157,8 @@ class ProfileLoaderTest {
                     "loaderVersionRange": "[47,)",
                     "dependencies": [],
                     "metadataPropertyPaths": ["%s"],
-                    "dependencyCatalogPaths": [%s]
+                    "dependencyCatalogPaths": [%s],
+                    "dependencyMappings": []
                   }
                 }
                 """.formatted(metadataPropertyPath,
