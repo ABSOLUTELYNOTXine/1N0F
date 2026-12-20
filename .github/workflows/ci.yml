@@ -34,7 +34,7 @@ jobs:
         run: .\gradlew.bat :cli:run --args="profiles"
 
       - name: Exercise project scanner and migration planner
-        run: .\gradlew.bat :cli:run --args="plan test-projects/known-imports --profile profiles/mc-1.21.1-neoforge-to-1.20.1-forge/profile.json"
+        run: .\gradlew.bat :cli:run --args="plan test-projects/known-imports --profile test-projects/known-imports/profile.json"
 
       - name: Prepare portable folder
         shell: pwsh

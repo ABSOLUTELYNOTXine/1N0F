@@ -1,0 +1,56 @@
+{
+  "id": "test-single-module-known-imports",
+  "name": "Test fixture: single-module known imports",
+  "source": {
+    "minecraft": "1.21.1",
+    "loader": "NeoForge 21.1.x"
+  },
+  "target": {
+    "minecraft": "1.20.1",
+    "loader": "Forge 47.x"
+  },
+  "javaSource": 21,
+  "javaTarget": 17,
+  "symbolMappings": [
+    {
+      "source": "net.neoforged.bus.api.IEventBus",
+      "target": "net.minecraftforge.eventbus.api.IEventBus",
+      "classification": "CONSERVATIVE",
+      "explanation": "Exact event bus interface import mapping."
+    },
+    {
+      "source": "net.neoforged.bus.api.SubscribeEvent",
+      "target": "net.minecraftforge.eventbus.api.SubscribeEvent",
+      "classification": "CONSERVATIVE",
+      "explanation": "Exact event subscription annotation import mapping."
+    },
+    {
+      "source": "net.neoforged.fml.common.Mod",
+      "target": "net.minecraftforge.fml.common.Mod",
+      "classification": "CONSERVATIVE",
+      "explanation": "Exact mod entry-point annotation import mapping."
+    },
+    {
+      "source": "net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent",
+      "target": "net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent",
+      "classification": "CONSERVATIVE",
+      "explanation": "Exact common setup event import mapping."
+    },
+    {
+      "source": "net.neoforged.fml.event.lifecycle.FMLClientSetupEvent",
+      "target": "net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent",
+      "classification": "CONSERVATIVE",
+      "explanation": "Exact client setup event import mapping."
+    },
+    {
+      "source": "net.neoforged.neoforge.registries.DeferredRegister",
+      "target": "net.minecraftforge.registries.DeferredRegister",
+      "classification": "CONSERVATIVE",
+      "explanation": "Exact deferred register import mapping; registration lifecycle still requires profile-specific validation."
+    }
+  ],
+  "manualGates": [],
+  "projectLayout": {
+    "roleBased": false
+  }
+}
