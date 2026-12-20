@@ -1,12 +1,25 @@
 package dev.oneof.migrator;
 
 import dev.oneof.core.model.MigrationProfile;
+import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.ASTVisitor;
+import org.eclipse.jdt.core.dom.AnonymousClassDeclaration;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.Expression;
+import org.eclipse.jdt.core.dom.FieldAccess;
+import org.eclipse.jdt.core.dom.FieldDeclaration;
 import org.eclipse.jdt.core.dom.ImportDeclaration;
+import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.MethodInvocation;
 import org.eclipse.jdt.core.dom.ParenthesizedExpression;
+import org.eclipse.jdt.core.dom.SimpleName;
+import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
+import org.eclipse.jdt.core.dom.ThisExpression;
+import org.eclipse.jdt.core.dom.Type;
+import org.eclipse.jdt.core.dom.TypeDeclaration;
+import org.eclipse.jdt.core.dom.VariableDeclarationExpression;
+import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
+import org.eclipse.jdt.core.dom.VariableDeclarationStatement;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -51,7 +64,7 @@ final class NetworkPayloadRule {
             public boolean visit(MethodInvocation node) {
                 String method = node.getName().getIdentifier();
                 if (!REGISTRATION_METHODS.contains(method)
-                        || !isPayloadRegistrarCall(node, registrarImported)) {
+                        || !isPayloadRegistrarCall(node, registrarImported, unit)) {
                     return true;
                 }
 
@@ -84,11 +97,144 @@ final class NetworkPayloadRule {
         return new Result(unresolved);
     }
 
-    private static boolean isPayloadRegistrarCall(MethodInvocation invocation, boolean registrarImported) {
-        if (registrarImported) {
+    private static boolean isPayloadRegistrarCall(
+            MethodInvocation invocation,
+            boolean registrarImported,
+            CompilationUnit unit
+    ) {
+        Expression receiver = invocation.getExpression();
+        if (receiverContainsRegistrar(receiver)) {
             return true;
         }
-        return receiverContainsRegistrar(invocation.getExpression());
+        if (!registrarImported || receiver == null) {
+            return false;
+        }
+        while (receiver instanceof ParenthesizedExpression parenthesized) {
+            receiver = parenthesized.getExpression();
+        }
+        if (receiver instanceof SimpleName name) {
+            return isPayloadRegistrarVariable(name.getIdentifier(), invocation, unit);
+        }
+        if (receiver instanceof FieldAccess fieldAccess
+                && fieldAccess.getExpression() instanceof ThisExpression) {
+            TypeDeclaration owner = enclosingType(invocation);
+            return owner != null && isPayloadRegistrarField(
+                    owner, fieldAccess.getName().getIdentifier(), unit);
+        }
+        return false;
+    }
+
+    private static boolean isPayloadRegistrarVariable(
+            String name,
+            ASTNode invocation,
+            CompilationUnit unit
+    ) {
+        MethodDeclaration method = enclosingMethod(invocation);
+        if (method != null) {
+            for (Object value : method.parameters()) {
+                SingleVariableDeclaration parameter = (SingleVariableDeclaration) value;
+                if (parameter.getName().getIdentifier().equals(name)) {
+                    return isPayloadRegistrarType(parameter.getType(), unit);
+                }
+            }
+            if (method.getBody() != null) {
+                boolean[] found = {false};
+                boolean[] matches = {false};
+                method.getBody().accept(new ASTVisitor() {
+                    @Override
+                    public boolean visit(TypeDeclaration node) {
+                        return false;
+                    }
+
+                    @Override
+                    public boolean visit(AnonymousClassDeclaration node) {
+                        return false;
+                    }
+
+                    @Override
+                    public boolean visit(VariableDeclarationFragment node) {
+                        if (node.getName().getIdentifier().equals(name)
+                                && node.getStartPosition() < invocation.getStartPosition()) {
+                            found[0] = true;
+                            ASTNode parent = node.getParent();
+                            Type declaredType = parent instanceof VariableDeclarationStatement statement
+                                    ? statement.getType()
+                                    : parent instanceof VariableDeclarationExpression expression
+                                    ? expression.getType()
+                                    : null;
+                            matches[0] = declaredType != null
+                                    ? isPayloadRegistrarType(declaredType, unit)
+                                    : receiverContainsRegistrar(node.getInitializer());
+                            return false;
+                        }
+                        return !found[0];
+                    }
+
+                    @Override
+                    public boolean visit(SingleVariableDeclaration node) {
+                        if (node.getName().getIdentifier().equals(name)
+                                && node.getStartPosition() < invocation.getStartPosition()) {
+                            found[0] = true;
+                            matches[0] = isPayloadRegistrarType(node.getType(), unit);
+                            return false;
+                        }
+                        return !found[0];
+                    }
+                });
+                if (found[0]) {
+                    return matches[0];
+                }
+            }
+        }
+        TypeDeclaration owner = enclosingType(invocation);
+        return owner != null && isPayloadRegistrarField(owner, name, unit);
+    }
+
+    private static boolean isPayloadRegistrarField(
+            TypeDeclaration type,
+            String name,
+            CompilationUnit unit
+    ) {
+        for (Object value : type.bodyDeclarations()) {
+            if (!(value instanceof FieldDeclaration field)) {
+                continue;
+            }
+            for (Object fragmentValue : field.fragments()) {
+                VariableDeclarationFragment fragment = (VariableDeclarationFragment) fragmentValue;
+                if (fragment.getName().getIdentifier().equals(name)) {
+                    return isPayloadRegistrarType(field.getType(), unit);
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isPayloadRegistrarType(Type type, CompilationUnit unit) {
+        String name = type.toString();
+        return name.equals(PAYLOAD_REGISTRAR)
+                || name.equals("PayloadRegistrar")
+                && hasImportOrWildcard(unit, PAYLOAD_REGISTRAR, REGISTRATION_PACKAGE);
+    }
+
+    private static MethodDeclaration enclosingMethod(ASTNode node) {
+        for (ASTNode current = node.getParent(); current != null; current = current.getParent()) {
+            if (current instanceof MethodDeclaration method) {
+                return method;
+            }
+        }
+        return null;
+    }
+
+    private static TypeDeclaration enclosingType(ASTNode node) {
+        for (ASTNode current = node.getParent(); current != null; current = current.getParent()) {
+            if (current instanceof AnonymousClassDeclaration) {
+                return null;
+            }
+            if (current instanceof TypeDeclaration type) {
+                return type;
+            }
+        }
+        return null;
     }
 
     private static boolean receiverContainsRegistrar(Expression expression) {
