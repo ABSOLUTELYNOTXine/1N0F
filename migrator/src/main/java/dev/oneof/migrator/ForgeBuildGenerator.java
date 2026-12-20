@@ -481,7 +481,7 @@ public final class ForgeBuildGenerator {
             if (quote != 0) {
                 if (escaped) {
                     escaped = false;
-                } else if (character == '\\\\') {
+                } else if (character == '\\') {
                     escaped = true;
                 } else if (character == quote) {
                     quote = 0;
