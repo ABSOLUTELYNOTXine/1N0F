@@ -2952,6 +2952,7 @@ class JavaAstTransformerTest {
         );
     }
 
+    private static MigrationProfile registryProfile(List<SymbolMapping> mappings) {
         return new MigrationProfile(
                 "registry-test",
                 "registry-test",

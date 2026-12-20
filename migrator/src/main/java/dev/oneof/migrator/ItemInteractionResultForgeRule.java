@@ -255,11 +255,13 @@ final class ItemInteractionResultForgeRule {
 
             @Override
             public boolean visit(QualifiedName node) {
-                if (node.getQualifier().getFullyQualifiedName().equals(SOURCE_TYPE)) {
+                String qualifier = node.getQualifier().getFullyQualifiedName();
+                if (qualifier.equals(SOURCE_TYPE) || qualifier.equals("ItemInteractionResult")) {
                     rewrite.set(
                             node,
                             QualifiedName.QUALIFIER_PROPERTY,
-                            unit.getAST().newName(TARGET_TYPE),
+                            unit.getAST().newName(qualifier.equals(SOURCE_TYPE)
+                                    ? TARGET_TYPE : "InteractionResult"),
                             null
                     );
                 }
