@@ -53,6 +53,7 @@
 - [x] Narrow direct `Event implements ICancellableEvent` to Forge `@Cancelable` adapter, including imported and fully-qualified interface references, both inherited cancellation super calls, and blockers for other type usages
 - [ ] `ParallelDispatchEvent`/`ModLifecycleEvent` constructor adaptation and runtime lifecycle/sided behavior validation
 - [ ] Cancellable event custom/inherited base-class hierarchy and other `ICancellableEvent` type usages
+- [x] Payload registration inventory reports message type, codec, handler, phase/direction, handler-thread choice, and optional/versioned registrar modifiers
 - [ ] Networking and payload conversion
 - [ ] Data Components to target persistence/synchronization model
 - [ ] Rendering and model layer
