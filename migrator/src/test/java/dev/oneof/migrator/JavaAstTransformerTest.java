@@ -14,6 +14,85 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JavaAstTransformerTest {
     @Test
+    void convertsSimpleRecordPatternInIfConditionToJava17InstanceofAndAccessorLocals() {
+        MigrationProfile profile = java21To17Profile();
+        String source = """
+                package example;
+                record Key(Item item, CladdingMaterial material) {}
+                final class Example {
+                    boolean matches(Object obj) {
+                        if (obj instanceof Key(Item item1, CladdingMaterial material1)) {
+                            return item1 != null && material1 != null;
+                        }
+                        return false;
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("obj instanceof Key"));
+        assertTrue(result.source().contains("Item item1 = ((Key) obj).item()"));
+        assertTrue(result.source().contains("CladdingMaterial material1 = ((Key) obj).material()"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_JAVA21_RECORD_PATTERN")));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+        assertTrue(new JavaAstTransformer().targetLanguageLevelErrors(result.source(), 17).isEmpty());
+    }
+
+    @Test
+    void convertsRecordPatternVariablesInsideShortCircuitAndExpressions() {
+        MigrationProfile profile = java21To17Profile();
+        String source = """
+                package example;
+                record ItemCount(ItemStack stack, int count) {}
+                final class Example {
+                    boolean same(Object obj, ItemStack stack, int count) {
+                        return obj instanceof ItemCount(ItemStack stack1, int count1)
+                                && ItemStack.isSameItemSameComponents(stack, stack1)
+                                && count == count1;
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("obj instanceof ItemCount"));
+        assertTrue(result.source().contains("((ItemCount) obj).stack()"));
+        assertTrue(result.source().contains("((ItemCount) obj).count()"));
+        assertTrue(!result.source().contains("stack1"));
+        assertTrue(!result.source().contains("count1"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_JAVA21_RECORD_PATTERN")));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+        assertTrue(new JavaAstTransformer().targetLanguageLevelErrors(result.source(), 17).isEmpty());
+    }
+
+    @Test
+    void leavesNestedRecordPatternsAsExplicitBlockers() {
+        MigrationProfile profile = java21To17Profile();
+        String source = """
+                package example;
+                record Inner(int value) {}
+                record Outer(Inner inner) {}
+                final class Example {
+                    boolean matches(Object obj) {
+                        return obj instanceof Outer(Inner(int value));
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("nested, unnamed, or non-type component patterns")));
+        assertTrue(result.appliedMappings().isEmpty());
+    }
+
+    @Test
     void rewritesOnlyExactImportsAndTheirAnnotationReferences() {
         MigrationProfile profile = new MigrationProfile(
                 "test",
@@ -2743,6 +2822,19 @@ class JavaAstTransformerTest {
         assertTrue(result.source().contains("DeferredRegister.create(BuiltInRegistries.BLOCK"));
         assertTrue(!result.source().contains("ForgeRegistries."));
         assertTrue(result.appliedMappings().isEmpty());
+    }
+
+    private static MigrationProfile java21To17Profile() {
+        return new MigrationProfile(
+                "java21-to-17-record-pattern",
+                "Java 21 to Java 17 record pattern compatibility",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(),
+                List.of()
+        );
     }
 
     private static MigrationProfile registryProfile(List<SymbolMapping> mappings) {

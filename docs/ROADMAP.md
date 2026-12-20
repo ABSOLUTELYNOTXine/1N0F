@@ -29,6 +29,8 @@
 - [x] Exact profile-driven external NeoForge mod ID/version-range mappings into Forge `mods.toml`
 - [ ] Full NeoForge dependency graph conversion, external mod artifact availability, optional dependency coverage and source-to-target artifact resolution
 - [x] Java source syntax compatibility analysis against the target language level
+- [x] Java 21 simple record patterns to Java 17 for direct if-blocks and short-circuit && expressions
+- [ ] General Java pattern scope and nested/guarded record-pattern conversion
 
 ## 0.3 Minecraft API rules
 

@@ -50,6 +50,12 @@ Loader matching accepts the production profile labels `NeoForge 21.1.x` and `For
 
 These rules do not transform Data Components, payload protocols, constructor-injected mod contexts, full event routing, Gradle plugins, world generation, rendering APIs, mixins, access transformers, or arbitrary code.
 
+## Java 21 record-pattern compatibility
+
+A narrowly scoped AST rule converts simple Java 21 record patterns for Java 17 targets. It requires a unique matching record declaration in the same compilation unit, exact positional component-count and type agreement, explicit type patterns, and a stable receiver consisting of a local name or `this`. For a direct `if` condition it emits a classic `instanceof` test and accessor-backed local declarations at the start of the true block. For the left operand of short-circuit `&&`, it replaces pattern-variable references in the right-hand expressions (and a directly enclosing `if` true block) with cast-and-accessor expressions. This preserves short-circuit evaluation and avoids evaluating the receiver more than it already would have been evaluated.
+
+Nested/unnamed patterns, ambiguous record declarations, mismatched types, unstable receivers, shadowed names, non-block direct branches, and unsupported reference contexts remain blockers. The target language-level validator must inspect the rewritten source, not the original Java 21 source.
+
 ## Adaptive migration planner
 
 The migrator includes a local feed-forward strategy ranker with a fixed 128-feature input, two 64-unit tanh hidden layers, and one sigmoid output per strategy family. The input is derived from the selected project model: module roles, Java/resource counts, Gradle/build metadata, detected API families, data-pack/worldgen/mixin signals, and existing blockers. The curated expert corpus includes a feature profile grounded in the pinned Subterrous-PORT reference plus smaller controlled rule fixtures; it bootstraps the model with deterministic backpropagation training on first migration analysis. Its measured training loss is useful for regression tests only; it is not a validation score and does not establish generalization to unseen mods.

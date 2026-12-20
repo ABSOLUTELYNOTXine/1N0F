@@ -73,6 +73,12 @@ public final class JavaAstTransformer {
         appliedMappings.addAll(cancellableEventResult.appliedMappings());
         unresolvedApis.addAll(cancellableEventResult.unresolvedApis());
         handledSourceNames.addAll(cancellableEventResult.handledImports());
+        if (profile.javaTarget() < 21) {
+            RecordPatternJava17Rule.Result recordPatternResult =
+                    new RecordPatternJava17Rule().apply(unit, rewrite);
+            appliedMappings.addAll(recordPatternResult.appliedMappings());
+            unresolvedApis.addAll(recordPatternResult.unresolvedApis());
+        }
         appliedMappings.addAll(new DyeColorMapColorRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new DropExperienceBlockConstructorRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new ColoredFallingBlockSandBlockRule().apply(unit, rewrite, profile));

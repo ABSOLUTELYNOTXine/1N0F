@@ -131,7 +131,7 @@ public final class ProjectMigrationService {
                     )));
                 }
                 if (result.parseErrors().isEmpty()) {
-                    transformer.targetLanguageLevelErrors(source, profile.javaTarget()).forEach(error ->
+                    transformer.targetLanguageLevelErrors(result.source(), profile.javaTarget()).forEach(error ->
                             findings.add(new MigrationFinding(
                                     MigrationFinding.Severity.BLOCKER,
                                     "JAVA_TARGET_LANGUAGE_LEVEL",
