@@ -151,6 +151,46 @@ class ProjectScannerTest {
     }
 
     @Test
+    void classifiesGradlePropertiesSeparatelyFromResourcePropertiesFiles() throws Exception {
+        Path project = temporaryDirectory.resolve("property-classification");
+        Path gradleFile = project.resolve("build.gradle");
+        Path gradleProperties = project.resolve("gradle.properties");
+        Path resourceProperties = project.resolve(
+                "src/main/resources/assets/example/optifine/connected.properties");
+        Path resourceNamedGradleProperties = project.resolve(
+                "src/main/resources/assets/example/config/gradle.properties");
+        Files.createDirectories(resourceProperties.getParent());
+        Files.createDirectories(resourceNamedGradleProperties.getParent());
+        Files.writeString(gradleFile, "plugins { id 'java' }");
+        Files.writeString(gradleProperties, "org.gradle.jvmargs=-Xmx2G");
+        Files.writeString(resourceProperties, "matchBlocks=example:stone");
+        Files.writeString(resourceNamedGradleProperties, "resource=true");
+
+        ProjectSnapshot snapshot = new ProjectScanner().scan(project);
+
+        assertEquals(FileKind.GRADLE, kindOf(snapshot, "gradle.properties"));
+        assertEquals(FileKind.RESOURCE, kindOf(
+                snapshot, "src/main/resources/assets/example/optifine/connected.properties"));
+        assertEquals(FileKind.RESOURCE, kindOf(
+                snapshot, "src/main/resources/assets/example/config/gradle.properties"));
+        var module = snapshot.modules().stream()
+                .filter(value -> value.relativeRoot().equals("."))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(module.buildFiles().contains("build.gradle"));
+        assertFalse(module.buildFiles().contains(
+                "src/main/resources/assets/example/optifine/connected.properties"));
+    }
+
+    private static FileKind kindOf(ProjectSnapshot snapshot, String relativePath) {
+        return snapshot.files().stream()
+                .filter(file -> file.relativePath().equals(relativePath))
+                .findFirst()
+                .orElseThrow()
+                .kind();
+    }
+
+    @Test
     void hashesFilesDeterministically() throws Exception {
         Path project = temporaryDirectory.resolve("hash-project");
         Files.createDirectories(project);

@@ -32,6 +32,7 @@ The scanner records:
 - source set, when recognizable;
 - module build files, Java roots and resource roots;
 - module loader role derived from explicit Gradle plugin IDs, or UNKNOWN when no unambiguous marker exists;
+- GRADLE file kind is path-aware: Gradle scripts and root/module-level gradle.properties only; resource .properties files remain resources;
 - Gradle's conventional `buildSrc` directory is classified separately as BUILD_LOGIC, not as a mod loader module.
 - profile-selected source, excluded and reference module roles, source sets, generated resource roots, manual resource paths, and output-root mappings; required roles must be a subset of selected source roles; optional source roles may be absent.
 - scan warnings, ignored directories and symbolic links skipped.

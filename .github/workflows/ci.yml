@@ -68,6 +68,8 @@ jobs:
           $requiredFiles = @(
             "src/main/java/net/hecco/subterrous/Subterrous.java",
             "src/main/java/net/hecco/subterrous/SubterrousNeoforge.java",
+            "src/main/resources/assets/subterrous/optifine/ctm/default/lucent_glass/lucent_glass.properties",
+            "src/main/resources/assets/subterrous/optifine/ctm/default/lucent_glass/lucent_glass_pane.properties",
             "1N0F-MANUAL-INPUTS/build/common/build.gradle",
             "1N0F-MANUAL-INPUTS/build/neoforge/build.gradle",
             "1N0F-MANUAL-INPUTS/metadata/neoforge/META-INF/neoforge.mods.toml",
@@ -103,6 +105,16 @@ jobs:
           }
 
           $report = Get-Content (Join-Path $output "1N0F-MIGRATION-REPORT.md") -Raw
+          foreach ($resourcePath in @(
+            "common/src/main/resources/assets/subterrous/optifine/ctm/default/lucent_glass/lucent_glass.properties",
+            "common/src/main/resources/assets/subterrous/optifine/ctm/default/lucent_glass/lucent_glass_pane.properties"
+          )) {
+            $misclassified = "SOURCE_BUILD_MODEL_REQUIRED** — $resourcePath"
+            if ($report.Contains($misclassified)) {
+              throw "Resource .properties file was misclassified as Gradle build input: $resourcePath"
+            }
+          }
+
           $requiredRules = @(
             "MC1211_FORGE1201_DYE_COLOR_MAP_COLOR",
             "MC1211_FORGE1201_DROP_EXPERIENCE_BLOCK_CTOR_ORDER",

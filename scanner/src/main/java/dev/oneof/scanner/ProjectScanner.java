@@ -325,8 +325,11 @@ public final class ProjectScanner {
         if (name.endsWith(".json") && (name.contains("mixin") || name.contains("mixins"))) {
             return FileKind.MIXIN_CONFIG;
         }
-        if (name.equals("build.gradle") || name.equals("build.gradle.kts") || name.equals("settings.gradle")
-                || name.equals("settings.gradle.kts") || name.endsWith(".properties")) return FileKind.GRADLE;
+        boolean resourcePath = normalized.contains("/resources/") || normalized.startsWith("resources/");
+        boolean gradleScript = name.endsWith(".gradle") || name.endsWith(".gradle.kts");
+        boolean moduleGradleProperties = name.equals("gradle.properties")
+                && (normalized.indexOf('/') < 0 || normalized.indexOf('/') == normalized.lastIndexOf('/'));
+        if (!resourcePath && (gradleScript || moduleGradleProperties)) return FileKind.GRADLE;
         if (name.endsWith(".java")) return FileKind.JAVA;
         if (name.endsWith(".kt") || name.endsWith(".kts")) return FileKind.KOTLIN;
         if (name.endsWith(".toml")) return FileKind.TOML;

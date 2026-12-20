@@ -88,7 +88,12 @@ class ProjectMigrationServiceTest {
         assertEquals(1, plan.candidateFiles());
         assertEquals(1, plan.knownMappings());
         assertTrue(plan.findings().stream().anyMatch(item -> item.code().equals("NEOFORGE_METADATA")));
-        assertTrue(plan.findings().stream().anyMatch(item -> item.code().equals("SOURCE_BUILD_MODEL_REQUIRED")));
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_BUILD_MODEL_REQUIRED")
+                        && item.relativePath().equals("common/build.gradle")));
+        assertFalse(plan.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_BUILD_MODEL_REQUIRED")
+                        && item.relativePath().contains("optifine/connected.properties")));
         assertFalse(plan.findings().stream().anyMatch(item -> item.symbol().contains("FabricOnly")));
         assertFalse(plan.findings().stream().anyMatch(item -> item.symbol().contains("ForgeReferenceOnly")));
     }
@@ -110,6 +115,8 @@ class ProjectMigrationServiceTest {
         assertTrue(Files.readString(output.resolve("1N0F-SOURCE-MANIFEST.md")).contains("buildSrc [BUILD_LOGIC]"));
         assertTrue(Files.exists(output.resolve("src/main/resources/assets/example/models/block/stone.json")));
         assertTrue(Files.exists(output.resolve("src/main/resources/assets/example/blockstates/generated.json")));
+        assertTrue(Files.exists(output.resolve(
+                "src/main/resources/assets/example/optifine/connected.properties")));
         assertFalse(Files.exists(output.resolve(
                 "src/main/resources/data/example/worldgen/configured_feature/test.json")));
         assertFalse(Files.exists(output.resolve("src/main/resources/subterrous.mixins.json")));
@@ -227,10 +234,14 @@ class ProjectMigrationServiceTest {
 
         Path resource = project.resolve("common/src/main/resources/assets/example/models/block/stone.json");
         Path generated = project.resolve("common/src/main/generated/assets/example/blockstates/generated.json");
+        Path optifineProperties = project.resolve(
+                "common/src/main/resources/assets/example/optifine/connected.properties");
         Files.createDirectories(resource.getParent());
         Files.createDirectories(generated.getParent());
+        Files.createDirectories(optifineProperties.getParent());
         Files.writeString(resource, "{\"parent\":\"block/cube_all\"}");
         Files.writeString(generated, "{\"variants\":{}}");
+        Files.writeString(optifineProperties, "matchBlocks=example:stone");
         Path dataResource = project.resolve("common/src/main/resources/data/example/worldgen/configured_feature/test.json");
         Files.createDirectories(dataResource.getParent());
         Files.writeString(dataResource, "{\"type\":\"example:ore\"}");
