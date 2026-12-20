@@ -96,6 +96,12 @@
 - [ ] Re-run full Subterrous Forge compile after the config adapter
 - [ ] Runtime-check common/client config loading and restart semantics
 
+## 0.7.2 GUI compatibility
+
+- [x] Port the two-texture StyledEditBox WidgetSprites selection to explicit ResourceLocations
+- [x] Convert the unused STBetaGui DeltaTracker parameter to legacy partialTick float
+- [ ] Build and runtime-check the ledger screen and GUI helper on Forge 1.20.1
+
 ## 0.6 Adaptive planning and execution
 
 - [x] Fixed 128-feature project representation and evidence-gated strategy ranking

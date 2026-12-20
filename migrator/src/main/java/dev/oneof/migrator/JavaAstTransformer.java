@@ -92,6 +92,10 @@ public final class JavaAstTransformer {
                 new NeoForgeConfigForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(configResult.appliedMappings());
         unresolvedApis.addAll(configResult.unresolvedApis());
+        GuiVersionCompatibilityRule.Result guiResult =
+                new GuiVersionCompatibilityRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(guiResult.appliedMappings());
+        unresolvedApis.addAll(guiResult.unresolvedApis());
         appliedMappings.addAll(new DyeColorMapColorRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new DropExperienceBlockConstructorRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new ColoredFallingBlockSandBlockRule().apply(unit, rewrite, profile));

@@ -66,6 +66,12 @@ The profile also contains exact Minecraft type-name mappings from `TreeGrower` t
 
 `BaseTorchBlockForgeRule` is limited to the verified `CrystalTorchBlock` subclass. Its exact constructor `(Supplier<SimpleParticleType>, BlockBehaviour.Properties)` is changed from `super(properties)` to `super(properties, flameParticle.get())` because Forge 1.20.1 `TorchBlock` requires the particle in its constructor. The rule removes only the matching protected `MapCodec<? extends CrystalTorchBlock> codec()` override whose sole body statement returns null and which contains no comments. Other subclasses, constructor shapes, codec bodies, or comment-bearing methods remain blockers. The class's custom `animateTick` implementation is preserved.
 
+## Minecraft GUI rendering compatibility
+
+`GuiVersionCompatibilityRule` converts only the verified two-texture `WidgetSprites(unfocused, focused)` field in `StyledEditBox`. It creates explicit unfocused/focused `ResourceLocation` fields and selects solely on `this.isFocused()`, which matches the two-argument constructor semantics; enabled/active state is not used to select between the two supplied textures. Other WidgetSprites constructor shapes or usages remain blockers.
+
+The rule also adapts the exact static four-parameter `STBetaGui.render` helper when its fourth parameter is `DeltaTracker` and is completely unused in the method body. The parameter type becomes a legacy partial-tick `float`, preserving its position and arity. Used DeltaTracker values and other method shapes remain blockers.
+
 ## Java 21 record-pattern compatibility
 
 A narrowly scoped AST rule converts simple Java 21 record patterns for Java 17 targets. It requires a unique matching record declaration in the same compilation unit, exact positional component-count and type agreement, explicit type patterns, and a stable receiver consisting of a local name or `this`. For a direct `if` condition it emits a classic `instanceof` test and accessor-backed local declarations at the start of the true block. For the left operand of short-circuit `&&`, it replaces pattern-variable references in the right-hand expressions (and a directly enclosing `if` true block) with cast-and-accessor expressions. This preserves short-circuit evaluation and avoids evaluating the receiver more than it already would have been evaluated.

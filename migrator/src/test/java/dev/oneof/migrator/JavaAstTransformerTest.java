@@ -152,6 +152,88 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void replacesTwoTextureWidgetSpritesWithFocusedAndUnfocusedResourceLocations() {
+        String source = """
+                package example;
+                import net.minecraft.client.gui.components.WidgetSprites;
+                import net.minecraft.resources.ResourceLocation;
+                class StyledEditBox {
+                    private static final WidgetSprites SPRITES = new WidgetSprites(
+                            ResourceLocation.withDefaultNamespace("widget/text_field"),
+                            ResourceLocation.withDefaultNamespace("widget/text_field_highlighted"));
+                    ResourceLocation renderSprite() {
+                        return SPRITES.get(this.isActive(), this.isFocused());
+                    }
+                    boolean isActive() { return true; }
+                    boolean isFocused() { return false; }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, guiProfile());
+        String normalized = result.source().replaceAll("\\s+", "");
+
+        assertTrue(result.source().contains("ResourceLocation SPRITE_UNFOCUSED"), result.source());
+        assertTrue(result.source().contains("ResourceLocation SPRITE_FOCUSED"), result.source());
+        assertTrue(normalized.contains("this.isFocused()?SPRITE_FOCUSED:SPRITE_UNFOCUSED"), result.source());
+        assertFalse(result.source().contains("WidgetSprites"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_GUI_WIDGET_SPRITES")));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void convertsOnlyUnusedDeltaTrackerParameterToLegacyPartialTick() {
+        String source = """
+                package example;
+                import net.minecraft.client.DeltaTracker;
+                import net.minecraft.client.Minecraft;
+                import net.minecraft.client.gui.Font;
+                import net.minecraft.client.gui.GuiGraphics;
+                class STBetaGui {
+                    public static void render(Minecraft minecraft, Font font, GuiGraphics graphics,
+                            DeltaTracker deltaTracker) {
+                        graphics.drawString(font, "beta", 1, 1, 0xFFFFFF);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, guiProfile());
+
+        assertTrue(result.source().contains("GuiGraphics graphics, float deltaTracker"), result.source());
+        assertFalse(result.source().contains("DeltaTracker"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_UNUSED_DELTA_TRACKER")));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void blocksDeltaTrackerWhenTheParameterIsActuallyUsed() {
+        String source = """
+                package example;
+                import net.minecraft.client.DeltaTracker;
+                import net.minecraft.client.Minecraft;
+                import net.minecraft.client.gui.Font;
+                import net.minecraft.client.gui.GuiGraphics;
+                class STBetaGui {
+                    public static void render(Minecraft minecraft, Font font, GuiGraphics graphics,
+                            DeltaTracker deltaTracker) {
+                        deltaTracker.getGameTimeDeltaPartialTick(false);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, guiProfile());
+
+        assertEquals(source, result.source());
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("parameter is used")));
+    }
+
+    @Test
     void convertsSimpleRecordPatternInIfConditionToJava17InstanceofAndAccessorLocals() {
         MigrationProfile profile = java21To17Profile();
         String source = """
@@ -3088,6 +3170,19 @@ class JavaAstTransformerTest {
                         "CONSERVATIVE",
                         "Forge 1.20.1 TorchBlock takes the particle as a constructor argument."
                 )),
+                List.of()
+        );
+    }
+
+    private static MigrationProfile guiProfile() {
+        return new MigrationProfile(
+                "gui-compat-test",
+                "Minecraft 1.21.1 GUI compatibility",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(),
                 List.of()
         );
     }
