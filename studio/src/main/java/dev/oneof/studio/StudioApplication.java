@@ -1334,13 +1334,7 @@ public final class StudioApplication extends JFrame {
         return section;
     }
 
-    private static String statusText(MigrationFinding.Severity severity) {
-        return switch (severity) {
-            case BLOCKER -> "Stops copy";
-            case WARNING -> "Review";
-            case INFO -> "Info";
-        };
-    }
+
 
     private record FindingExplanation(String title, String what, String why, String nextStep) {
     }
