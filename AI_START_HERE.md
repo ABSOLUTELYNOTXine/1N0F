@@ -32,11 +32,12 @@ The exact Forge patch is selected per project profile. Do not invent version com
 19. Keep source formatting stable. AST rewriting should edit only the required syntax nodes.
 20. Tests must cover scanner exclusions, module/source-set detection, known Java mappings, unknown import blockers, strict-mode behavior, source immutability, output reporting, collision-safe Studio output naming, rejection of non-Gradle/non-NeoForge folders, safe ZIP export contents and overwrite handling, and square non-button surfaces.
 21. Before using Subterrous as a migration benchmark, read docs/REFERENCE_CASES.md. Subterrous-PORT is a mixed source/reference/target workspace and an explicitly partial port. Never scan or migrate its repository root as if it were a clean NeoForge source tree. Keep source roots, excluded loader modules and the existing Forge target source set distinct.
+22. The scanner classifies Gradle modules only from explicit loader plugin IDs. Unknown or conflicting markers remain UNKNOWN. Module roles are inventory metadata, not permission to copy or merge those modules until a profile-driven source/target selection rule exists.
 
 ## Current implementation map
 
 - core: shared models and profile loading
-- scanner: filesystem inventory and Gradle module/source-set discovery
+- scanner: filesystem inventory, Gradle module/source-set discovery, and explicit plugin-ID loader-role classification
 - migrator: Eclipse JDT AST import/type/annotation rewriting and staged project output
 - cli: scan, plan, migrate, profiles
 - studio: Swing + FlatLaf macOS-style desktop workbench

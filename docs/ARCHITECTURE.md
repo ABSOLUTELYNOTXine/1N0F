@@ -18,7 +18,7 @@ Typed records describe project files, module/source-set membership, findings, pr
 ## Scanner
 The scanner uses Java NIO file-tree traversal without following symbolic links. It excludes build caches and VCS internals from the scan boundary, but inventories ordinary source, resource, metadata, binary, and unknown files. SHA-256 is streamed from disk.
 
-Module discovery is conservative: nearest Gradle build file and conventional source-set layout are used. The scanner does not execute Gradle scripts.
+Module discovery is conservative: nearest Gradle build file and conventional source-set layout are used. The scanner reads Gradle build files as text but does not execute scripts. Explicit plugin IDs classify a module as COMMON, NEOFORGE, FORGE or FABRIC; conflicting or unrecognized markers remain UNKNOWN. Directory names are never treated as proof of loader identity.
 
 ## Java transformation
 Eclipse JDT parses Java source into a compilation unit. ASTRewrite edits exact import declarations and corresponding unambiguous type/annotation references. It does not replace strings, comments, method bodies, or similarly named symbols globally.
