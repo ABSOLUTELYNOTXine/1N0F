@@ -2351,6 +2351,15 @@ class JavaAstTransformerTest {
                     void unrelated(Other other) {
                         other.get(TestMod.STORED_FLUID);
                     }
+
+                    void shadowedParameter(ItemStack stack, Object STORED_FLUID) {
+                        stack.set(STORED_FLUID, 8);
+                    }
+
+                    void shadowedLocal(ItemStack stack) {
+                        Object STORED_FLUID = new Object();
+                        stack.set(STORED_FLUID, 9);
+                    }
                 }
                 """;
 
@@ -2394,6 +2403,9 @@ class JavaAstTransformerTest {
                         && api.contains("value=7L")));
         assertTrue(result.unresolvedApis().stream()
                 .noneMatch(api -> api.contains("operation=Other.get")));
+        assertEquals(2, result.unresolvedApis().stream()
+                .filter(api -> api.contains("Custom DataComponent holder name STORED_FLUID is shadowed"))
+                .count());
         assertTrue(result.parseErrors().isEmpty());
     }
 
