@@ -281,9 +281,20 @@ jobs:
           $status = Join-Path $workspace "build/integration/subterrous-generated-compile-status.md"
 
           New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
+          $initScript = Join-Path $workspace "build/integration/compiler-diagnostics.init.gradle"
+          @'
+          gradle.projectsEvaluated {
+              gradle.rootProject.allprojects { project ->
+                  project.tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
+                      options.compilerArgs.addAll(["-Xmaxerrs", "500"])
+                  }
+              }
+          }
+          '@ | Set-Content -Path $initScript -Encoding UTF8
+
           Push-Location $output
           try {
-            & .\gradlew.bat compileJava --no-daemon --stacktrace *> $log
+            & .\gradlew.bat -I $initScript compileJava --no-daemon --stacktrace *> $log
             $compileExitCode = $LASTEXITCODE
           }
           finally {
@@ -296,14 +307,14 @@ jobs:
               "",
               "Result: **PASSED**",
               "",
-              'Command: gradlew.bat compileJava --no-daemon --stacktrace',
+              'Command: gradlew.bat -I compiler-diagnostics.init.gradle compileJava --no-daemon --stacktrace',
               "Environment: Windows, Java 17, Forge 47.4.28 target profile."
             ) | Set-Content -Path $status -Encoding UTF8
             Write-Host "Generated Subterrous Java sources compiled against the Forge 1.20.1 target."
           }
           else {
             $diagnostics = @(Select-String -Path $log -Pattern "error:|cannot find symbol|package .* does not exist|Could not resolve|Could not find .*" |
-              Select-Object -First 80 | ForEach-Object { $_.Line })
+              Select-Object -First 150 | ForEach-Object { $_.Line })
             @(
               "# Generated Subterrous source compilation",
               "",
