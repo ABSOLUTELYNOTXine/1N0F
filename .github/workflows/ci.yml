@@ -44,6 +44,12 @@ jobs:
       - name: Exercise project scanner and migration planner
         run: .\\gradlew.bat :cli:run --args="plan test-projects/known-imports --profile test-projects/known-imports/profile.json"
 
+      - name: Set up target Java 17 before automatic JAR build
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Checkout pinned Subterrous reference workspace
         uses: actions/checkout@v4
         with:
@@ -60,14 +66,23 @@ jobs:
           $profile = Join-Path $workspace "profiles/mc-1.21.1-neoforge-to-1.20.1-forge/profile.json"
           $originalFile = Join-Path $source "common/src/main/java/net/hecco/subterrous/Subterrous.java"
           $originalHash = (Get-FileHash $originalFile -Algorithm SHA256).Hash
+          $env:JAVA_HOME = $env:JAVA_HOME_21_X64
+          $env:PATH = "$($env:JAVA_HOME)\\bin;$($env:PATH)"
           $arguments = "migrate `"$source`" --profile `"$profile`" --output `"$output`" --allow-manual-gates"
 
           .\\gradlew.bat :cli:run --args="$arguments"
-          if ($LASTEXITCODE -ne 0) {
-            throw "Subterrous source assembly command failed with exit code $LASTEXITCODE"
+          $migrationExitCode = $LASTEXITCODE
+          if (!(Test-Path $output)) {
+            throw "Subterrous source assembly command failed with exit code $migrationExitCode and did not create output."
+          }
+          if ($migrationExitCode -ne 0 -and $migrationExitCode -ne 4) {
+            throw "Subterrous source migration failed with exit code $migrationExitCode."
+          }
+          if ($migrationExitCode -eq 4 -and !(Test-Path (Join-Path $output "1N0F-BUILD-REPORT.md"))) {
+            throw "CLI reported a target build failure without preserving a build report."
           }
 
-          if (!(Test-Path $output)) { throw "Subterrous migration output was not created." }
+
           $javaFiles = @(Get-ChildItem (Join-Path $output "src/main/java") -Recurse -File -Filter "*.java")
           if ($javaFiles.Count -ne 410) {
             throw "Expected 410 selected Java files after excluding the optional JEI and Sodium integrations, found $($javaFiles.Count)."
@@ -378,6 +393,8 @@ jobs:
             build/integration/Subterrous-working-copy/gradlew.bat
             build/integration/Subterrous-working-copy/src/main/resources/META-INF/mods.toml
             build/integration/Subterrous-working-copy/1N0F-DEPENDENCIES.md
+            build/integration/Subterrous-working-copy/1N0F-BUILD.log
+            build/integration/Subterrous-working-copy/1N0F-BUILD-REPORT.md
             build/integration/subterrous-generated-compile.log
             build/integration/subterrous-generated-compile-status.md
           if-no-files-found: warn
