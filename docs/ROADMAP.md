@@ -21,11 +21,12 @@
 - [x] Collision-safe assembly of common plus selected loader source roots
 - [x] Preserve profile-declared schema-sensitive resource roots as manual inputs with strict-mode blockers
 - [ ] Gradle Tooling API project model
-- [ ] Dependency graph with source/target coordinates
+- [x] Static source dependency inventory, fixed-version version-catalog aliases/bundles, and exact profile-driven source-to-target Maven mappings
+- [ ] Resolved Gradle dependency graph with transitive components, variants, attributes and platform constraints
 - [x] Profile-driven ForgeGradle project skeleton generation and wrapper provisioning
 - [x] Basic NeoForge mod metadata to Forge mods.toml generation
 - [x] Target ForgeGradle configuration check through the generated wrapper (`help` on the pinned Windows reference case); target compilation remains separate
-- [ ] Full NeoForge dependency graph conversion and optional dependency mapping
+- [ ] Full NeoForge dependency graph conversion, optional external-mod dependencies and source-to-target artifact coverage
 - [x] Java source syntax compatibility analysis against the target language level
 
 ## 0.3 Minecraft API rules
