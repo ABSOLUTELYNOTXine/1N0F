@@ -71,6 +71,13 @@
 - [ ] Worldgen codecs and datapack schema
 - [ ] Mixin and access-transformer validation
 
+## 0.3.1 Synched entity data
+
+- [x] Adapt exact 1.21.1 SynchedEntityData.Builder override to Forge 1.20.1 parameterless defineSynchedData
+- [x] Convert direct definitions and super calls
+- [x] Split fluent builder define chains in source order
+- [ ] Verify remaining entity data serializers and runtime synchronization behavior
+
 ## 0.4 Resource pipeline
 
 - [ ] JSON schema-aware transformations

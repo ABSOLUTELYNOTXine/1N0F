@@ -14,6 +14,85 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JavaAstTransformerTest {
     @Test
+    void convertsSynchedEntityDataBuilderToForge1201EntityData() {
+        String source = """
+                package example;
+                import net.minecraft.network.syncher.EntityDataAccessor;
+                import net.minecraft.network.syncher.SynchedEntityData;
+                class Example {
+                    static final EntityDataAccessor<Integer> DATA_A = null;
+                    static final EntityDataAccessor<Boolean> DATA_B = null;
+                    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+                        super.defineSynchedData(builder);
+                        builder.define(DATA_A, 7);
+                        builder.define(DATA_B, false);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, java21To17Profile());
+        String normalized = result.source().replaceAll("\\s+", "");
+
+        assertTrue(normalized.contains("protectedvoiddefineSynchedData()"), result.source());
+        assertTrue(normalized.contains("super.defineSynchedData()"), result.source());
+        assertTrue(normalized.contains("this.entityData.define(DATA_A,7)"), result.source());
+        assertTrue(normalized.contains("this.entityData.define(DATA_B,false)"), result.source());
+        assertFalse(result.source().contains("SynchedEntityData.Builder"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_SYNCHED_ENTITY_DATA_BUILDER")));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void splitsFluentSynchedEntityDataBuilderDefinitionsIntoOrderedForgeCalls() {
+        String source = """
+                package example;
+                import net.minecraft.network.syncher.EntityDataAccessor;
+                import net.minecraft.network.syncher.SynchedEntityData;
+                class Example {
+                    static final EntityDataAccessor<Boolean> DATA_A = null;
+                    static final EntityDataAccessor<Integer> DATA_B = null;
+                    static final EntityDataAccessor<Float> DATA_C = null;
+                    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+                        builder.define(DATA_A, false)
+                                .define(DATA_B, 4)
+                                .define(DATA_C, 1.5F);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, java21To17Profile());
+        String normalized = result.source().replaceAll("\\s+", "");
+
+        assertTrue(normalized.contains("{this.entityData.define(DATA_A,false);this.entityData.define(DATA_B,4);this.entityData.define(DATA_C,1.5F);}"), result.source());
+        assertFalse(result.source().contains("SynchedEntityData.Builder"));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void leavesUnsupportedSynchedEntityDataBuilderEscapesAsBlockers() {
+        String source = """
+                package example;
+                import net.minecraft.network.syncher.SynchedEntityData;
+                class Example {
+                    private void register(SynchedEntityData.Builder builder) {
+                    }
+                    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+                        register(builder);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, java21To17Profile());
+
+        assertEquals(source, result.source());
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("builder escapes into an unsupported expression")));
+    }
+
+    @Test
     void adaptsItemInteractionResultUseItemOnToForgeUseAndReadsTheStackFromTheHand() {
         MigrationProfile profile = java21To17Profile();
         String source = """
@@ -3182,6 +3261,19 @@ class JavaAstTransformerTest {
         return new MigrationProfile(
                 "gui-compat-test",
                 "Minecraft 1.21.1 GUI compatibility",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(),
+                List.of()
+        );
+    }
+
+    private static MigrationProfile java21To17Profile() {
+        return new MigrationProfile(
+                "test-profile",
+                "Test profile",
                 new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
                 new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
                 21,

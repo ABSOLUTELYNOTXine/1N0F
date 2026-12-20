@@ -73,6 +73,8 @@ The exact Forge patch is selected per project profile. Do not invent version com
 
 55. Exact target dependencies whose Maven group is `curse.maven` are generated as ForgeGradle `fg.deobf(...)` notation, not plain Maven coordinates. They still require exact source and target file IDs, an explicit target configuration, and an approved repository URL. Never copy a source Curse Maven file ID across Minecraft versions.
 
+56. `SynchedEntityDataBuilderForgeRule` supports only a one-parameter `defineSynchedData(SynchedEntityData.Builder)` method. It removes the parameter, maps direct `builder.define` calls to `this.entityData.define`, maps `super.defineSynchedData(builder)` to the parameterless target call, and splits fluent builder chains into ordered statements. Unknown builder uses or chained statements with comments remain blockers.
+
 ## Current implementation map
 
 - core: shared models and profile loading
