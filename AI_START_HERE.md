@@ -21,9 +21,10 @@ The exact Forge patch is selected per project profile. Do not invent version com
 10. Do not claim 100% automatic portability for arbitrary mods. The measurable objective is zero silent failures and complete, auditable accounting of supported and unsupported changes.
 11. Preserve the user's existing XineMain.png unchanged. Do not use it as a profile picture, logo, or packaged Studio asset.
 12. Keep Studio as one justified project workspace, not a dashboard. Use iOS-like alignment, spacing, segmented navigation, graphite Onyx surfaces, and semantic system colors. Do not use blue or violet as decorative accents. The only multicolor gradient is the standalone X logo, based on IntelliJ IDEA syntax colors.
-13. The source project is the primary migration input. Do not add a separate JAR workflow unless it materially advances source-project migration.
-14. Keep source formatting stable. AST rewriting should edit only the required syntax nodes.
-15. Tests must cover scanner exclusions, module/source-set detection, known Java mappings, unknown import blockers, strict-mode behavior, source immutability, and output reporting.
+13. Every finding shown in Studio must be understandable without loader jargon: explain what was found, why it matters, and the next concrete step. Make findings and file rows selectable, add live filtering, opening and copying actions, and never claim validation that was not performed.
+14. The source project is the primary migration input. Do not add a separate JAR workflow unless it materially advances source-project migration.
+15. Keep source formatting stable. AST rewriting should edit only the required syntax nodes.
+16. Tests must cover scanner exclusions, module/source-set detection, known Java mappings, unknown import blockers, strict-mode behavior, source immutability, and output reporting.
 
 ## Current implementation map
 - core: shared models and profile loading
