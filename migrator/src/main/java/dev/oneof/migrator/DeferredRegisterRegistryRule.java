@@ -34,6 +34,12 @@ final class DeferredRegisterRegistryRule {
     private static final Map<String, String> RESOURCE_KEY_TARGETS = Map.of(
             "GAME_EVENT", "GAME_EVENT"
     );
+    private static final Set<String> SPECIALIZED_FACTORY_APIS = Set.of(
+            "createBlocks", "createItems", "createEntities", "createDataComponents"
+    );
+    private static final Set<String> SPECIALIZED_REGISTER_TYPES = Set.of(
+            "Blocks", "Items", "Entities", "DataComponents"
+    );
     private static final Map<String, String> REGISTRY_TARGETS = Map.ofEntries(
             Map.entry("BLOCK", "BLOCKS"),
             Map.entry("FLUID", "FLUIDS"),
@@ -73,7 +79,8 @@ final class DeferredRegisterRegistryRule {
         }
 
         boolean hasDeferredRegisterImport = hasImport(unit, DEFERRED_REGISTER);
-        boolean hasBuiltInRegistriesImport = hasImport(unit, BUILT_IN_REGISTRIES);
+        boolean hasBuiltInRegistriesImport = hasImport(unit, BUILT_IN_REGISTRIES)
+                || hasPackageWildcardImport(unit, "net.minecraft.core.registries");
         boolean hasForgeRegistriesImport = hasImport(unit, FORGE_REGISTRIES);
         boolean hasRegistriesImport = hasImport(unit, REGISTRIES);
         AST ast = unit.getAST();
@@ -86,9 +93,16 @@ final class DeferredRegisterRegistryRule {
         unit.accept(new ASTVisitor() {
             @Override
             public boolean visit(MethodInvocation node) {
-                if (!node.getName().getIdentifier().equals("create")
-                        || node.arguments().size() != 2
-                        || !isDeferredRegisterReceiver(node.getExpression(), hasDeferredRegisterImport)) {
+                if (!isDeferredRegisterReceiver(node.getExpression(), hasDeferredRegisterImport)) {
+                    return true;
+                }
+
+                String methodName = node.getName().getIdentifier();
+                if (SPECIALIZED_FACTORY_APIS.contains(methodName)) {
+                    addUnique(unresolved, "DeferredRegister." + methodName);
+                    return true;
+                }
+                if (!methodName.equals("create") || node.arguments().size() != 2) {
                     return true;
                 }
 
@@ -123,6 +137,16 @@ final class DeferredRegisterRegistryRule {
                 int line = unit.getLineNumber(node.getStartPosition());
                 applied.add(ID + " at line " + line + ": BuiltInRegistries." + sourceRegistry
                         + " -> " + targetExpression);
+                return true;
+            }
+
+            @Override
+            public boolean visit(org.eclipse.jdt.core.dom.SimpleType node) {
+                String typeName = node.getName().getFullyQualifiedName();
+                String specializedType = specializedRegisterType(typeName, hasDeferredRegisterImport);
+                if (specializedType != null) {
+                    addUnique(unresolved, specializedType);
+                }
                 return true;
             }
         });
@@ -161,6 +185,31 @@ final class DeferredRegisterRegistryRule {
         String value = name.getFullyQualifiedName();
         return value.equals(DEFERRED_REGISTER)
                 || hasImport && value.equals("DeferredRegister");
+    }
+
+    private static String specializedRegisterType(String typeName, boolean hasDeferredRegisterImport) {
+        String prefix = "DeferredRegister.";
+        String fullyQualifiedPrefix = DEFERRED_REGISTER + ".";
+        if (typeName.startsWith(fullyQualifiedPrefix)) {
+            String nested = typeName.substring(fullyQualifiedPrefix.length());
+            return SPECIALIZED_REGISTER_TYPES.contains(nested) ? DEFERRED_REGISTER + "." + nested : null;
+        }
+        if (hasDeferredRegisterImport && typeName.startsWith(prefix)) {
+            String nested = typeName.substring(prefix.length());
+            return SPECIALIZED_REGISTER_TYPES.contains(nested) ? DEFERRED_REGISTER + "." + nested : null;
+        }
+        return null;
+    }
+
+    private static boolean hasPackageWildcardImport(CompilationUnit unit, String packageName) {
+        for (Object value : unit.imports()) {
+            ImportDeclaration declaration = (ImportDeclaration) value;
+            if (!declaration.isStatic() && declaration.isOnDemand()
+                    && declaration.getName().getFullyQualifiedName().equals(packageName)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String sourceRegistryField(Expression expression, boolean hasImport) {
