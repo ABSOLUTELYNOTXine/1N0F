@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JavaAstTransformerTest {
@@ -899,6 +900,101 @@ class JavaAstTransformerTest {
 
         assertEquals(source, result.source());
         assertTrue(result.appliedMappings().isEmpty());
+    }
+
+    @Test
+    void adaptsSupportedNeoForgeModConstructorInjectionToForgeContext() {
+        MigrationProfile profile = registryProfile(List.of(
+                new SymbolMapping(
+                        "net.neoforged.fml.common.Mod",
+                        "net.minecraftforge.fml.common.Mod",
+                        "CONSERVATIVE",
+                        "Forge mod entrypoint annotation."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.bus.api.IEventBus",
+                        "net.minecraftforge.eventbus.api.IEventBus",
+                        "CONSERVATIVE",
+                        "Compatible mod event bus interface."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.api.distmarker.Dist",
+                        "net.minecraftforge.api.distmarker.Dist",
+                        "CONSERVATIVE",
+                        "Compatible physical distribution enum."
+                )
+        ));
+        String source = """
+                package example;
+                import net.neoforged.bus.api.IEventBus;
+                import net.neoforged.api.distmarker.Dist;
+                import net.neoforged.fml.common.Mod;
+
+                @Mod("example")
+                public final class Example {
+                    private final IEventBus modBus;
+                    private final Dist distribution;
+
+                    public Example(IEventBus modBus, Dist distribution) {
+                        this.modBus = modBus;
+                        this.distribution = distribution;
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains(
+                "import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;"));
+        assertTrue(result.source().contains(
+                "import net.minecraftforge.fml.loading.FMLEnvironment;"));
+        assertTrue(result.source().contains(
+                "import net.minecraftforge.eventbus.api.IEventBus;"));
+        assertTrue(result.source().contains(
+                "import net.minecraftforge.api.distmarker.Dist;"));
+        assertTrue(result.source().contains(
+                "public Example(FMLJavaModLoadingContext oneofModContext)"));
+        assertTrue(result.source().contains(
+                "IEventBus modBus = oneofModContext.getModEventBus();"));
+        assertTrue(result.source().contains(
+                "Dist distribution = FMLEnvironment.dist;"));
+        assertTrue(result.source().contains("this.modBus = modBus;"));
+        assertTrue(result.source().contains("this.distribution = distribution;"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_MOD_CONSTRUCTOR_CONTEXT")));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void leavesUnsupportedModContainerConstructorInjectionUnchangedAndReportsBlocker() {
+        MigrationProfile profile = registryProfile(List.of(new SymbolMapping(
+                "net.neoforged.fml.common.Mod",
+                "net.minecraftforge.fml.common.Mod",
+                "CONSERVATIVE",
+                "Forge mod entrypoint annotation."
+        )));
+        String source = """
+                package example;
+                import net.neoforged.fml.ModContainer;
+                import net.neoforged.fml.common.Mod;
+
+                @Mod("example")
+                public final class Example {
+                    public Example(ModContainer container) {
+                        container.getModId();
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("public Example(ModContainer container)"));
+        assertFalse(result.source().contains("FMLJavaModLoadingContext"));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("net.neoforged.fml.ModContainer")));
+        assertTrue(result.parseErrors().isEmpty());
     }
 
     @Test
