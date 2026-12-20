@@ -296,7 +296,7 @@ jobs:
           gradle.projectsEvaluated {
               gradle.rootProject.allprojects { project ->
                   project.tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
-                      options.compilerArgs.addAll(["-Xmaxerrs", "500"])
+                      options.compilerArgs.addAll(["-Xmaxerrs", "2000"])
                   }
               }
           }
@@ -324,7 +324,7 @@ jobs:
           }
           else {
             $diagnostics = @(Select-String -Path $log -Pattern "error:|cannot find symbol|package .* does not exist|Could not resolve|Could not find .*" |
-              Select-Object -First 150 | ForEach-Object { $_.Line })
+              Select-Object -First 250 | ForEach-Object { $_.Line })
             @(
               "# Generated Subterrous source compilation",
               "",

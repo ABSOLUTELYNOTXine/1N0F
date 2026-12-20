@@ -41,7 +41,7 @@
 ## 0.3 Minecraft API rules
 
 - [x] DyeColor to MapColor for confirmed block-property mapColor calls
-- [ ] Exact Minecraft 1.21.1 `BootstrapContext` to 1.20.1 `BootstapContext` type-name mapping, pending integration compile
+- [x] Exact Minecraft 1.21.1 `BootstrapContext` to 1.20.1 `BootstapContext` type-name mapping; other worldgen API compatibility remains separate
 - [x] DropExperienceBlock constructor argument order for the exact target-version signature
 - [x] ColoredFallingBlock to SandBlock for the confirmed color/properties constructor
 - [x] BlockBehaviour.Properties.ofFullCopy to copy for confirmed receivers
@@ -137,8 +137,8 @@
 
 ## 0.9 Target JAR as the migration output
 
-- [ ] Exact no-library `NLServices.PLATFORM.isModLoaded` and `isDevelopmentEnvironment` calls mapped to selected common `Services.PLATFORM`; remaining NLServices services remain blockers until separately adapted
-- [ ] Exact `NeoForgePlatformHelper` adaptation for the ModList package and FMLLoader production check, pending full target compile
+- [x] Exact no-library `NLServices.PLATFORM.isModLoaded` and `isDevelopmentEnvironment` calls mapped to selected common `Services.PLATFORM`; remaining NLServices services remain blockers until separately adapted
+- [x] Exact `NeoForgePlatformHelper` adaptation for the ModList package and FMLLoader production check; full-project compile remains blocked by unrelated APIs
 - [x] Generate the no-external-libraries target profile and optional integration exclusions
 - [x] Keep unreplaced NexusLib API calls as explicit blockers
 - [x] Add a CI stage that runs Gradle clean build and validates the reobfuscated mod archive
