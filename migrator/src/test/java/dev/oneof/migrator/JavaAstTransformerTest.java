@@ -901,6 +901,64 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void mapsSharedPhysicalDistAndFmlEnvironmentTypes() {
+        MigrationProfile profile = registryProfile(List.of(
+                new SymbolMapping(
+                        "net.neoforged.api.distmarker.Dist",
+                        "net.minecraftforge.api.distmarker.Dist",
+                        "CONSERVATIVE",
+                        "Shared physical distribution enum."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.fml.loading.FMLEnvironment",
+                        "net.minecraftforge.fml.loading.FMLEnvironment",
+                        "CONSERVATIVE",
+                        "Shared dist and production fields."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.fml.loading.FMLPaths",
+                        "net.minecraftforge.fml.loading.FMLPaths",
+                        "CONSERVATIVE",
+                        "Shared game and config directory paths."
+                )
+        ));
+        String source = """
+                package example;
+                import net.neoforged.api.distmarker.Dist;
+                import net.neoforged.fml.loading.FMLEnvironment;
+                import net.neoforged.fml.loading.FMLPaths;
+
+                final class Example {
+                    boolean isClient() {
+                        return FMLEnvironment.dist == Dist.CLIENT;
+                    }
+
+                    java.nio.file.Path configDirectory() {
+                        return FMLPaths.CONFIGDIR.get();
+                    }
+
+                    boolean isProduction() {
+                        return FMLEnvironment.production;
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("import net.minecraftforge.api.distmarker.Dist;"));
+        assertTrue(result.source().contains("import net.minecraftforge.fml.loading.FMLEnvironment;"));
+        assertTrue(result.source().contains("import net.minecraftforge.fml.loading.FMLPaths;"));
+        assertTrue(result.source().contains("FMLEnvironment.dist == Dist.CLIENT"));
+        assertTrue(result.source().contains("FMLPaths.CONFIGDIR.get()"));
+        assertTrue(result.source().contains("FMLEnvironment.production"));
+        assertTrue(!result.source().contains("net.neoforged.api.distmarker.Dist"));
+        assertTrue(!result.source().contains("net.neoforged.fml.loading.FMLEnvironment"));
+        assertTrue(!result.source().contains("net.neoforged.fml.loading.FMLPaths"));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void mapsRegisterEventAndModBusBaseTypesWithoutChangingRegistrationCalls() {
         MigrationProfile profile = registryProfile(List.of(
                 new SymbolMapping(
