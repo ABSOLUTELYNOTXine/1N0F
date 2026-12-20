@@ -152,6 +152,127 @@ class ProjectMigrationServiceTest {
     }
 
     @Test
+    void generatesSingleProjectForgeBuildAndPreservesOriginalGradleInputs() throws Exception {
+        Path source = temporaryDirectory.resolve("single-neoforge");
+        Files.createDirectories(source.resolve("src/main/java/example"));
+        Files.createDirectories(source.resolve("src/main/resources/META-INF"));
+        Files.createDirectories(source.resolve("gradle/wrapper"));
+        Files.createDirectories(source.resolve("buildSrc/src/main/java/example"));
+
+        String originalBuild = """
+                plugins {
+                    id 'net.neoforged.moddev'
+                }
+                """;
+        String originalSettings = "rootProject.name = 'SingleNeoForge'";
+        String originalProperties = """
+                mod_id=singlemod
+                mod_name=Single Mod
+                mod_version=1.2.3
+                mod_group_id=example.single
+                mod_license=MIT
+                mod_authors=Test Author
+                mod_description=A single module test
+                minecraft_version=1.21.1
+                minecraft_version_range=[1.21.1,1.22)
+                """;
+        String originalWrapperProperties = "distributionUrl=https\\\\://services.gradle.org/distributions/gradle-8.8-bin.zip\\n";
+        Files.writeString(source.resolve("build.gradle"), originalBuild);
+        Files.writeString(source.resolve("settings.gradle"), originalSettings);
+        Files.writeString(source.resolve("gradle.properties"), originalProperties);
+        Files.writeString(source.resolve("gradle/wrapper/gradle-wrapper.properties"), originalWrapperProperties);
+        Files.writeString(source.resolve("gradlew"), "original unix wrapper");
+        Files.writeString(source.resolve("gradlew.bat"), "original windows wrapper");
+        Files.writeString(source.resolve("buildSrc/build.gradle"), "plugins { id 'java' }");
+        Files.writeString(source.resolve("buildSrc/src/main/java/example/BuildLogic.java"),
+                "package example; final class BuildLogic {}");
+        Files.writeString(source.resolve("src/main/java/example/Example.java"),
+                "package example; public final class Example {}");
+        Files.writeString(source.resolve("src/main/resources/META-INF/neoforge.mods.toml"), """
+                modLoader = "javafml"
+                loaderVersion = "[21,)"
+                license = "\${license}"
+
+                [[mods]]
+                modId = "\${mod_id}"
+                version = "\${version}"
+                displayName = "\${mod_name}"
+                authors = "\${mod_author}"
+                description = "\${description}"
+
+                [[dependencies.\${mod_id}]]
+                modId = "minecraft"
+                mandatory = true
+                versionRange = "\${minecraft_version_range}"
+                ordering = "NONE"
+                side = "BOTH"
+                """);
+
+        MigrationProfile base = profile();
+        MigrationProfile singleProjectProfile = new MigrationProfile(
+                base.id(),
+                base.name(),
+                base.source(),
+                base.target(),
+                base.javaSource(),
+                base.javaTarget(),
+                base.symbolMappings(),
+                base.manualGates(),
+                base.projectLayout(),
+                new ForgeBuildProfile(
+                        "8.10",
+                        "[6.0,6.2)",
+                        "47.4.28",
+                        "official",
+                        "1.20.1",
+                        "[1.20.1,1.21)",
+                        "[47,)",
+                        "[47,)",
+                        "",
+                        List.of()
+                )
+        );
+
+        ProjectMigrationService service = new ProjectMigrationService();
+        var plan = service.plan(source, singleProjectProfile);
+        assertEquals(0, plan.blockerCount());
+
+        Path output = temporaryDirectory.resolve("single-forge-output");
+        service.migrate(source, output, singleProjectProfile, false);
+
+        assertTrue(Files.readString(output.resolve("build.gradle")).contains("net.minecraftforge.gradle"));
+        assertFalse(Files.readString(output.resolve("build.gradle")).contains("net.neoforged.moddev"));
+        assertTrue(Files.readString(output.resolve("settings.gradle")).contains("singlemod-forge-1.20.1"));
+        assertTrue(Files.readString(output.resolve("gradle.properties")).contains("forge_version=47.4.28"));
+        assertTrue(Files.readString(output.resolve("gradle/wrapper/gradle-wrapper.properties"))
+                .contains("gradle-8.10-bin.zip"));
+        assertTrue(Files.exists(output.resolve("gradle/wrapper/gradle-wrapper.jar")));
+        assertTrue(Files.exists(output.resolve("gradlew.bat")));
+
+        assertEquals(originalBuild, Files.readString(
+                output.resolve("1N0F-MANUAL-INPUTS/build/root/build.gradle")));
+        assertEquals(originalSettings, Files.readString(
+                output.resolve("1N0F-MANUAL-INPUTS/build/root/settings.gradle")));
+        assertEquals(originalProperties, Files.readString(
+                output.resolve("1N0F-MANUAL-INPUTS/build/root/gradle.properties")));
+        assertEquals(originalWrapperProperties, Files.readString(
+                output.resolve("1N0F-MANUAL-INPUTS/build/root/gradle/wrapper/gradle-wrapper.properties")));
+        assertEquals("original windows wrapper", Files.readString(
+                output.resolve("1N0F-MANUAL-INPUTS/build/root/gradlew.bat")));
+        assertTrue(Files.exists(output.resolve(
+                "1N0F-MANUAL-INPUTS/build/root/buildSrc/src/main/java/example/BuildLogic.java")));
+        assertFalse(Files.exists(output.resolve("buildSrc/src/main/java/example/BuildLogic.java")));
+
+        assertEquals(originalBuild, Files.readString(source.resolve("build.gradle")));
+        assertEquals(originalProperties, Files.readString(source.resolve("gradle.properties")));
+        String manifest = Files.readString(output.resolve("1N0F-SOURCE-MANIFEST.md"));
+        assertTrue(manifest.contains(
+                "build.gradle -> 1N0F-MANUAL-INPUTS/build/root/build.gradle"));
+        String report = Files.readString(output.resolve("1N0F-MIGRATION-REPORT.md"));
+        assertTrue(report.contains("Original source Gradle files and build logic are preserved"));
+    }
+
+    @Test
     void roleBasedPlanUsesCommonAndNeoForgeButIgnoresFabricAndExistingForgeReference() throws Exception {
         Path source = createMixedLoaderProject();
 
