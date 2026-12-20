@@ -1379,6 +1379,117 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void adaptsEventBusAddListenerWithTypedEventClassParametersAndFields() {
+        MigrationProfile profile = registryProfile(List.of(
+                new SymbolMapping(
+                        "net.neoforged.bus.api.IEventBus",
+                        "net.minecraftforge.eventbus.api.IEventBus",
+                        "CONSERVATIVE",
+                        "Event bus type mapping."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.bus.api.EventPriority",
+                        "net.minecraftforge.eventbus.api.EventPriority",
+                        "CONSERVATIVE",
+                        "Event priority type mapping."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.bus.api.Event",
+                        "net.minecraftforge.eventbus.api.Event",
+                        "CONSERVATIVE",
+                        "Event base type mapping."
+                )
+        ));
+        String source = """
+                package example;
+                import net.neoforged.bus.api.IEventBus;
+                import net.neoforged.bus.api.EventPriority;
+                import net.neoforged.bus.api.Event;
+
+                final class Example {
+                    private final IEventBus bus;
+                    private final Class<? extends Event> fieldEventType;
+
+                    Example(IEventBus bus, Class<? extends Event> fieldEventType) {
+                        this.bus = bus;
+                        this.fieldEventType = fieldEventType;
+                    }
+
+                    static void onEvent(Event event) {
+                    }
+
+                    void register(Class<? extends Event> parameterEventType) {
+                        bus.addListener(parameterEventType, Example::onEvent);
+                        bus.addListener(fieldEventType, Example::onEvent);
+                        bus.addListener(this.fieldEventType, Example::onEvent);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("EventPriority.NORMAL"));
+        assertTrue(result.source().contains("false"));
+        assertTrue(result.source().contains("parameterEventType"));
+        assertTrue(result.source().contains("fieldEventType"));
+        assertEquals(3, result.appliedMappings().stream()
+                .filter(mapping -> mapping.contains("MC1211_FORGE1201_EVENTBUS_ADD_LISTENER"))
+                .count());
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void doesNotResolveShadowingOrLocalClassVariablesAsEventTypes() {
+        MigrationProfile profile = registryProfile(List.of(
+                new SymbolMapping(
+                        "net.neoforged.bus.api.IEventBus",
+                        "net.minecraftforge.eventbus.api.IEventBus",
+                        "CONSERVATIVE",
+                        "Event bus type mapping."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.bus.api.Event",
+                        "net.minecraftforge.eventbus.api.Event",
+                        "CONSERVATIVE",
+                        "Event base type mapping."
+                )
+        ));
+        String source = """
+                package example;
+                import net.neoforged.bus.api.IEventBus;
+                import net.neoforged.bus.api.Event;
+
+                final class Example {
+                    private final IEventBus bus;
+                    private final Class<? extends Event> eventType;
+
+                    void onEvent(Event event) {
+                    }
+
+                    void register(Object eventType) {
+                        bus.addListener(eventType, this::onEvent);
+                    }
+
+                    void registerLocal() {
+                        Object eventType = null;
+                        bus.addListener(eventType, this::onEvent);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("bus.addListener(eventType,"));
+        assertTrue(result.appliedMappings().stream()
+                .noneMatch(mapping -> mapping.contains("MC1211_FORGE1201_EVENTBUS_ADD_LISTENER")));
+        assertEquals(2, result.unresolvedApis().stream()
+                .filter(api -> api.contains("unverified two-argument overload"))
+                .count());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void doesNotTreatShadowingNonEventBusParameterAsAnEventBusField() {
         MigrationProfile profile = registryProfile(List.of(
                 new SymbolMapping(
