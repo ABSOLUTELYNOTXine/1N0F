@@ -248,7 +248,9 @@ final class RecordPatternJava17Rule {
         cast.setExpression((Expression) ASTNode.copySubtree(ast, model.receiver()));
 
         MethodInvocation invocation = ast.newMethodInvocation();
-        invocation.setExpression(cast);
+        ParenthesizedExpression receiver = ast.newParenthesizedExpression();
+        receiver.setExpression(cast);
+        invocation.setExpression(receiver);
         invocation.setName(ast.newSimpleName(component.accessorName()));
         return invocation;
     }
