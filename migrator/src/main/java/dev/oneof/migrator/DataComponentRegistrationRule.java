@@ -39,6 +39,7 @@ final class DataComponentRegistrationRule {
         }
 
         List<String> unresolved = new ArrayList<>();
+        List<Registration> registrations = new ArrayList<>();
         unit.accept(new ASTVisitor() {
             @Override
             public boolean visit(MethodInvocation node) {
@@ -59,9 +60,22 @@ final class DataComponentRegistrationRule {
                 Expression id = (Expression) arguments.get(0);
                 Expression builderExpression = (Expression) arguments.get(1);
                 BuilderDetails details = inspectBuilder(builderExpression);
+                RegistrationSymbol symbol = registrationSymbol(node);
+                registrations.add(new Registration(
+                        symbol.fieldName(),
+                        symbol.ownerTypeName(),
+                        id.toString(),
+                        details.persistentCodec(),
+                        details.networkCodec(),
+                        unit.getLineNumber(node.getStartPosition()),
+                        symbol.field(),
+                        symbol.ownerType(),
+                        symbol.scopeMethod()
+                ));
                 addUnique(unresolved, "NeoForge DataComponentType registration at line "
                         + unit.getLineNumber(node.getStartPosition())
-                        + ": id=" + id
+                        + ": symbol=" + symbol.displayName()
+                        + ", id=" + id
                         + ", persistentCodec=" + details.persistentCodec()
                         + ", networkCodec=" + details.networkCodec()
                         + ", builder=" + builderExpression
@@ -69,7 +83,35 @@ final class DataComponentRegistrationRule {
                 return true;
             }
         });
-        return new Result(unresolved);
+        return new Result(unresolved, registrations);
+    }
+
+    private static RegistrationSymbol registrationSymbol(MethodInvocation invocation) {
+        ASTNode parent = invocation.getParent();
+        if (parent instanceof VariableDeclarationFragment fragment) {
+            ASTNode declaration = fragment.getParent();
+            TypeDeclaration owner = enclosingType(invocation);
+            if (declaration instanceof FieldDeclaration) {
+                return new RegistrationSymbol(
+                        fragment.getName().getIdentifier(),
+                        owner == null ? "" : owner.getName().getIdentifier(),
+                        true,
+                        owner,
+                        null
+                );
+            }
+            if (declaration instanceof VariableDeclarationStatement
+                    || declaration instanceof VariableDeclarationExpression) {
+                return new RegistrationSymbol(
+                        fragment.getName().getIdentifier(),
+                        owner == null ? "" : owner.getName().getIdentifier(),
+                        false,
+                        owner,
+                        enclosingMethod(invocation)
+                );
+            }
+        }
+        return new RegistrationSymbol(null, "", false, enclosingType(invocation), enclosingMethod(invocation));
     }
 
     private static boolean isDataComponentRegisterReceiver(
@@ -288,12 +330,69 @@ final class DataComponentRegistrationRule {
         }
     }
 
+    private static String ownerTypeName(TypeDeclaration type) {
+        if (type == null) {
+            return "";
+        }
+        List<String> names = new ArrayList<>();
+        for (ASTNode current = type; current != null; current = current.getParent()) {
+            if (current instanceof TypeDeclaration owner) {
+                names.add(0, owner.getName().getIdentifier());
+            }
+        }
+        return String.join(".", names);
+    }
+
+    private record RegistrationSymbol(
+            String fieldName,
+            String ownerTypeName,
+            boolean field,
+            TypeDeclaration ownerType,
+            MethodDeclaration scopeMethod
+    ) {
+        String displayName() {
+            if (fieldName == null) {
+                return "<unassigned>";
+            }
+            return ownerTypeName.isBlank() ? fieldName : ownerTypeName + "." + fieldName;
+        }
+    }
+
     private record BuilderDetails(String persistentCodec, String networkCodec) {
     }
 
-    record Result(List<String> unresolvedApis) {
+    record Registration(
+            String fieldName,
+            String ownerTypeName,
+            String id,
+            String persistentCodec,
+            String networkCodec,
+            int line,
+            boolean field,
+            TypeDeclaration ownerType,
+            MethodDeclaration scopeMethod
+    ) {
+        Registration {
+            fieldName = fieldName == null ? "" : fieldName;
+            ownerTypeName = ownerTypeName == null ? "" : ownerTypeName;
+        }
+
+        String displayName() {
+            if (fieldName.isBlank()) {
+                return "<unassigned>";
+            }
+            return ownerTypeName.isBlank() ? fieldName : ownerTypeName + "." + fieldName;
+        }
+    }
+
+    record Result(List<String> unresolvedApis, List<Registration> registrations) {
         Result {
             unresolvedApis = List.copyOf(unresolvedApis);
+            registrations = List.copyOf(registrations);
+        }
+
+        Result(List<String> unresolvedApis) {
+            this(unresolvedApis, List.of());
         }
     }
 }
