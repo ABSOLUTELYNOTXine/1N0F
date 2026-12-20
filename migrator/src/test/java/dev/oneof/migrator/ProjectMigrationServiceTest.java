@@ -184,7 +184,7 @@ class ProjectMigrationServiceTest {
     @Test
     void blocksConflictingMetadataPropertyValuesInsteadOfChoosingOne() throws Exception {
         Path source = createMixedLoaderProject();
-        Files.writeString(source.resolve("neoforge/gradle.properties"), "mod_name=NeoForge Source Name\\n");
+        Files.writeString(source.resolve("neoforge/gradle.properties"), "mod_name=NeoForge Source Name\n");
         MigrationProfile profile = multiModuleForgeProfile();
 
         var plan = new ProjectMigrationService().plan(source, profile);
