@@ -2185,6 +2185,30 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void inventoriesStaticWildcardDataComponentImportsOnTypedItemStacks() {
+        MigrationProfile profile = registryProfile(List.of());
+        String source = """
+                package example;
+                import net.minecraft.world.item.ItemStack;
+                import static net.minecraft.core.component.DataComponents.*;
+
+                final class Example {
+                    void inspect(ItemStack stack) {
+                        stack.get(CUSTOM_NAME);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertEquals(1, result.unresolvedApis().size());
+        assertTrue(result.unresolvedApis().get(0).contains("operation=ItemStack.get"));
+        assertTrue(result.unresolvedApis().get(0).contains("component=CUSTOM_NAME"));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void mapsRegisterEventAndModBusBaseTypesWithoutChangingRegistrationCalls() {
         MigrationProfile profile = registryProfile(List.of(
                 new SymbolMapping(
