@@ -283,7 +283,8 @@ public final class JavaAstTransformer {
         });
 
         NoExternalLibraryImportRule.Result noExternalLibraryResult =
-                new NoExternalLibraryImportRule().apply(unit, profile);
+                new NoExternalLibraryImportRule().apply(unit, profile, rewrite);
+        appliedMappings.addAll(noExternalLibraryResult.appliedMappings());
         for (String unresolvedImport : noExternalLibraryResult.unresolvedImports()) {
             if (!unresolvedImports.contains(unresolvedImport)) {
                 unresolvedImports.add(unresolvedImport);
