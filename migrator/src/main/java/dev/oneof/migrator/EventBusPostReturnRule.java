@@ -87,10 +87,6 @@ final class EventBusPostReturnRule {
             TypeDeclaration type = enclosingType(invocation);
             return type != null && isEventBusField(type, fieldAccess.getName().getIdentifier(), unit);
         }
-        if (expression instanceof MethodInvocation receiver) {
-            String methodName = receiver.getName().getIdentifier();
-            return methodName.equals("getEventBus") || methodName.equals("getModEventBus");
-        }
         return false;
     }
 
