@@ -34,6 +34,7 @@
 - [x] DropExperienceBlock constructor argument order for the exact target-version signature
 - [x] ColoredFallingBlock to SandBlock for the confirmed color/properties constructor
 - [x] BlockBehaviour.Properties.ofFullCopy to copy for confirmed receivers
+- [x] Remove the exact unsupported DiodeBlock MapCodec codec() override for the pinned 1.20.1 Forge target
 - [ ] Registries and deferred registers
 - [ ] Event lifecycle and sided setup
 - [ ] Networking and payload conversion
