@@ -123,11 +123,14 @@ public final class StudioApplication extends JFrame {
     private final JButton openOutputButton = secondaryButton("Open output");
     private final JButton openReportButton = secondaryButton("Open report");
     private final JButton copyReportButton = secondaryButton("Copy report");
+    private final JPanel outputActions = new JPanel(
+            new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 7, 0)
+    );
     private final JButton openFindingFileButton = secondaryButton("Open file");
     private final JButton copyFindingPathButton = secondaryButton("Copy path");
 
     private final DefaultTableModel findingsModel = new DefaultTableModel(
-            new Object[]{"STATUS", "FILE", "ITEM"}, 0
+            new Object[]{"STATUS", "FILE", "ISSUE"}, 0
     ) {
         @Override
         public boolean isCellEditable(int row, int column) {
@@ -337,8 +340,8 @@ public final class StudioApplication extends JFrame {
         titleStack.add(resultSummaryLabel);
         header.add(titleStack, BorderLayout.WEST);
 
-        JPanel outputActions = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 7, 0));
         outputActions.setOpaque(false);
+        outputActions.setVisible(false);
         openOutputButton.addActionListener(event -> openOutputFolder());
         openReportButton.addActionListener(event -> openReportFile());
         copyReportButton.addActionListener(event -> copyReport());
@@ -713,6 +716,7 @@ public final class StudioApplication extends JFrame {
         openReportButton.setEnabled(false);
         copyReportButton.setEnabled(false);
         resultTitleLabel.setText("Port stopped");
+        outputActions.setVisible(false);
         long blockers = plan.blockerCount();
         long reviews = plan.warningCount();
         resultSummaryLabel.setText(blockers + " item(s) must be fixed · " + reviews
@@ -734,6 +738,7 @@ public final class StudioApplication extends JFrame {
         copyReportButton.setEnabled(Files.isRegularFile(reportPath));
 
         resultTitleLabel.setText("Copy created");
+        outputActions.setVisible(true);
         long reviewItems = result.findings().stream()
                 .filter(finding -> finding.severity() != MigrationFinding.Severity.INFO)
                 .count();
@@ -963,6 +968,7 @@ public final class StudioApplication extends JFrame {
         outputPathField.setVisible(false);
         resultTitleLabel.setText("Result");
         resultSummaryLabel.setText("");
+        outputActions.setVisible(false);
         openOutputButton.setEnabled(false);
         openReportButton.setEnabled(false);
         copyReportButton.setEnabled(false);
@@ -1097,15 +1103,15 @@ public final class StudioApplication extends JFrame {
 
     private static String findingTableSummary(MigrationFinding finding) {
         return switch (finding.code()) {
-            case "UNKNOWN_SOURCE_IMPORT" -> "No verified Forge replacement";
+            case "UNKNOWN_SOURCE_IMPORT" -> "Unmapped NeoForge import";
             case "MANUAL_GATE" -> "Manual conversion required";
-            case "NEOFORGE_METADATA" -> "NeoForge metadata needs conversion";
-            case "NEOFORGE_GRADLE_PLUGIN" -> "Build setup still uses NeoForge";
-            case "JAVA_PARSE_ERROR" -> "Java source could not be analyzed";
-            case "KOTLIN_NOT_TRANSFORMED" -> "Kotlin file is copied unchanged";
-            case "RESOURCE_NOT_TRANSFORMED" -> "Resource compatibility needs review";
-            case "BUILD_CONFIGURATION_NOT_TRANSFORMED" -> "Gradle file is copied unchanged";
-            case "JAVA_LANGUAGE_LEVEL_REVIEW" -> "Java language level needs review";
+            case "NEOFORGE_METADATA" -> "Forge metadata required";
+            case "NEOFORGE_GRADLE_PLUGIN" -> "NeoForge build plugin";
+            case "JAVA_PARSE_ERROR" -> "Java parse error";
+            case "KOTLIN_NOT_TRANSFORMED" -> "Kotlin not converted";
+            case "RESOURCE_NOT_TRANSFORMED" -> "Resource not validated";
+            case "BUILD_CONFIGURATION_NOT_TRANSFORMED" -> "Gradle not converted";
+            case "JAVA_LANGUAGE_LEVEL_REVIEW" -> "Java level changed";
             default -> finding.message();
         };
     }
