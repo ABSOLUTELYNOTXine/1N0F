@@ -71,6 +71,24 @@
       "target": "net.minecraftforge.eventbus.api.EventPriority",
       "classification": "CONSERVATIVE",
       "explanation": "Exact event priority enum import mapping."
+    },
+    {
+      "source": "net.neoforged.api.distmarker.Dist",
+      "target": "net.minecraftforge.api.distmarker.Dist",
+      "classification": "CONSERVATIVE",
+      "explanation": "Shared physical distribution enum used by @Mod and event subscriber annotations."
+    },
+    {
+      "source": "net.neoforged.fml.loading.FMLEnvironment",
+      "target": "net.minecraftforge.fml.loading.FMLEnvironment",
+      "classification": "CONSERVATIVE",
+      "explanation": "Shared loader environment fields dist and production; do not assume newer Forge-only fields exist on the source."
+    },
+    {
+      "source": "net.neoforged.fml.loading.FMLPaths",
+      "target": "net.minecraftforge.fml.loading.FMLPaths",
+      "classification": "CONSERVATIVE",
+      "explanation": "Shared game/config path enum constants and get()/relative() accessors."
     }
   ],
   "manualGates": [
