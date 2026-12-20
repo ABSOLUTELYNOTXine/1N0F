@@ -105,6 +105,16 @@ final class ModConstructorContextRule {
                             parameter.getType()));
                 }
 
+                ASTNode explicitInvocation = explicitConstructorInvocation(constructor);
+                if (explicitInvocation != null
+                        && referencesAnyParameter(explicitInvocation,
+                        injected.stream().map(InjectedParameter::name).collect(java.util.stream.Collectors.toSet()))) {
+                    addUnique(unresolved, "@Mod constructor " + constructor.getName().getIdentifier()
+                            + " uses an injected parameter in an explicit this/super invocation; "
+                            + "the invocation must remain first and cannot read a context-derived local");
+                    return true;
+                }
+
                 String contextName = uniqueContextName(type, constructor);
                 ListRewrite parameters = rewrite.getListRewrite(constructor, MethodDeclaration.PARAMETERS_PROPERTY);
                 for (Object value : constructor.parameters()) {
@@ -137,7 +147,11 @@ final class ModConstructorContextRule {
                     if (parameter.isFinal()) {
                         local.modifiers().add(ast.newModifier(Modifier.ModifierKeyword.FINAL_KEYWORD));
                     }
-                    statements.insertFirst(local, null);
+                    if (explicitInvocation == null) {
+                        statements.insertFirst(local, null);
+                    } else {
+                        statements.insertAfter(local, explicitInvocation, null);
+                    }
                 }
 
                 applied.add("MC1211_FORGE1201_MOD_CONSTRUCTOR_CONTEXT at line "
@@ -156,6 +170,32 @@ final class ModConstructorContextRule {
         }
 
         return new Result(List.copyOf(applied), List.copyOf(unresolved));
+    }
+
+    private static ASTNode explicitConstructorInvocation(MethodDeclaration constructor) {
+        if (constructor.getBody() == null || constructor.getBody().statements().isEmpty()) {
+            return null;
+        }
+        Object first = constructor.getBody().statements().get(0);
+        if (first instanceof org.eclipse.jdt.core.dom.ConstructorInvocation
+                || first instanceof org.eclipse.jdt.core.dom.SuperConstructorInvocation) {
+            return (ASTNode) first;
+        }
+        return null;
+    }
+
+    private static boolean referencesAnyParameter(ASTNode invocation, Set<String> parameterNames) {
+        boolean[] found = {false};
+        invocation.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(org.eclipse.jdt.core.dom.SimpleName node) {
+                if (parameterNames.contains(node.getIdentifier())) {
+                    found[0] = true;
+                }
+                return !found[0];
+            }
+        });
+        return found[0];
     }
 
     private static org.eclipse.jdt.core.dom.Type localType(AST ast, InjectedParameter parameter) {
