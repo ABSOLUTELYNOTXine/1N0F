@@ -87,8 +87,25 @@ jobs:
 
 
           $javaFiles = @(Get-ChildItem (Join-Path $output "src/main/java") -Recurse -File -Filter "*.java")
-          if ($javaFiles.Count -ne 410) {
-            throw "Expected 410 selected Java files after excluding the optional JEI and Sodium integrations, found $($javaFiles.Count)."
+          $generatedNoLibraryFiles = @($javaFiles | Where-Object {
+            $_.FullName -match '[\\/]dev[\\/]oneof[\\/]generated[\\/]compat[\\/]nexuslib[\\/]'
+          })
+          $selectedSourceFiles = @($javaFiles | Where-Object {
+            $_.FullName -notmatch '[\\/]dev[\\/]oneof[\\/]generated[\\/]compat[\\/]nexuslib[\\/]'
+          })
+          if ($selectedSourceFiles.Count -ne 410) {
+            throw "Expected 410 selected original Java files after excluding the optional JEI and Sodium integrations, found $($selectedSourceFiles.Count)."
+          }
+          if ($generatedNoLibraryFiles.Count -ne 2) {
+            throw "Expected exactly two generated no-library support sources, found $($generatedNoLibraryFiles.Count)."
+          }
+          foreach ($relative in @(
+            "src/main/java/dev/oneof/generated/compat/nexuslib/NLMath.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/NLParticleRenderTypes.java"
+          )) {
+            if (!(Test-Path (Join-Path $output $relative))) {
+              throw "A required generated no-library adapter is missing: $relative"
+            }
           }
 
           $requiredFiles = @(
