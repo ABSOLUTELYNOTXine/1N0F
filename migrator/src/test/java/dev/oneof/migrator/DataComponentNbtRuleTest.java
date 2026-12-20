@@ -19,7 +19,12 @@ class DataComponentNbtRuleTest {
                 new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
                 21,
                 17,
-                List.of(),
+                List.of(new dev.oneof.core.model.SymbolMapping(
+                        "net.neoforged.neoforge.registries.DeferredRegister",
+                        "net.minecraftforge.registries.DeferredRegister",
+                        "CONSERVATIVE",
+                        "Test registration holder import mapping"
+                )),
                 List.of()
         );
     }

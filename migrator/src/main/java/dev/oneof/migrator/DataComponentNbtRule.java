@@ -113,7 +113,7 @@ final class DataComponentNbtRule {
 
         removeComponentRegisterHolders(unit, rewrite, convertedCalls, unresolved);
         removeDataComponentTypeImport(unit, rewrite, convertedRawTypes, unresolved);
-        removeUnusedNetworkCodecImport(unit, rewrite);
+        removeUnusedNetworkCodecImport(unit, rewrite, convertedCalls);
         return new Result(applied, unresolved, convertedKeys);
     }
 
@@ -254,18 +254,27 @@ final class DataComponentNbtRule {
         }
     }
 
-    private static void removeUnusedNetworkCodecImport(CompilationUnit unit, ASTRewrite rewrite) {
-        boolean[] used = {false};
+    private static void removeUnusedNetworkCodecImport(
+            CompilationUnit unit, ASTRewrite rewrite, Set<MethodInvocation> convertedCalls) {
+        boolean[] usedOutsideConvertedBuilders = {false};
         unit.accept(new ASTVisitor() {
             @Override
             public boolean visit(SimpleName node) {
-                if (node.getIdentifier().equals("ByteBufCodecs")) {
-                    used[0] = true;
+                if (!node.getIdentifier().equals("ByteBufCodecs")) {
+                    return true;
                 }
-                return true;
+                ASTNode current = node;
+                while (current != null) {
+                    if (current instanceof MethodInvocation invocation && convertedCalls.contains(invocation)) {
+                        return true;
+                    }
+                    current = current.getParent();
+                }
+                usedOutsideConvertedBuilders[0] = true;
+                return false;
             }
         });
-        if (used[0]) {
+        if (usedOutsideConvertedBuilders[0]) {
             return;
         }
         for (Object value : unit.imports()) {

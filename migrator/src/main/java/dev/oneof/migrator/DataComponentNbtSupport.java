@@ -10,6 +10,10 @@ final class DataComponentNbtSupport {
     private DataComponentNbtSupport() {
     }
 
+    static String registrationKey(Registration registration) {
+        return registration.ownerTypeName() + "#" + registration.fieldName();
+    }
+
     static boolean supports(Registration registration) {
         return registration != null
                 && registration.field()
