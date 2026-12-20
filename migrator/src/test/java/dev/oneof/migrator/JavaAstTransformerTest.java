@@ -1200,6 +1200,60 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void reportsEventBusApiSemanticGateForMappedImportsAndLeavesPostCallsForReview() {
+        MigrationProfile profile = new MigrationProfile(
+                "eventbus-semantics",
+                "eventbus-semantics",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(
+                        new SymbolMapping(
+                                "net.neoforged.bus.api.IEventBus",
+                                "net.minecraftforge.eventbus.api.IEventBus",
+                                "CONSERVATIVE",
+                                "Import path mapping only."
+                        ),
+                        new SymbolMapping(
+                                "net.neoforged.bus.api.Event",
+                                "net.minecraftforge.eventbus.api.Event",
+                                "CONSERVATIVE",
+                                "Base event type import mapping."
+                        )
+                ),
+                List.of(new ManualGate(
+                        "neoforge-eventbus-api-semantics",
+                        "NeoForge EventBus API semantics",
+                        "BLOCKED",
+                        List.of("IEventBus"),
+                        "post(event) and addListener overloads differ between the pinned Bus versions."
+                ))
+        );
+        String source = """
+                package example;
+                import net.neoforged.bus.api.IEventBus;
+                import net.neoforged.bus.api.Event;
+
+                final class Example {
+                    Event post(IEventBus bus, Event event) {
+                        return bus.post(event);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains(
+                "import net.minecraftforge.eventbus.api.IEventBus;"));
+        assertTrue(result.source().contains("return bus.post(event);"));
+        assertTrue(result.gateMatches().stream()
+                .anyMatch(match -> match.contains("neoforge-eventbus-api-semantics")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void rewritesFullyQualifiedEventBusSubscriberAndGameBusReferences() {
         MigrationProfile profile = new MigrationProfile(
                 "event-bus-subscriber-qualified",
