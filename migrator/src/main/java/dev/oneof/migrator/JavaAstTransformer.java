@@ -14,7 +14,6 @@ import org.eclipse.jdt.core.dom.ImportDeclaration;
 import org.eclipse.jdt.core.dom.MarkerAnnotation;
 import org.eclipse.jdt.core.dom.NormalAnnotation;
 import org.eclipse.jdt.core.dom.NameQualifiedType;
-import org.eclipse.jdt.core.dom.QualifiedType;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.SimpleType;
 import org.eclipse.jdt.core.dom.SingleMemberAnnotation;
@@ -215,22 +214,19 @@ public final class JavaAstTransformer {
                     addUnique(unresolvedImports, typeName);
                 }
                 String targetSimpleName = simpleNameMappings.get(typeName);
-                if (targetSimpleName != null && !targetSimpleName.equals(typeName)) {
-                    rewrite.set(node, SimpleType.NAME_PROPERTY, ast.newSimpleName(targetSimpleName), null);
-                }
-                return true;
-            }
-
-            @Override
-            public boolean visit(QualifiedType node) {
-                if (node.getQualifier() instanceof SimpleType qualifier) {
-                    String sourceName = qualifier.getName().getFullyQualifiedName();
-                    String targetName = simpleNameMappings.get(sourceName);
-                    if (targetName != null && !targetName.equals(sourceName)) {
-                        rewrite.set(node, QualifiedType.QUALIFIER_PROPERTY,
-                                ast.newSimpleType(ast.newSimpleName(targetName)), null);
-                        addMapping(appliedMappings, sourceName, targetName);
+                if (targetSimpleName == null) {
+                    int separator = typeName.indexOf('.');
+                    if (separator > 0) {
+                        String sourcePrefix = typeName.substring(0, separator);
+                        String mappedPrefix = simpleNameMappings.get(sourcePrefix);
+                        if (mappedPrefix != null) {
+                            targetSimpleName = mappedPrefix + typeName.substring(separator);
+                        }
                     }
+                }
+                if (targetSimpleName != null && !targetSimpleName.equals(typeName)) {
+                    rewrite.set(node, SimpleType.NAME_PROPERTY, ast.newName(targetSimpleName), null);
+                    addMapping(appliedMappings, typeName, targetSimpleName);
                 }
                 return true;
             }
