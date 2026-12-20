@@ -156,6 +156,7 @@ class ProjectMigrationServiceTest {
         Path source = temporaryDirectory.resolve("single-neoforge");
         Files.createDirectories(source.resolve("src/main/java/example"));
         Files.createDirectories(source.resolve("src/main/resources/META-INF"));
+        Files.createDirectories(source.resolve("src/main/resources/assets/example/config"));
         Files.createDirectories(source.resolve("gradle/wrapper"));
         Files.createDirectories(source.resolve("buildSrc/src/main/java/example"));
 
@@ -188,6 +189,10 @@ class ProjectMigrationServiceTest {
                 "package example; final class BuildLogic {}");
         Files.writeString(source.resolve("src/main/java/example/Example.java"),
                 "package example; public final class Example {}");
+        Files.writeString(source.resolve("src/main/resources/assets/example/config/build.gradle"),
+                "resource-build-script=true");
+        Files.writeString(source.resolve("src/main/resources/assets/example/config/gradle.properties"),
+                "resource-properties=true");
         Files.writeString(source.resolve("src/main/resources/META-INF/neoforge.mods.toml"), """
                 modLoader = "javafml"
                 loaderVersion = "[21,)"
@@ -248,6 +253,10 @@ class ProjectMigrationServiceTest {
                 .contains("gradle-8.10-bin.zip"));
         assertTrue(Files.exists(output.resolve("gradle/wrapper/gradle-wrapper.jar")));
         assertTrue(Files.exists(output.resolve("gradlew.bat")));
+        assertEquals("resource-build-script=true", Files.readString(
+                output.resolve("src/main/resources/assets/example/config/build.gradle")));
+        assertEquals("resource-properties=true", Files.readString(
+                output.resolve("src/main/resources/assets/example/config/gradle.properties")));
 
         assertEquals(originalBuild, Files.readString(
                 output.resolve("1N0F-MANUAL-INPUTS/build/root/build.gradle")));
