@@ -1269,6 +1269,12 @@ class JavaAstTransformerTest {
                         "net.minecraftforge.eventbus.api.EventPriority",
                         "CONSERVATIVE",
                         "Event priority type mapping."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.bus.api.Event",
+                        "net.minecraftforge.eventbus.api.Event",
+                        "CONSERVATIVE",
+                        "Event base type mapping."
                 )
         ));
         String source = """
