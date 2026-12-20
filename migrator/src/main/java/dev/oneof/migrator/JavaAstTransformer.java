@@ -83,6 +83,9 @@ public final class JavaAstTransformer {
                 new EventBusAddListenerRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(eventBusListenerResult.appliedMappings());
         unresolvedApis.addAll(eventBusListenerResult.unresolvedApis());
+        NetworkPayloadRule.Result networkPayloadResult =
+                new NetworkPayloadRule().apply(unit, profile);
+        unresolvedApis.addAll(networkPayloadResult.unresolvedApis());
         ModConstructorContextRule.Result constructorResult =
                 new ModConstructorContextRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(constructorResult.appliedMappings());
