@@ -73,6 +73,26 @@ final class CancellableEventRule {
             return new Result(List.of(), List.copyOf(unresolved), List.of());
         }
 
+        unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(SuperMethodInvocation node) {
+                if (node.getQualifier() == null
+                        || !node.getQualifier().getFullyQualifiedName().equals("ICancellableEvent")) {
+                    return true;
+                }
+                TypeDeclaration owner = enclosingType(node);
+                if (owner == null || !cancellableTypes.contains(owner)
+                        || !node.getName().getIdentifier().equals("setCanceled")) {
+                    addUnique(unresolved, "ICancellableEvent.super invocation cannot be adapted at line "
+                            + unit.getLineNumber(node.getStartPosition()));
+                }
+                return true;
+            }
+        });
+        if (!unresolved.isEmpty()) {
+            return new Result(List.of(), List.copyOf(unresolved), List.of());
+        }
+
         AST ast = unit.getAST();
         for (TypeDeclaration type : cancellableTypes) {
             ListRewrite interfaces = rewrite.getListRewrite(type, TypeDeclaration.SUPER_INTERFACE_TYPES_PROPERTY);
@@ -82,7 +102,7 @@ final class CancellableEventRule {
                 }
             }
 
-            if (!hasCancelableAnnotation(type)) {
+            if (!hasCancelableAnnotation(type, unit)) {
                 MarkerAnnotation annotation = ast.newMarkerAnnotation();
                 annotation.setTypeName(ast.newName(TARGET_CANCELABLE));
                 rewrite.getListRewrite(type, TypeDeclaration.MODIFIERS2_PROPERTY)
@@ -98,28 +118,16 @@ final class CancellableEventRule {
         unit.accept(new ASTVisitor() {
             @Override
             public boolean visit(SuperMethodInvocation node) {
-                if (node.getQualifier() == null
-                        || !node.getQualifier().getFullyQualifiedName().equals("ICancellableEvent")) {
-                    return true;
+                if (node.getQualifier() != null
+                        && node.getQualifier().getFullyQualifiedName().equals("ICancellableEvent")) {
+                    rewrite.set(node, SuperMethodInvocation.QUALIFIER_PROPERTY, null, null);
+                    applied.add("MC1211_FORGE1201_CANCELLABLE_EVENT at line "
+                            + unit.getLineNumber(node.getStartPosition())
+                            + ": ICancellableEvent.super.setCanceled -> super.setCanceled");
                 }
-                TypeDeclaration owner = enclosingType(node);
-                if (owner == null || !cancellableTypes.contains(owner)
-                        || !node.getName().getIdentifier().equals("setCanceled")) {
-                    addUnique(unresolved, "ICancellableEvent.super invocation cannot be adapted at line "
-                            + unit.getLineNumber(node.getStartPosition()));
-                    return true;
-                }
-                rewrite.set(node, SuperMethodInvocation.QUALIFIER_PROPERTY, null, null);
-                applied.add("MC1211_FORGE1201_CANCELLABLE_EVENT at line "
-                        + unit.getLineNumber(node.getStartPosition())
-                        + ": ICancellableEvent.super.setCanceled -> super.setCanceled");
                 return true;
             }
         });
-
-        if (!unresolved.isEmpty()) {
-            return new Result(List.of(), List.copyOf(unresolved), List.of());
-        }
 
         rewrite.remove(sourceImport, null);
         return new Result(List.copyOf(applied), List.of(), List.of(SOURCE_INTERFACE));
@@ -135,12 +143,21 @@ final class CancellableEventRule {
                 || name.equals("Event") && hasExplicitImport(unit, SOURCE_EVENT);
     }
 
-    private static boolean hasCancelableAnnotation(TypeDeclaration type) {
+    private static boolean hasCancelableAnnotation(TypeDeclaration type, CompilationUnit unit) {
         for (Object value : type.modifiers()) {
+            if (value instanceof org.eclipse.jdt.core.dom.Annotation annotation) {
+                String annotationName = annotation.getTypeName().getFullyQualifiedName();
+                if (annotationName.equals(TARGET_CANCELABLE)
+                        || annotationName.equals("Cancelable") && hasExplicitImport(unit, TARGET_CANCELABLE)) {
+                    return true;
+                }
+            }
+            /*
             if (value instanceof org.eclipse.jdt.core.dom.Annotation annotation
                     && annotation.getTypeName().getFullyQualifiedName().equals(TARGET_CANCELABLE)) {
                 return true;
             }
+            */
         }
         return false;
     }
