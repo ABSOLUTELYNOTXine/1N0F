@@ -6,6 +6,9 @@ import dev.oneof.core.model.ProjectFile;
 import dev.oneof.core.model.ProjectSnapshot;
 import dev.oneof.core.model.ModuleRole;
 import dev.oneof.core.model.ScanIssue;
+import org.tomlj.Toml;
+import org.tomlj.TomlParseResult;
+import org.tomlj.TomlTable;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -26,8 +29,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class ProjectScanner {
+    private static final Pattern VERSION_CATALOG_PLUGIN_ALIAS = Pattern.compile("\\blibs\\.plugins\\.([A-Za-z0-9_-]+)\\b");
     private static final Set<String> EXCLUDED_DIRECTORIES = Set.of(
             ".git", ".gradle", ".idea", ".vscode", "build", "out", "target",
             "bin", "node_modules", "run", "logs", "cache"
@@ -82,7 +88,10 @@ public final class ProjectScanner {
 
                 if (isBuildFile(file)) {
                     module.buildFiles.add(relative);
-                    module.observeBuildFile(Files.readString(file, java.nio.charset.StandardCharsets.UTF_8));
+                    module.observeBuildFile(
+                            Files.readString(file, java.nio.charset.StandardCharsets.UTF_8),
+                            root
+                    );
                 }
 
                 String sourceRoot = sourceRoot(root, file);
@@ -169,25 +178,80 @@ public final class ProjectScanner {
         return ".";
     }
 
-    private static ModuleRole detectModuleRole(String buildConfiguration) {
-        String normalized = buildConfiguration.toLowerCase(Locale.ROOT);
-        if (normalized.contains("multiloader-common")) {
-            return ModuleRole.COMMON;
+    private static ModuleRole detectModuleRole(String buildConfiguration, Path moduleRoot) throws IOException {
+        String normalized = (buildConfiguration + "\n" + resolveVersionCatalogPluginIds(buildConfiguration, moduleRoot))
+                .toLowerCase(Locale.ROOT);
+        boolean common = normalized.contains("multiloader-common");
+        boolean fabric = normalized.contains("fabric-loom") || normalized.contains("net.fabricmc.fabric-loom");
+        boolean neoforge = normalized.contains("net.neoforged.moddev")
+                || normalized.contains("net.neoforged.gradle")
+                || normalized.contains("net.neoforged:neoforge");
+        boolean forge = normalized.contains("net.minecraftforge.gradle")
+                || normalized.contains("forgegradle")
+                || normalized.contains("net.minecraftforge:forge");
+
+        if (common) {
+            return fabric || forge ? ModuleRole.UNKNOWN : ModuleRole.COMMON;
         }
-        if (normalized.contains("fabric-loom") || normalized.contains("net.fabricmc.fabric-loom")) {
+
+        int matches = (fabric ? 1 : 0) + (neoforge ? 1 : 0) + (forge ? 1 : 0);
+        if (matches != 1) {
+            return ModuleRole.UNKNOWN;
+        }
+        if (fabric) {
             return ModuleRole.FABRIC;
         }
-        if (normalized.contains("net.neoforged.moddev")
-                || normalized.contains("net.neoforged.gradle")
-                || normalized.contains("net.neoforged:neoforge")) {
-            return ModuleRole.NEOFORGE;
+        return neoforge ? ModuleRole.NEOFORGE : ModuleRole.FORGE;
+    }
+
+    private static String resolveVersionCatalogPluginIds(String buildConfiguration, Path moduleRoot) throws IOException {
+        Set<String> aliases = new LinkedHashSet<>();
+        Matcher matcher = VERSION_CATALOG_PLUGIN_ALIAS.matcher(buildConfiguration);
+        while (matcher.find()) {
+            aliases.add(matcher.group(1));
         }
-        if (normalized.contains("net.minecraftforge.gradle")
-                || normalized.contains("forgegradle")
-                || normalized.contains("net.minecraftforge:forge")) {
-            return ModuleRole.FORGE;
+        if (aliases.isEmpty()) {
+            return "";
         }
-        return ModuleRole.UNKNOWN;
+
+        Path catalogPath = findVersionCatalog(moduleRoot);
+        if (catalogPath == null) {
+            return "";
+        }
+
+        TomlParseResult catalog = Toml.parse(catalogPath);
+        if (catalog.hasErrors()) {
+            return "";
+        }
+        TomlTable plugins = catalog.getTable("plugins");
+        if (plugins == null) {
+            return "";
+        }
+
+        StringBuilder pluginIds = new StringBuilder();
+        for (String alias : aliases) {
+            TomlTable plugin = plugins.getTable(alias);
+            if (plugin == null) {
+                continue;
+            }
+            String id = plugin.getString("id");
+            if (id != null && !id.isBlank()) {
+                pluginIds.append('\n').append(id);
+            }
+        }
+        return pluginIds.toString();
+    }
+
+    private static Path findVersionCatalog(Path moduleRoot) {
+        Path current = moduleRoot;
+        while (current != null) {
+            Path candidate = current.resolve("gradle").resolve("libs.versions.toml");
+            if (Files.isRegularFile(candidate)) {
+                return candidate;
+            }
+            current = current.getParent();
+        }
+        return null;
     }
 
     private static String moduleName(Path root, String moduleRoot) {
@@ -288,8 +352,8 @@ public final class ProjectScanner {
             this.root = root;
         }
 
-        private void observeBuildFile(String contents) {
-            ModuleRole detected = detectModuleRole(contents);
+        private void observeBuildFile(String contents, Path projectRoot) throws IOException {
+            ModuleRole detected = detectModuleRole(contents, projectRoot.resolve(root));
             if (detected == ModuleRole.UNKNOWN || roleConflict) {
                 return;
             }

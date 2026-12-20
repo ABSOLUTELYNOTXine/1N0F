@@ -82,6 +82,43 @@ class ProjectScannerTest {
     }
 
     @Test
+    void resolvesLoaderRoleFromGradleVersionCatalogPluginAlias() throws Exception {
+        Path project = temporaryDirectory.resolve("catalog-project");
+        Path catalog = project.resolve("gradle/libs.versions.toml");
+        Files.createDirectories(catalog.getParent());
+        Files.writeString(catalog, """
+                [plugins]
+                moddev = { id = "net.neoforged.moddev", version = "2.0.0" }
+                fabric-loom = { id = "fabric-loom", version = "1.8.0" }
+                """);
+
+        Path neoModule = project.resolve("neoforge");
+        Path neoJava = neoModule.resolve("src/main/java/example/NeoMod.java");
+        Files.createDirectories(neoJava.getParent());
+        Files.writeString(neoModule.resolve("build.gradle.kts"), """
+                plugins {
+                    alias(libs.plugins.moddev)
+                }
+                """);
+        Files.writeString(neoJava, "package example; final class NeoMod {}");
+
+        Path unusedModule = project.resolve("java-only");
+        Path javaFile = unusedModule.resolve("src/main/java/example/PlainJava.java");
+        Files.createDirectories(javaFile.getParent());
+        Files.writeString(unusedModule.resolve("build.gradle.kts"), """
+                plugins {
+                    id("java")
+                }
+                """);
+        Files.writeString(javaFile, "package example; final class PlainJava {}");
+
+        ProjectSnapshot snapshot = new ProjectScanner().scan(project);
+
+        assertEquals(ModuleRole.NEOFORGE, roleOf(snapshot, "neoforge"));
+        assertEquals(ModuleRole.UNKNOWN, roleOf(snapshot, "java-only"));
+    }
+
+    @Test
     void hashesFilesDeterministically() throws Exception {
         Path project = temporaryDirectory.resolve("hash-project");
         Files.createDirectories(project);
