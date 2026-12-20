@@ -250,6 +250,7 @@ public final class StudioApplication extends JFrame {
                 new EmptyBorder(0, 10, 0, 10)
         ));
         projectPathField.addActionListener(event -> portProject());
+        projectPathField.setTransferHandler(projectDropHandler);
 
         browseButton.addActionListener(event -> browseProject());
         clearButton.addActionListener(event -> clearProject());
