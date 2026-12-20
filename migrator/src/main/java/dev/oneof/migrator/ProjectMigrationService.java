@@ -41,14 +41,35 @@ public final class ProjectMigrationService {
     private final ProjectLayoutSelector layoutSelector = new ProjectLayoutSelector();
     private final ForgeBuildGenerator forgeBuildGenerator = new ForgeBuildGenerator();
     private final AdaptiveMigrationPlanner adaptivePlanner = new AdaptiveMigrationPlanner();
+    private final TargetProjectBuilder targetProjectBuilder;
 
     public ProjectMigrationService() {
-        this(new ProjectScanner(), new JavaAstTransformer());
+        this(new ProjectScanner(), new JavaAstTransformer(), new TargetProjectBuilder());
     }
 
     public ProjectMigrationService(ProjectScanner scanner, JavaAstTransformer transformer) {
+        this(scanner, transformer, new TargetProjectBuilder());
+    }
+
+    ProjectMigrationService(
+            ProjectScanner scanner,
+            JavaAstTransformer transformer,
+            TargetProjectBuilder targetProjectBuilder
+    ) {
         this.scanner = scanner;
         this.transformer = transformer;
+        this.targetProjectBuilder = targetProjectBuilder;
+    }
+
+    public TargetBuildResult build(Path migratedProject, MigrationProfile profile) throws IOException {
+        if (profile.forgeBuild() == null) {
+            return TargetBuildResult.failed(
+                    migratedProject.resolve("1N0F-BUILD.log"),
+                    "",
+                    "The selected profile does not define a target Forge build."
+            );
+        }
+        return targetProjectBuilder.build(migratedProject, profile.javaTarget());
     }
 
     public MigrationPlan plan(Path source, MigrationProfile profile) throws IOException {
