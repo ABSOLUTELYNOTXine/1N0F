@@ -645,7 +645,7 @@ public final class StudioApplication extends JFrame {
         updateFindings(plan.findings());
         showBlockedLayout();
         resultLayout.show(resultHost, "result");
-        setStatus("Port stopped", RED);
+        setStatus("Stopped", RED);
     }
 
     private void showCompleted(MigrationResult result) {
@@ -658,7 +658,7 @@ public final class StudioApplication extends JFrame {
         showCompletedLayout();
         resultLayout.show(resultHost, "result");
 
-        setStatus("Ready", GREEN);
+        setStatus("Ready", SECONDARY);
     }
 
     private void updateFindings(List<MigrationFinding> findings) {
