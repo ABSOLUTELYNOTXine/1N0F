@@ -2239,15 +2239,20 @@ class JavaAstTransformerTest {
         var result = new JavaAstTransformer().transform(source, profile);
 
         assertEquals(source, result.source());
-        assertEquals(2, result.unresolvedApis().size());
-        assertTrue(result.unresolvedApis().stream()
+        List<String> registrations = result.unresolvedApis().stream()
+                .filter(api -> api.contains("NeoForge DataComponentType registration"))
+                .toList();
+        assertEquals(2, registrations.size());
+        assertTrue(registrations.stream()
                 .anyMatch(api -> api.contains("id=\"energy\"")
                         && api.contains("persistentCodec=ExtraCodecs.NON_NEGATIVE_INT")
                         && api.contains("networkCodec=ByteBufCodecs.VAR_INT")));
-        assertTrue(result.unresolvedApis().stream()
+        assertTrue(registrations.stream()
                 .anyMatch(api -> api.contains("id=\"local_only\"")
                         && api.contains("persistentCodec=Codec.INT")
                         && api.contains("networkCodec=not declared")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("DeferredRegister.DataComponents")));
         assertTrue(result.parseErrors().isEmpty());
     }
 
