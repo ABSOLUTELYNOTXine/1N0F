@@ -29,8 +29,9 @@ The first profile contains exact NeoForge/Forge import mappings and two narrow, 
 
 - `DyeColorMapColorRule` changes only confirmed `BlockBehaviour.Properties.mapColor(DyeColor)` arguments to `getMapColor()`. It requires explicit type evidence from an import or fully-qualified enum constant, and ambiguous variable names are left unchanged.
 - `DropExperienceBlockConstructorRule` swaps the exact two-argument `DropExperienceBlock` form only when the first argument is `UniformInt.of(min, max)` and the second is a `BlockBehaviour.Properties` factory chain. Calls with comments inside the constructor are left untouched so their placement is preserved.
+- `ColoredFallingBlockSandBlockRule` replaces an explicitly imported `ColoredFallingBlock` with `SandBlock` only when every type reference is understood and every constructor use has an integer-literal color plus a `BlockBehaviour.Properties` factory chain. It updates all type references and the import together; comments or non-type references cause the rule to leave the file unchanged.
 
-Both rules are limited to Minecraft 1.21.1 NeoForge to Minecraft 1.20.1 Forge. They run through the same ASTRewrite transaction; constructor argument moves preserve nested edits. Unit tests cover positive cases, unsupported direction, ambiguous/unrecognized cases, comments and nested-rule interaction.
+All three rules are limited to Minecraft 1.21.1 NeoForge to Minecraft 1.20.1 Forge. They run through the same ASTRewrite transaction; constructor argument moves preserve nested edits. Unit tests cover positive cases, unsupported direction, ambiguous/unrecognized cases, comments and nested-rule interaction.
 
 These two adaptations do not transform Data Components, payload protocols, Gradle plugins, world generation, rendering APIs, mixins, access transformers, or arbitrary code.
 

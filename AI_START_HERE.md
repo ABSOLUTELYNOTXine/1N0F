@@ -38,7 +38,7 @@ The exact Forge patch is selected per project profile. Do not invent version com
 
 - core: shared models and profile loading
 - scanner: filesystem inventory, Gradle module/source-set discovery, and explicit plugin-ID loader-role classification
-- migrator: Eclipse JDT AST import/type/annotation rewriting, two profile-gated Subterrous API adaptations, and staged project output
+- migrator: Eclipse JDT AST import/type/annotation rewriting, three profile-gated Subterrous API adaptations, and staged project output
 - cli: scan, plan, migrate, profiles
 - studio: Swing + FlatLaf macOS-style desktop workbench
 
