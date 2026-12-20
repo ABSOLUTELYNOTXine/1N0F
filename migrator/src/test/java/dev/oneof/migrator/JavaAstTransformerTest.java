@@ -2213,7 +2213,7 @@ class JavaAstTransformerTest {
         MigrationProfile profile = registryProfile(List.of());
         String source = """
                 package example;
-                import net.neoforged.neoforge.registries.DeferredRegister;
+                import net.neoforged.neoforge.registries.*;
                 import net.minecraft.core.registries.Registries;
 
                 final class Example {
@@ -2230,6 +2230,21 @@ class JavaAstTransformerTest {
                             builder -> builder.persistent(Codec.INT)
                     );
 
+                    void inferredAndInline() {
+                        var inferred = DeferredRegister.createDataComponents(
+                                Registries.DATA_COMPONENT_TYPE, "example"
+                        );
+                        inferred.registerComponentType(
+                                "inferred",
+                                builder -> builder.persistent(Codec.LONG)
+                        );
+                        DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, "example")
+                                .registerComponentType(
+                                        "inline",
+                                        builder -> builder.persistent(Codec.STRING)
+                                );
+                    }
+
                     void unrelated(Object registry) {
                         registry.registerComponentType("not_a_component", builder -> builder.persistent(Codec.INT));
                     }
@@ -2242,7 +2257,7 @@ class JavaAstTransformerTest {
         List<String> registrations = result.unresolvedApis().stream()
                 .filter(api -> api.contains("NeoForge DataComponentType registration"))
                 .toList();
-        assertEquals(2, registrations.size());
+        assertEquals(4, registrations.size());
         assertTrue(registrations.stream()
                 .anyMatch(api -> api.contains("id=\"energy\"")
                         && api.contains("persistentCodec=ExtraCodecs.NON_NEGATIVE_INT")
@@ -2251,6 +2266,12 @@ class JavaAstTransformerTest {
                 .anyMatch(api -> api.contains("id=\"local_only\"")
                         && api.contains("persistentCodec=Codec.INT")
                         && api.contains("networkCodec=not declared")));
+        assertTrue(registrations.stream()
+                .anyMatch(api -> api.contains("id=\"inferred\"")
+                        && api.contains("persistentCodec=Codec.LONG")));
+        assertTrue(registrations.stream()
+                .anyMatch(api -> api.contains("id=\"inline\"")
+                        && api.contains("persistentCodec=Codec.STRING")));
         assertTrue(result.unresolvedApis().stream()
                 .anyMatch(api -> api.contains("DeferredRegister.DataComponents")));
         assertTrue(result.parseErrors().isEmpty());
