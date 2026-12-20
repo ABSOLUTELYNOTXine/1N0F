@@ -523,8 +523,8 @@ public final class StudioApplication extends JFrame {
         if (project == null) return;
 
         Path output = nextOutputPath(project);
-        selectedProject = project;
         clearResult();
+        selectedProject = project;
         setBusy(true, "Porting project…");
 
         new SwingWorker<MigrationResult, Void>() {
