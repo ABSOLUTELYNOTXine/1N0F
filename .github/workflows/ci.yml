@@ -154,24 +154,30 @@ jobs:
             Pop-Location
           }
 
-      - name: Compile generated Data Component NBT helper against Forge 1.20.1
+      - name: Compile generated Data Component NBT helper and callsite against Forge 1.20.1
         shell: pwsh
         run: |
           $workspace = (Get-Location).Path
           $output = Join-Path $workspace "build/integration/Subterrous-working-copy"
           $template = Join-Path $workspace "migrator/src/main/resources/dev/oneof/migrator/templates/DataComponentNbt.java"
-          $source = Join-Path $output "build/adapter-check/src/main/java/oneof/generated/DataComponentNbt.java"
+          $fixtureTemplate = Join-Path $workspace "migrator/src/main/resources/dev/oneof/migrator/templates/DataComponentNbtCompileFixture.java"
+          $sourceDirectory = Join-Path $output "build/adapter-check/src/main/java/oneof/generated"
+          $source = Join-Path $sourceDirectory "DataComponentNbt.java"
+          $fixtureSource = Join-Path $sourceDirectory "DataComponentNbtCompileFixture.java"
           $initScript = Join-Path $workspace "build/adapter-check.init.gradle"
 
-          New-Item -ItemType Directory -Force -Path (Split-Path $source) | Out-Null
+          New-Item -ItemType Directory -Force -Path $sourceDirectory | Out-Null
           Copy-Item $template $source -Force
+          Copy-Item $fixtureTemplate $fixtureSource -Force
 
           @'
           gradle.projectsEvaluated {
               def targetProject = gradle.rootProject
               def mainSourceSet = targetProject.extensions.getByName('sourceSets').getByName('main')
               targetProject.tasks.register('compileDataComponentNbtAdapter', org.gradle.api.tasks.compile.JavaCompile) {
-                  source(targetProject.file('build/adapter-check/src/main/java/oneof/generated/DataComponentNbt.java'))
+                  source(targetProject.fileTree('build/adapter-check/src/main/java') {
+                      include '**/*.java'
+                  })
                   classpath = mainSourceSet.compileClasspath
                   destinationDirectory.set(targetProject.layout.buildDirectory.dir('adapter-check/classes'))
                   options.release.set(17)
@@ -184,7 +190,7 @@ jobs:
           try {
             .\gradlew.bat -I $initScript compileDataComponentNbtAdapter --no-daemon --stacktrace
             if ($LASTEXITCODE -ne 0) {
-              throw "The generated Data Component NBT helper failed compilation against the Forge 1.20.1 target classpath."
+              throw "The generated Data Component NBT helper and all seven adapter call forms failed compilation against the Forge 1.20.1 target classpath."
             }
           }
           finally {
