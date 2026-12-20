@@ -953,7 +953,7 @@ class JavaAstTransformerTest {
         assertTrue(result.source().contains(
                 "import net.minecraftforge.api.distmarker.Dist;"));
         assertTrue(result.source().contains(
-                "public Example(FMLJavaModLoadingContext oneofModContext)"));
+                "FMLJavaModLoadingContext oneofModContext"));
         assertTrue(result.source().contains(
                 "IEventBus modBus = oneofModContext.getModEventBus();"));
         assertTrue(result.source().contains(
@@ -1020,6 +1020,96 @@ class JavaAstTransformerTest {
                 "public Example(FMLJavaModLoadingContext oneofModContext)"));
         assertTrue(result.unresolvedApis().isEmpty());
         assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void keepsExplicitSuperInvocationBeforeInjectedLocals() {
+        MigrationProfile profile = registryProfile(List.of(
+                new SymbolMapping(
+                        "net.neoforged.fml.common.Mod",
+                        "net.minecraftforge.fml.common.Mod",
+                        "CONSERVATIVE",
+                        "Forge mod entrypoint annotation."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.bus.api.IEventBus",
+                        "net.minecraftforge.eventbus.api.IEventBus",
+                        "CONSERVATIVE",
+                        "Compatible mod event bus interface."
+                )
+        ));
+        String source = """
+                package example;
+                import net.neoforged.bus.api.IEventBus;
+                import net.neoforged.fml.common.Mod;
+
+                class Parent {
+                    Parent() {
+                    }
+                }
+
+                @Mod("example")
+                public final class Example extends Parent {
+                    private final IEventBus modBus;
+
+                    public Example(IEventBus modBus) {
+                        super();
+                        this.modBus = modBus;
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        int superIndex = result.source().indexOf("super();");
+        int localIndex = result.source().indexOf("IEventBus modBus = oneofModContext.getModEventBus();");
+        assertTrue(superIndex >= 0);
+        assertTrue(localIndex > superIndex);
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void blocksExplicitSuperInvocationThatDependsOnInjectedParameter() {
+        MigrationProfile profile = registryProfile(List.of(
+                new SymbolMapping(
+                        "net.neoforged.fml.common.Mod",
+                        "net.minecraftforge.fml.common.Mod",
+                        "CONSERVATIVE",
+                        "Forge mod entrypoint annotation."
+                ),
+                new SymbolMapping(
+                        "net.neoforged.bus.api.IEventBus",
+                        "net.minecraftforge.eventbus.api.IEventBus",
+                        "CONSERVATIVE",
+                        "Compatible mod event bus interface."
+                )
+        ));
+        String source = """
+                package example;
+                import net.neoforged.bus.api.IEventBus;
+                import net.neoforged.fml.common.Mod;
+
+                class Parent {
+                    Parent(IEventBus bus) {
+                    }
+                }
+
+                @Mod("example")
+                public final class Example extends Parent {
+                    public Example(IEventBus modBus) {
+                        super(modBus);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("public Example(IEventBus modBus)"));
+        assertFalse(result.source().contains("FMLJavaModLoadingContext"));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("uses an injected parameter in an explicit this/super invocation")));
         assertTrue(result.parseErrors().isEmpty());
     }
 
