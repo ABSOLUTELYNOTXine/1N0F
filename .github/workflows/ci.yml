@@ -304,7 +304,8 @@ jobs:
           }
 
       - name: Build generated Subterrous Forge mod JAR
-        if: always()
+        id: generated-subterrous-jar-build
+        if: steps.generated-subterrous-compile.outcome == 'success'
         shell: pwsh
         run: |
           $workspace = (Get-Location).Path
@@ -313,15 +314,7 @@ jobs:
           $status = Join-Path $workspace "build/integration/subterrous-forge-jar-build-status.md"
 
           if (!(Test-Path (Join-Path $output "gradlew.bat"))) {
-            @(
-              "# Forge JAR build",
-              "",
-              "Result: **SKIPPED**",
-              "",
-              "No generated Forge project was available because the earlier source migration step did not complete."
-            ) | Set-Content -Path $status -Encoding UTF8
-            Write-Host "JAR build skipped because no generated Forge project exists."
-            return
+            throw "The generated Forge project is missing after a successful Java compilation."
           }
 
           Push-Location $output
@@ -376,16 +369,28 @@ jobs:
             "The artifact contains META-INF/mods.toml and compiled classes."
           ) | Set-Content -Path $status -Encoding UTF8
 
-      - name: Publish generated Forge mod JAR and build log
-        if: always()
+      - name: Publish verified generated Forge mod JAR
+        if: steps.generated-subterrous-compile.outcome == 'success' && steps.generated-subterrous-jar-build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: subterrous-forge-mod-jar
+          path: build/integration/Subterrous-working-copy/build/libs/*.jar
+          if-no-files-found: error
+
+      - name: Publish generated Forge build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: subterrous-forge-build-diagnostics
           path: |
-            build/integration/Subterrous-working-copy/build/libs/*.jar
+            build/integration/subterrous-generated-compile.log
+            build/integration/subterrous-generated-compile-status.md
             build/integration/subterrous-forge-jar-build.log
             build/integration/subterrous-forge-jar-build-status.md
+            build/integration/Subterrous-working-copy/1N0F-BUILD.log
+            build/integration/Subterrous-working-copy/1N0F-BUILD-REPORT.md
           if-no-files-found: warn
+
       - name: Publish Subterrous migration evidence
         if: always()
         uses: actions/upload-artifact@v4
