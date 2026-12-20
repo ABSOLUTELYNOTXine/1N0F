@@ -421,8 +421,10 @@ class ProjectMigrationServiceTest {
         assertFalse(Files.exists(output.resolve("src/main/java/example/mixin/sodium/SodiumIntegration.java")));
         String dependencies = Files.readString(output.resolve("1N0F-DEPENDENCIES.md"));
         assertTrue(dependencies.contains("NO_LIB_POLICY"));
-        assertFalse(dependencies.contains("curse.maven:jei-238222:7391695"));
-        assertFalse(dependencies.contains("curse.maven:sodium-394468"));
+        assertTrue(dependencies.contains(
+                "curse.maven:jei-238222:7420587 -> EXCLUDED [NO_LIB_POLICY]"));
+        assertTrue(dependencies.contains(
+                "curse.maven:sodium-394468:6382651 -> EXCLUDED [NO_LIB_POLICY]"));
     }
 
     @Test
