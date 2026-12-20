@@ -61,6 +61,7 @@ public final class JavaAstTransformer {
         appliedMappings.addAll(new DropExperienceBlockConstructorRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new ColoredFallingBlockSandBlockRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new BlockPropertiesCopyRule().apply(unit, rewrite, profile));
+        appliedMappings.addAll(new DiodeBlockCodecRule().apply(unit, rewrite, profile));
 
         for (Object value : unit.imports()) {
             ImportDeclaration declaration = (ImportDeclaration) value;
