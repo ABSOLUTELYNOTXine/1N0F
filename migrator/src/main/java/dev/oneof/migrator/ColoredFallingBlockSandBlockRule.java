@@ -38,9 +38,18 @@ final class ColoredFallingBlockSandBlockRule {
 
         boolean targetImportExists = findImport(unit, SAND_BLOCK) != null;
         List<ClassInstanceCreation> constructors = new ArrayList<>();
+        List<SimpleType> sourceTypes = new ArrayList<>();
         boolean[] unsupportedReference = {false};
 
         unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(SimpleType node) {
+                if (node.getName().getFullyQualifiedName().equals("ColoredFallingBlock")) {
+                    sourceTypes.add(node);
+                }
+                return true;
+            }
+
             @Override
             public boolean visit(ClassInstanceCreation node) {
                 if (node.getType() instanceof SimpleType type
@@ -55,10 +64,8 @@ final class ColoredFallingBlockSandBlockRule {
                 if (!node.getIdentifier().equals("ColoredFallingBlock") || isInsideImport(node)) {
                     return true;
                 }
-                ASTNode parent = node.getParent();
-                if (parent instanceof SimpleType type
-                        && type.getParent() instanceof ClassInstanceCreation creation
-                        && creation.getType() == type) {
+                if (node.getParent() instanceof SimpleType type
+                        && type.getName() == node) {
                     return true;
                 }
                 unsupportedReference[0] = true;
@@ -66,7 +73,7 @@ final class ColoredFallingBlockSandBlockRule {
             }
         });
 
-        if (constructors.isEmpty() || unsupportedReference[0]) {
+        if (constructors.isEmpty() || sourceTypes.isEmpty() || unsupportedReference[0]) {
             return List.of();
         }
 
@@ -86,8 +93,7 @@ final class ColoredFallingBlockSandBlockRule {
                     unit.getAST().newName(SAND_BLOCK), null);
         }
 
-        for (ClassInstanceCreation constructor : constructors) {
-            SimpleType type = (SimpleType) constructor.getType();
+        for (SimpleType type : sourceTypes) {
             rewrite.set(type, SimpleType.NAME_PROPERTY, unit.getAST().newSimpleName("SandBlock"), null);
         }
 
