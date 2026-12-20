@@ -3500,4 +3500,42 @@ class JavaAstTransformerTest {
         );
     }
 
+    @Test
+    void mapsNeoForge1211BlockSourceToForge1201Package() {
+        MigrationProfile profile = new MigrationProfile(
+                "block-source-package-test",
+                "BlockSource package compatibility",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(new SymbolMapping(
+                        "net.minecraft.core.dispenser.BlockSource",
+                        "net.minecraft.core.BlockSource",
+                        "CONSERVATIVE",
+                        "Forge 1.20.1 exposes BlockSource from net.minecraft.core."
+                )),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.core.dispenser.BlockSource;
+                final class Example {
+                    private BlockSource source;
+                    BlockSource source() { return source; }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("import net.minecraft.core.BlockSource;"), result.source());
+        assertFalse(result.source().contains("net.minecraft.core.dispenser.BlockSource"));
+        assertTrue(result.source().contains("private BlockSource source;"), result.source());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("net.minecraft.core.dispenser.BlockSource")
+                        && mapping.contains("net.minecraft.core.BlockSource")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
 }
