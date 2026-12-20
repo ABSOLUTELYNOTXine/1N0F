@@ -443,7 +443,13 @@ class ProjectMigrationServiceTest {
         assertTrue(Files.exists(localMath));
         assertTrue(Files.readString(localMath).contains("Math.sin(Math.PI * delta)"));
         assertTrue(Files.exists(localParticleRenderTypes));
-        assertTrue(Files.readString(localParticleRenderTypes).contains("PARTICLE_SHEET_CLOUD"));
+        String particleRenderTypes = Files.readString(localParticleRenderTypes);
+        assertTrue(particleRenderTypes.contains("PARTICLE_SHEET_CLOUD"));
+        assertTrue(particleRenderTypes.contains(
+                "void begin(BufferBuilder builder, TextureManager textureManager)"));
+        assertTrue(particleRenderTypes.contains("void end(Tesselator tesselator)"));
+        assertTrue(particleRenderTypes.contains(
+                "BufferUploader.drawWithShader(tesselator.end())"));
         String migrationReport = Files.readString(output.resolve("1N0F-MIGRATION-REPORT.md"));
         assertTrue(migrationReport.contains("NO_LIB_NEXUSLIB_NLMATH_BERP"));
         assertTrue(migrationReport.contains("NO_LIB_NEXUSLIB_PARTICLE_SHEET_CLOUD"));
