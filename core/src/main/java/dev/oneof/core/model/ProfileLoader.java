@@ -64,9 +64,13 @@ public final class ProfileLoader {
         }
 
         EnumSet<ModuleRole> source = enumSet(layout.sourceModuleRoles());
+        EnumSet<ModuleRole> required = enumSet(layout.requiredSourceModuleRoles());
         EnumSet<ModuleRole> excluded = enumSet(layout.excludedModuleRoles());
         EnumSet<ModuleRole> reference = enumSet(layout.referenceModuleRoles());
 
+        if (!source.containsAll(required)) {
+            throw new IllegalArgumentException("Required source module roles must be included in source module roles");
+        }
         if (!java.util.Collections.disjoint(source, excluded)
                 || !java.util.Collections.disjoint(source, reference)
                 || !java.util.Collections.disjoint(excluded, reference)) {

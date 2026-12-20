@@ -36,7 +36,7 @@ public final class ProjectLayoutSelector {
         Set<ModuleRole> foundRoles = new HashSet<>();
         sourceModules.forEach(module -> foundRoles.add(module.role()));
 
-        for (ModuleRole requiredRole : layout.sourceModuleRoles()) {
+        for (ModuleRole requiredRole : layout.requiredSourceModuleRoles()) {
             if (!foundRoles.contains(requiredRole)) {
                 findings.add(finding(
                         MigrationFinding.Severity.BLOCKER,
@@ -221,6 +221,10 @@ public final class ProjectLayoutSelector {
     private static String fileName(String path) {
         int separator = path.lastIndexOf('/');
         return separator < 0 ? path : path.substring(separator + 1);
+    }
+
+    private static String join(String first, String second) {
+        return normalizeRelativeDirectory(first + "/" + second);
     }
 
     private static String join(String first, String second, String third) {

@@ -94,6 +94,9 @@
       "src/generated/resources"
     ],
     "javaDestination": "src/main/java",
-    "resourceDestination": "src/main/resources"
+    "resourceDestination": "src/main/resources",
+    "requiredSourceModuleRoles": [
+      "NEOFORGE"
+    ]
   }
 }
