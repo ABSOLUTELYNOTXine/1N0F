@@ -203,15 +203,16 @@ class JavaAstTransformerTest {
                 import net.minecraft.world.level.block.Block;
                 import net.minecraft.world.level.block.state.BlockBehaviour;
                 import net.minecraft.world.level.block.Blocks;
+                import net.minecraft.world.item.DyeColor;
 
                 final class Example {
                     Block first = new DropExperienceBlock(
                             UniformInt.of(3, 7),
-                            BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_ORE).strength(3.0F, 3.0F)
+                            BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_ORE).mapColor(DyeColor.LIME).strength(3.0F, 3.0F)
                     );
                     Block second = new DropExperienceBlock(
                             UniformInt.of(4, 8),
-                            BlockBehaviour.Properties.ofFullCopy(Blocks.DEEPSLATE_IRON_ORE).strength(4.5F, 3.0F)
+                            BlockBehaviour.Properties.ofFullCopy(Blocks.DEEPSLATE_IRON_ORE).mapColor(DyeColor.LIME).strength(4.5F, 3.0F)
                     );
                     Object unrelated = new OtherBlock(
                             UniformInt.of(1, 2),
@@ -234,18 +235,19 @@ class JavaAstTransformerTest {
         int secondUniform = result.source().indexOf("UniformInt.of", secondConstructor);
         assertTrue(firstProperties > firstConstructor && firstUniform > firstProperties);
         assertTrue(secondProperties > secondConstructor && secondUniform > secondProperties);
-        assertTrue(result.source().contains("""
-                new OtherBlock(
-                            UniformInt.of(1, 2),
-                            BlockBehaviour.Properties.ofFullCopy(Blocks.STONE)
-                    )
-                """));
-        assertTrue(result.source().contains("""
-                new DropExperienceBlock(
-                            UniformInt.of(1, 2),
-                            properties
-                    )
-                """));
+        int unrelatedConstructor = result.source().indexOf("new OtherBlock(");
+        int unrelatedUniform = result.source().indexOf("UniformInt.of(1, 2)", unrelatedConstructor);
+        int unrelatedProperties = result.source().indexOf("BlockBehaviour.Properties.ofFullCopy(Blocks.STONE)", unrelatedConstructor);
+        assertTrue(unrelatedUniform > unrelatedConstructor && unrelatedProperties > unrelatedUniform);
+
+        int unknownConstructor = result.source().indexOf("new DropExperienceBlock(", secondConstructor + 1);
+        int unknownUniform = result.source().indexOf("UniformInt.of(1, 2)", unknownConstructor);
+        int unknownProperties = result.source().indexOf("properties", unknownConstructor);
+        assertTrue(unknownUniform > unknownConstructor && unknownProperties > unknownUniform);
+        assertTrue(result.source().contains("DyeColor.LIME.getMapColor()"));
+        assertEquals(2, result.appliedMappings().stream()
+                .filter(mapping -> mapping.contains("MC1211_FORGE1201_DYE_COLOR_MAP_COLOR"))
+                .count());
         assertEquals(2, result.appliedMappings().stream()
                 .filter(mapping -> mapping.contains("MC1211_FORGE1201_DROP_EXPERIENCE_BLOCK_CTOR_ORDER"))
                 .count());

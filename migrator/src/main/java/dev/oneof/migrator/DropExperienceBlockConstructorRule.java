@@ -51,8 +51,10 @@ final class DropExperienceBlockConstructorRule {
                 }
 
                 ListRewrite arguments = rewrite.getListRewrite(node, ClassInstanceCreation.ARGUMENTS_PROPERTY);
-                arguments.replace(first, ASTNode.copySubtree(node.getAST(), second), null);
-                arguments.replace(second, ASTNode.copySubtree(node.getAST(), first), null);
+                ASTNode firstTarget = rewrite.createMoveTarget(first);
+                ASTNode secondTarget = rewrite.createMoveTarget(second);
+                arguments.replace(first, secondTarget, null);
+                arguments.replace(second, firstTarget, null);
 
                 int line = unit.getLineNumber(node.getStartPosition());
                 applied.add(ID + " at line " + line + ": swapped UniformInt and BlockBehaviour.Properties arguments");
