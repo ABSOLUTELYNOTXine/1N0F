@@ -90,6 +90,9 @@ public final class ProfileLoader {
         for (String propertyPath : build.metadataPropertyPaths()) {
             validateMetadataPropertyPath(propertyPath);
         }
+        for (String catalogPath : build.dependencyCatalogPaths()) {
+            validateDependencyCatalogPath(catalogPath);
+        }
 
         for (ForgeDependency dependency : build.dependencies()) {
             requireToken(dependency.groupId(), "Dependency group");
@@ -102,6 +105,25 @@ public final class ProfileLoader {
                     && !dependency.repositoryUrl().startsWith("https://")) {
                 throw new IllegalArgumentException("Dependency repository URLs must use HTTPS");
             }
+        }
+    }
+
+    private static void validateDependencyCatalogPath(String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("Dependency catalog paths must be non-empty relative paths");
+        }
+        try {
+            String normalized = value.replace('\\', '/');
+            Path path = Path.of(normalized).normalize();
+            if (path.isAbsolute() || path.startsWith("..") || normalized.indexOf(':') >= 0
+                    || !(normalized.equals("gradle/libs.versions.toml")
+                    || normalized.endsWith("/gradle/libs.versions.toml"))
+                    || !path.toString().replace('\\', '/').equals(normalized)) {
+                throw new IllegalArgumentException(
+                        "Dependency catalog paths must be normalized relative gradle/libs.versions.toml paths");
+            }
+        } catch (InvalidPathException exception) {
+            throw new IllegalArgumentException("Invalid dependency catalog path: " + value, exception);
         }
     }
 
