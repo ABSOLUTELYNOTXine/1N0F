@@ -1,6 +1,7 @@
 package dev.oneof.migrator;
 
 import dev.oneof.core.model.EnvironmentDescriptor;
+import dev.oneof.core.model.ManualGate;
 import dev.oneof.core.model.MigrationProfile;
 import dev.oneof.core.model.SymbolMapping;
 import org.junit.jupiter.api.Test;
@@ -898,6 +899,62 @@ class JavaAstTransformerTest {
 
         assertEquals(source, result.source());
         assertTrue(result.appliedMappings().isEmpty());
+    }
+
+    @Test
+    void rewritesEventBusSubscriberNestedAnnotationAndGameBusConstantButKeepsRoutingGate() {
+        MigrationProfile profile = new MigrationProfile(
+                "event-bus-subscriber",
+                "event-bus-subscriber",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(
+                        new SymbolMapping(
+                                "net.neoforged.fml.common.EventBusSubscriber",
+                                "net.minecraftforge.fml.common.Mod.EventBusSubscriber",
+                                "CONSERVATIVE",
+                                "Top-level NeoForge annotation to nested Forge annotation."
+                        ),
+                        new SymbolMapping(
+                                "net.neoforged.fml.common.EventBusSubscriber.Bus",
+                                "net.minecraftforge.fml.common.Mod.EventBusSubscriber.Bus",
+                                "CONSERVATIVE",
+                                "Nested bus enum type mapping."
+                        )
+                ),
+                List.of(new ManualGate(
+                        "neoforge-event-bus-subscriber-routing",
+                        "NeoForge automatic event subscriber routing",
+                        "BLOCKED",
+                        List.of("EventBusSubscriber"),
+                        "NeoForge routes listeners per event type, while Forge chooses one bus per annotated class."
+                ))
+        );
+        String source = """
+                package example;
+                import net.neoforged.fml.common.EventBusSubscriber;
+                import net.neoforged.fml.common.EventBusSubscriber.Bus;
+
+                @EventBusSubscriber(bus = Bus.GAME)
+                final class Example {
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains(
+                "import net.minecraftforge.fml.common.Mod.EventBusSubscriber;"));
+        assertTrue(result.source().contains(
+                "import net.minecraftforge.fml.common.Mod.EventBusSubscriber.Bus;"));
+        assertTrue(result.source().contains("@EventBusSubscriber(bus = Bus.FORGE)"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_EVENT_BUS_SUBSCRIBER_BUS")));
+        assertTrue(result.gateMatches().stream()
+                .anyMatch(match -> match.contains("neoforge-event-bus-subscriber-routing")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
     }
 
     @Test
