@@ -163,7 +163,10 @@ class DataComponentNbtRuleTest {
         assertTrue(result.parseErrors().isEmpty(), result.parseErrors().toString());
         assertTrue(result.unresolvedApis().stream()
                 .anyMatch(message -> message.contains("outside the first adapter")));
-        assertEquals(source, result.source());
+        assertTrue(result.source().contains("DataComponentType<Integer> ENERGY"));
+        assertTrue(result.source().contains("registerComponentType"));
+        assertTrue(result.source().contains("stack.get(ENERGY)"));
+        assertFalse(result.source().contains("oneof.generated.DataComponentNbt"));
         assertTrue(result.appliedMappings().stream()
                 .noneMatch(mapping -> mapping.startsWith(DataComponentNbtSupport.MAPPING_PREFIX)));
     }

@@ -115,8 +115,16 @@ public final class JavaAstTransformer {
         if (linkedOwnerAccesses == null || linkedOwnerAccesses.isEmpty()) {
             linkedOwnerAccesses = dataComponentInventory.customAccesses();
         }
+        List<DataComponentRegistrationRule.Registration> registrationsForNbt =
+                dataComponentRegistrationResult.registrations();
+        if (!projectComponents.registrations().isEmpty()) {
+            registrationsForNbt = registrationsForNbt.stream()
+                    .filter(registration -> projectComponents.convertedRegistrationKeys()
+                            .contains(DataComponentNbtSupport.registrationKey(registration)))
+                    .toList();
+        }
         DataComponentNbtRule.Result dataComponentNbtResult = new DataComponentNbtRule().apply(
-                unit, profile, dataComponentRegistrationResult.registrations(),
+                unit, profile, registrationsForNbt,
                 linkedOwnerAccesses, dataComponentInventory.unresolvedApis(), rewrite);
         appliedMappings.addAll(dataComponentNbtResult.appliedMappings());
         unresolvedApis.addAll(dataComponentNbtResult.unresolvedApis());
