@@ -1,67 +1,64 @@
-# 1N0F Studio design system
+# 1N0F Studio design
 
 ## Product principle
 
-Studio is a focused desktop workbench for inspecting and migrating a project. It is not a setup wizard, dashboard, game client, or chat-style assistant. The interface should feel like a considered macOS desktop application: quiet, precise, readable, and predictable.
+Studio is a desktop tool for one job: take a Minecraft source project and create a separate Forge-target copy using the selected migration profile. The first use should not require learning migration terminology or navigating a dashboard.
 
-The main workspace should make the selected project and its available actions obvious without teaching the user how to use the application.
+The visible workflow is:
+
+1. Drop a project folder or choose it with Browse.
+2. Press Port project.
+3. Read the result and open the generated copy or report.
+
+There is no separate Analyze step and no separate Create copy step. Port project runs the existing scanner, planner, and strict migration service as one operation.
 
 ## Visual direction
 
-Use the Onyx palette: near-black canvas, layered graphite surfaces, restrained separators, and clear typography. The visual language is macOS-first, not iOS/mobile. Use FlatLaf's macOS dark look and feel, native-feeling control proportions, restrained semantic colors, and desktop spacing. On other operating systems, keep their native window frame while retaining the macOS-inspired component styling.
+Use the Onyx palette: near-black canvas, graphite surfaces, quiet separators, and clear typography. Keep the macOS-first FlatLaf dark theme and the host operating system's native window frame.
 
-Use a consistent, moderate corner radius for controls and content surfaces. Rounded components must clip their children to the same rounded geometry. A rounded outline around a square viewport is not rounded: tables, viewports, and scroll content must not paint square corners over rounded surfaces. Use the same geometry for panels, scroll panes, text fields, buttons, and segmented navigation. Avoid pill-shaped everything, oversized cards, decorative badges, onboarding illustrations, neon borders, and gradients outside the logo.
+Only buttons may have rounded corners. All other UI surfaces are square: panels, split panes, table viewports, scroll panes, text fields, search fields, progress bars, and the logo backplate. Do not simulate rounded cards with square children inside them. Avoid pill-shaped non-button controls, large metrics, decorative badges, onboarding copy, chat-like explanations, and dashboard ornament.
 
-Keep the Onyx palette. Use warm orange sparingly for the primary action and current selection; reserve other semantic colors for actual status. The standalone geometric X logo is the only multicolor element.
+Use warm orange for the main Port project action and current selection. Use red and amber only for actual blockers and review items. Keep the geometric X as the only multicolour brand element.
 
 ## Main workspace
 
-The first screen has one compact project row:
-- a project-folder field;
+The project row contains only:
+- the project path field, which accepts a dropped folder;
 - Browse;
 - Clear;
-- Analyze;
-- Create copy.
+- Port project.
 
-Do not add a large Project heading, instructions, setup steps, or onboarding copy. The folder path is the project identity.
+Do not show Analyze, Create copy, metric cards, compatibility catalogues, or a navigation bar. Choosing a folder does not start work. It only selects the source. Pressing Port project, or Enter in the path field, runs the full operation.
 
-Selecting a folder through Browse starts analysis automatically. Dropping one project folder anywhere on the application also selects it and starts analysis. Pressing Enter in the path field analyzes that path. Analyze remains available to rerun analysis. Clear removes the selected path, findings, file inventory, metrics, and report, and returns the workspace to its empty state.
+The output is created in a new sibling folder named `<project>-forge-copy`. If that folder already exists, append `-2`, `-3`, and so on. Never overwrite an existing destination. Never modify the source folder.
 
-Create copy stays unavailable until a completed analysis permits migration. The source folder is never modified. Project controls are disabled during background analysis so results cannot be associated with a different folder.
+## Results
 
-After analysis, show the existing restrained metrics strip. Keep the current overall arrangement and split-view proportions; do not introduce a new dashboard layout.
+The same workspace displays the result of the last port attempt.
 
-## Navigation and workspace
+When strict migration finds blockers, show that no output was created and list the blocking and review items. Selecting an item explains:
+- what was found;
+- why it matters;
+- the next concrete action.
 
-Keep the current four-position navigation with these names:
+Allow opening the affected source file and copying its path.
 
-- **Issues** shows the problems and review items found by analysis. Selecting one shows what was found, why it matters, and the next concrete action.
-- **Files** shows the project inventory with search, selectable rows, file metadata, path copying, and opening through the associated desktop application.
-- **Compatibility** shows automatic conversions supported by the selected profile and API families that still require manual conversion.
-- **Report** shows the analysis or migration report, with copy and open actions when available.
+When a copy is created, show its exact output path and provide Open output, Open report, and Copy report actions. Display all review items returned by the migration profile. Do not claim that the target project was built, launched, or tested in Minecraft.
 
-Do not use vague labels such as Rules when the page is about compatibility. Do not change the current navigation placement or the balanced split views used by Issues and Files.
-
-## Empty states
-
-Empty states are plain. Show only a quiet status such as No project selected, No issues found, or No report. Do not add action buttons, onboarding instructions, multi-step guidance, logos, or promotional cards to empty states.
+A successful migration operation means only that the transformed copy and its report were created. It is not proof of build, runtime, or gameplay compatibility.
 
 ## Interaction contract
 
-- Selecting a folder in the file chooser starts analysis without another click.
-- One project folder can be dragged onto the application to start analysis.
-- Enter in the project path field starts analysis.
-- Clear resets the entire selected-project state, including the Report page.
-- Analyze can be used to rerun the scan.
-- Findings and file rows are selectable.
-- Double-clicking a source file opens it when supported by the operating system.
-- Search fields filter results as the user types.
-- Copy path and copy report actions write their exact contents to the clipboard.
-- Technical API names remain available in details.
-- A warning says what remains unverified. A finding that prevents a copy says what must be fixed.
-- A clean analysis only means that the current profile found no configured stopping issue. It is not proof of build, runtime, or gameplay compatibility.
-- Long-running operations show progress and report the actual result.
+- A single project folder can be dropped anywhere on the application.
+- Browse selects a folder without starting migration.
+- Enter in the project path field starts the same operation as Port project.
+- Clear resets the selected path and all displayed results.
+- Project controls are disabled while migration runs.
+- Findings are selectable; double-clicking one opens its source file when supported.
+- Copy path and Copy report write their exact contents to the clipboard.
+- Empty state is one quiet line: No project selected.
+- Progress and status text must report the actual operation and result.
 
 ## Brand
 
-Use the standalone geometric X with a restrained gradient sampled from IntelliJ IDEA syntax colors. Do not use the user's avatar. Keep the original XineMain.png untouched and outside the packaged Studio application.
+Use the standalone geometric X with a restrained gradient sampled from IntelliJ IDEA syntax colours. Keep the user's original XineMain.png untouched and outside the packaged Studio application.
