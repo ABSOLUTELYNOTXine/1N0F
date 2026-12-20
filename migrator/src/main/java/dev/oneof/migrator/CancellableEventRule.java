@@ -81,8 +81,9 @@ final class CancellableEventRule {
                     return true;
                 }
                 TypeDeclaration owner = enclosingType(node);
+                String methodName = node.getName().getIdentifier();
                 if (owner == null || !cancellableTypes.contains(owner)
-                        || !node.getName().getIdentifier().equals("setCanceled")) {
+                        || !(methodName.equals("setCanceled") || methodName.equals("isCanceled"))) {
                     addUnique(unresolved, "ICancellableEvent.super invocation cannot be adapted at line "
                             + unit.getLineNumber(node.getStartPosition()));
                 }
@@ -123,7 +124,8 @@ final class CancellableEventRule {
                     rewrite.set(node, SuperMethodInvocation.QUALIFIER_PROPERTY, null, null);
                     applied.add("MC1211_FORGE1201_CANCELLABLE_EVENT at line "
                             + unit.getLineNumber(node.getStartPosition())
-                            + ": ICancellableEvent.super.setCanceled -> super.setCanceled");
+                            + ": ICancellableEvent.super." + node.getName().getIdentifier()
+                            + " -> super." + node.getName().getIdentifier());
                 }
                 return true;
             }
