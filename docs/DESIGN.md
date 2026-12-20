@@ -46,7 +46,7 @@ The same workspace displays the result of the last port attempt.
 
 When strict migration finds blockers, show the issue list across the available width. No output copy and no ZIP download action are shown. Keep issue labels short and allow opening the affected source file or copying its path.
 
-When a copy is created, show the issue list only when findings exist. The right side becomes the primary result action: Download ZIP, with Open folder as a secondary action. The ZIP contains the generated source project and its migration report under one root folder. It is not a compiled mod JAR. Do not add a verbose technical inspector or repeat the output path in the result.
+When a source copy is created, label the result `Source copy created`. This state means only that the staged source transformation completed. It does not mean that Gradle ran, a mod JAR was produced, or the project passed runtime checks. Show the issue list only when findings exist. The right side becomes the primary result action: Download ZIP, with Open folder as a secondary action. The ZIP contains the generated source project and its migration report under one root folder. It is not a compiled mod JAR. Do not add a verbose technical inspector or repeat the output path in the result.
 
 ## Interaction contract
 

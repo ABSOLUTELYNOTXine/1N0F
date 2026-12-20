@@ -654,7 +654,7 @@ public final class StudioApplication extends JFrame {
         outputDirectory = result.output();
         downloadZipButton.setEnabled(Files.isDirectory(outputDirectory));
         openOutputButton.setEnabled(Files.isDirectory(outputDirectory));
-        resultTitleLabel.setText("Project ready");
+        resultTitleLabel.setText("Source copy created");
         updateFindings(result.findings());
         showCompletedLayout();
         resultLayout.show(resultHost, "result");
