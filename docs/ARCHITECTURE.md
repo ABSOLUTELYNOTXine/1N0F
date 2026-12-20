@@ -27,13 +27,14 @@ Eclipse JDT parses Java source into a compilation unit. ASTRewrite edits exact i
 
 The transformer parses source using the profile's declared source Java level and performs a second syntax check using the target Java level. Syntax unavailable at the target level is a blocker tied to the source file and line. This is a syntax compatibility check, not a source downleveling transformation.
 
-The first profile contains exact NeoForge/Forge import mappings and four narrow, version-gated API adaptations verified against Subterrous:
+The first profile contains exact NeoForge/Forge import mappings and five narrow, version-gated API adaptations verified against Subterrous:
 
 - `DyeColorMapColorRule` changes only confirmed `BlockBehaviour.Properties.mapColor(DyeColor)` arguments to `getMapColor()`. It requires explicit type evidence from an import or fully-qualified enum constant, and ambiguous variable names are left unchanged.
 - `DropExperienceBlockConstructorRule` swaps the exact two-argument `DropExperienceBlock` form only when the first argument is `UniformInt.of(min, max)` and the second is a `BlockBehaviour.Properties` factory chain. Calls with comments inside the constructor are left untouched so their placement is preserved.
 - `ColoredFallingBlockSandBlockRule` replaces `ColoredFallingBlock` with `SandBlock` only when every type reference is understood and every constructor has either an integer-literal color or an imported `ColorRGBA(integerLiteral)` wrapper plus a `BlockBehaviour.Properties` factory chain. It supports an exact package wildcard import, removes `ColorRGBA` only when no other references remain, and leaves comments, variable colors, or unrelated uses untouched.
+- `DiodeBlockCodecRule` removes only the exact protected `MapCodec<? extends DiodeBlock> codec()` override from a `DiodeBlock` subclass when its body is a single `simpleCodec(CurrentClass::new)` return. Similar methods, other return types, non-Diode subclasses, and methods containing comments remain untouched; the `MapCodec` import is removed only when no other references remain.
 
-All four rules are limited to Minecraft 1.21.1 NeoForge to Minecraft 1.20.1 Forge. Loader matching accepts the production profile labels `NeoForge 21.1.x` and `Forge 47.x`, not just shortened test labels. They run through the same ASTRewrite transaction; constructor argument moves preserve nested edits. Unit tests cover positive cases, unsupported direction, ambiguous/unrecognized cases, comments and nested-rule interaction.
+All five rules are limited to Minecraft 1.21.1 NeoForge to Minecraft 1.20.1 Forge. Loader matching accepts the production profile labels `NeoForge 21.1.x` and `Forge 47.x`, not just shortened test labels. They run through the same ASTRewrite transaction; constructor argument moves preserve nested edits. Unit tests cover positive cases, unsupported direction, ambiguous/unrecognized cases, comments and nested-rule interaction.
 
 These three adaptations do not transform Data Components, payload protocols, Gradle plugins, world generation, rendering APIs, mixins, access transformers, or arbitrary code.
 
