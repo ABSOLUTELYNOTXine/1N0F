@@ -24,7 +24,7 @@
 - [ ] Dependency graph with source/target coordinates
 - [x] Profile-driven ForgeGradle project skeleton generation and wrapper provisioning
 - [x] Basic NeoForge mod metadata to Forge mods.toml generation
-- [ ] Target build configuration validation through the generated wrapper
+- [x] Target ForgeGradle configuration check through the generated wrapper (`help` on the pinned Windows reference case); target compilation remains separate
 - [ ] Full NeoForge dependency graph conversion and optional dependency mapping
 - [x] Java source syntax compatibility analysis against the target language level
 
@@ -67,9 +67,9 @@ A profile is release-ready only when its documented feature coverage is backed b
 - [x] Document the pinned mixed source/target workspace and verified partial-build baseline
 - [x] Recognize the actual source roots and exclude the Fabric adapter and existing Forge target
 - [x] Assemble selected Java/resource roots with collision detection, provenance, and manual handling of schema-sensitive resources
-- [ ] Generate the Forge 1.20.1 build model instead of copying the existing target build
+- [x] Generate the Forge 1.20.1 build model from the profile and verify its wrapper configuration
 - [ ] Port the supported API and subsystem slices through tested rules
-- [ ] Build the generated output on Windows with Java 17 and Forge 47.4.28
+- [ ] Compile the generated output on Windows with Java 17 and Forge 47.4.28
 - [ ] Run client/server and project-specific parity checks before claiming runtime or gameplay completion
 
 The reference is a partial port. Passing its current build is not a complete-port acceptance result.
