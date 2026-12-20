@@ -40,6 +40,7 @@ The exact Forge patch is selected per project profile. Do not invent version com
 27. Gradle classification is path-aware: only Gradle scripts and root/module-level gradle.properties are build inputs. OptiFine and other resource .properties files must stay under runtime assets unless their profile says otherwise.
 28. A ForgeBuildProfile is the only source of target Forge build versions and approved dependencies. Generate new settings/build files and mods.toml from that profile; preserve unapproved source Maven coordinates and external mod IDs as blockers. A generated build skeleton is not a compiled or runtime-validated mod.
 29. Windows reference CI must run the generated Gradle wrapper against the generated target project (at least help) before claiming that the target build model configures.
+30. The Forge build generator may read Gradle properties only from selected source modules or exact paths explicitly listed in `ForgeBuildProfile.metadataPropertyPaths`. A reference-only root build is never a trusted metadata source by default. Conflicting property values block generated build metadata; never choose one silently.
 
 ## Current implementation map
 
