@@ -645,7 +645,7 @@ public final class StudioApplication extends JFrame {
     private JComponent buildMappingsPanel() {
         JPanel panel = panelCard();
         panel.setLayout(new BorderLayout(0, 8));
-        panel.add(label("Changes 1N0F can make automatically", 14, TEXT, Font.BOLD), BorderLayout.NORTH);
+        panel.add(label("Automatic mappings", 14, TEXT, Font.BOLD), BorderLayout.NORTH);
 
         DefaultTableModel model = readOnlyModel("FROM", "TO", "TYPE");
         for (SymbolMapping mapping : profile.symbolMappings()) {
@@ -772,24 +772,26 @@ public final class StudioApplication extends JFrame {
         openFindingFileButton.setEnabled(selected && hasSourceFile(finding.relativePath()));
         copyFindingPathButton.setEnabled(selected && !finding.relativePath().isBlank());
         if (!selected) {
-            findingStatusLabel.setText(lastPlan == null ? "WAITING FOR ANALYSIS" : "NO MATCHES");
+            findingStatusLabel.setText(lastPlan == null ? "NOT ANALYZED" : "NO MATCHES");
             findingStatusLabel.setForeground(SECONDARY);
             boolean filtered = !findingsFilterField.getText().isBlank();
             findingTitleLabel.setText(lastPlan == null
-                    ? "Choose your mod folder to begin"
+                    ? "Choose a project folder"
                     : filtered ? "No matching findings" : "No known issues found");
             setDetailText(findingWhatArea, lastPlan == null
-                    ? "Choose your mod folder and press Check project. 1N0F will inspect it on this computer."
+                    ? "Select a project folder and run Analyze. The project is scanned locally."
                     : filtered
                     ? "No finding matches this search. Clear or change the search field to see the other results."
                     : "The current profile did not match any configured migration issues."
                             + "\n\nThis does not prove that the target build or gameplay behaviour is compatible.");
-            setDetailText(findingWhyArea, "Analysis only checks transformations and incompatibilities that this profile knows about.");
+            setDetailText(findingWhyArea, lastPlan == null
+                    ? "The selected profile determines which project changes can be checked."
+                    : "Analysis checks only the transformations and incompatibilities defined by the selected profile.");
             setDetailText(findingNextArea, lastPlan == null
-                    ? "After analysis, select any result to see what it means and how to address it."
+                    ? "Findings and their recommended actions will appear here after analysis."
                     : filtered
                     ? "Clear the search to return to the full findings list."
-                    : "Open Files to browse your mod, or Changes to see what 1N0F can update. Create a copy only when the check allows it.");
+                    : "Open Files to inspect the project or Rules to review available mappings and manual gates. Create copy is available only when the plan allows it.");
             return;
         }
         FindingExplanation explanation = explainFinding(finding);
@@ -1208,7 +1210,7 @@ public final class StudioApplication extends JFrame {
         openReportButton.setEnabled(false);
         findingsFilterField.setText("");
         filesFilterField.setText("");
-        analysisSummary.setText("Not analysed");
+        analysisSummary.setText("Not analyzed");
         updateActions();
     }
 
@@ -1376,8 +1378,8 @@ public final class StudioApplication extends JFrame {
     private static String summaryText(MigrationPlan plan) {
         long stops = plan.blockerCount();
         long review = plan.warningCount();
-        if (stops > 0) return stops + " things must be fixed · " + review + " worth checking";
-        if (review > 0) return "No known stopping issues · " + review + " worth checking";
+        if (stops > 0) return stops + " issues prevent copying · " + review + " items need review";
+        if (review > 0) return "No blocking issues · " + review + " items need review";
         return plan.knownMappings() + " automatic changes · no configured issues found";
     }
 
@@ -1400,10 +1402,10 @@ public final class StudioApplication extends JFrame {
         browseButton.setEnabled(!busy);
         migrateButton.setEnabled(!busy && lastPlan != null && lastPlan.blockerCount() == 0);
         migrateButton.setToolTipText(lastPlan == null
-                ? "Check your mod first"
+                ? "Run Analyze first."
                 : lastPlan.blockerCount() > 0
-                ? "Open Check to see what must be fixed before a copy can be created"
-                : "Create a separate Forge copy. Your original folder will stay untouched.");
+                ? "Open Analysis to see what must be resolved before creating a copy."
+                : "Create a separate migrated copy. The source folder stays unchanged.");
     }
 
     private void showFailure(String title, Exception exception) {
