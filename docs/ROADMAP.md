@@ -50,7 +50,7 @@
 - [x] Supported `@Mod` constructor injection (`IEventBus` and/or `Dist`) adapted to Forge 1.20.1 `FMLJavaModLoadingContext`, including imported and fully-qualified parameter forms
 - [ ] `ModContainer`/`FMLModContainer` and other unsupported constructor injection shapes
 - [x] Exact FML lifecycle and sided event type mappings for dedicated-server setup, load complete, IMC enqueue/process, plus `InterModComms` API mappings
-- [x] Narrow direct `Event implements ICancellableEvent` to Forge `@Cancelable` adapter, including both inherited cancellation super calls
+- [x] Narrow direct `Event implements ICancellableEvent` to Forge `@Cancelable` adapter, including imported and fully-qualified interface references, both inherited cancellation super calls, and blockers for other type usages
 - [ ] `ParallelDispatchEvent`/`ModLifecycleEvent` constructor adaptation and runtime lifecycle/sided behavior validation
 - [ ] Cancellable event custom/inherited base-class hierarchy and other `ICancellableEvent` type usages
 - [ ] Networking and payload conversion
