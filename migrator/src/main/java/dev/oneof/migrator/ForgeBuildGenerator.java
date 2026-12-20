@@ -147,10 +147,12 @@ public final class ForgeBuildGenerator {
             addMissingMetadataFinding(findings, metadataFile.relativePath(), modId, "authors", authors);
             addMissingMetadataFinding(findings, metadataFile.relativePath(), modId, "description", description);
 
+            List<ModDependencyMapping> mappedModDependencies = collectSourceModDependencyMappings(
+                    parsed, modId, metadataFile.relativePath(), build, findings);
             if (isComplete(version, displayName, license, authors, description)) {
-                mods.add(new ModMetadata(modId, version, displayName, license, authors, description));
+                mods.add(new ModMetadata(
+                        modId, version, displayName, license, authors, description, mappedModDependencies));
             }
-            collectSourceModDependencyFindings(parsed, modId, metadataFile.relativePath(), findings);
         }
 
         boolean invalidModMetadata = findings.stream().anyMatch(item ->
@@ -378,34 +380,84 @@ public final class ForgeBuildGenerator {
         return value != null && value.matches("[a-z0-9_]{1,64}");
     }
 
-    private static void collectSourceModDependencyFindings(
+    private static List<ModDependencyMapping> collectSourceModDependencyMappings(
             TomlParseResult parsed,
-            String modId,
+            String ownerModId,
             String metadataPath,
+            ForgeBuildProfile build,
             List<MigrationFinding> findings
     ) {
         TomlTable dependenciesTable = parsed.getTable("dependencies");
-        TomlArray dependencies = dependenciesTable == null ? null : dependenciesTable.getArray(modId);
+        TomlArray dependencies = dependenciesTable == null ? null : dependenciesTable.getArray(ownerModId);
         if (dependencies == null) {
-            return;
+            return List.of();
         }
+
+        Map<String, ModDependencyMapping> configuredMappings = new LinkedHashMap<>();
+        for (ModDependencyMapping mapping : build.modDependencyMappings()) {
+            String key = mapping.sourceModId() + "|" + mapping.sourceVersionRange();
+            ModDependencyMapping previous = configuredMappings.putIfAbsent(key, mapping);
+            if (previous != null && !previous.equals(mapping)) {
+                findings.add(finding(
+                        MigrationFinding.Severity.BLOCKER,
+                        "SOURCE_MOD_DEPENDENCY_MAPPING_AMBIGUOUS",
+                        "More than one target mapping was configured for the same source mod id and version range.",
+                        "profile",
+                        key
+                ));
+            }
+        }
+
+        Map<String, ModDependencyMapping> resolved = new LinkedHashMap<>();
         for (int index = 0; index < dependencies.size(); index++) {
             TomlTable dependency = dependencies.getTable(index);
+            if (dependency == null) {
+                findings.add(finding(
+                        MigrationFinding.Severity.BLOCKER,
+                        "SOURCE_MOD_DEPENDENCY_INVALID",
+                        "A NeoForge mod dependency entry is not a valid TOML table.",
+                        metadataPath,
+                        ownerModId
+                ));
+                continue;
+            }
             String dependencyId = dependency.getString("modId");
-            if (dependencyId == null
-                    || dependencyId.equals("minecraft")
-                    || dependencyId.equals("neoforge")
+            String sourceRange = dependency.getString("versionRange");
+            if (dependencyId == null || dependencyId.isBlank()) {
+                findings.add(finding(
+                        MigrationFinding.Severity.BLOCKER,
+                        "SOURCE_MOD_DEPENDENCY_ID_MISSING",
+                        "A NeoForge mod dependency does not declare a modId.",
+                        metadataPath,
+                        ownerModId
+                ));
+                continue;
+            }
+            if (dependencyId.equals("minecraft") || dependencyId.equals("neoforge")
                     || dependencyId.equals("forge")) {
                 continue;
             }
-            findings.add(finding(
-                    MigrationFinding.Severity.BLOCKER,
-                    "SOURCE_MOD_DEPENDENCY_REQUIRES_TARGET_MAPPING",
-                    "The NeoForge mod dependency has not been mapped to a verified Forge-compatible mod and version range.",
-                    metadataPath,
-                    modId + " -> " + dependencyId + " (" + dependency.getString("versionRange") + ")"
-            ));
+
+            String key = dependencyId + "|" + String.valueOf(sourceRange);
+            ModDependencyMapping mapping = configuredMappings.get(key);
+            if (mapping == null) {
+                boolean knownId = build.modDependencyMappings().stream()
+                        .anyMatch(candidate -> candidate.sourceModId().equals(dependencyId));
+                findings.add(finding(
+                        MigrationFinding.Severity.BLOCKER,
+                        knownId ? "SOURCE_MOD_DEPENDENCY_VERSION_RANGE_UNMAPPED"
+                                : "SOURCE_MOD_DEPENDENCY_REQUIRES_TARGET_MAPPING",
+                        knownId
+                                ? "A target mapping exists for this source mod id, but not for the exact source version range."
+                                : "The NeoForge mod dependency has not been mapped to a verified Forge-compatible mod and version range.",
+                        metadataPath,
+                        ownerModId + " -> " + dependencyId + " (" + sourceRange + ")"
+                ));
+                continue;
+            }
+            resolved.putIfAbsent(key, mapping);
         }
+        return List.copyOf(resolved.values());
     }
 
     private static List<SourceDependency> collectSourceDependencies(
@@ -1060,6 +1112,9 @@ public final class ForgeBuildGenerator {
             output.append("description=\"").append(tomlString(mod.description())).append("\"\n\n");
             appendTargetDependency(output, mod.modId(), "forge", build.forgeVersionRange());
             appendTargetDependency(output, mod.modId(), "minecraft", build.minecraftVersionRange());
+            for (ModDependencyMapping dependency : mod.externalDependencies()) {
+                appendTargetDependency(output, mod.modId(), dependency);
+            }
         }
         return output.toString();
     }
@@ -1071,6 +1126,19 @@ public final class ForgeBuildGenerator {
         output.append("versionRange=\"").append(tomlString(range)).append("\"\n");
         output.append("ordering=\"NONE\"\n");
         output.append("side=\"BOTH\"\n\n");
+    }
+
+    private static void appendTargetDependency(
+            StringBuilder output,
+            String owner,
+            ModDependencyMapping dependency
+    ) {
+        output.append("[[dependencies.").append(owner).append("]]\n");
+        output.append("modId=\"").append(tomlString(dependency.targetModId())).append("\"\n");
+        output.append("mandatory=").append(dependency.mandatory()).append('\n');
+        output.append("versionRange=\"").append(tomlString(dependency.targetVersionRange())).append("\"\n");
+        output.append("ordering=\"").append(dependency.ordering()).append("\"\n");
+        output.append("side=\"").append(dependency.side()).append("\"\n\n");
     }
 
     private static String wrapperProperties(String version) {
@@ -1112,8 +1180,27 @@ public final class ForgeBuildGenerator {
                     .append(value.groupId()).append(':').append(value.artifactId()).append(':')
                     .append(value.version()).append(" (").append(value.configuration()).append(")\n"));
         }
-        report.append("\nExternal mod IDs declared by NeoForge metadata are not added to target mods.toml unless a verified Forge mapping exists.\n");
-        report.append("Unmapped mod IDs and unapproved Maven coordinates remain migration blockers.\n");
+        report.append("\n## External mod dependency mappings\n\n");
+        boolean hasModMappings = plan.mods().stream().anyMatch(mod -> !mod.externalDependencies().isEmpty());
+        if (!hasModMappings) {
+            report.append("- None\n");
+        } else {
+            for (ModMetadata mod : plan.mods()) {
+                for (ModDependencyMapping dependency : mod.externalDependencies()) {
+                    report.append("- ").append(mod.modId()).append(": ")
+                            .append(dependency.sourceModId()).append("@").append(dependency.sourceVersionRange())
+                            .append(" -> ").append(dependency.targetModId()).append("@")
+                            .append(dependency.targetVersionRange())
+                            .append(" (mandatory=").append(dependency.mandatory())
+                            .append(", ordering=").append(dependency.ordering())
+                            .append(", side=").append(dependency.side()).append(")\n");
+                    if (!dependency.rationale().isBlank()) {
+                        report.append("  - ").append(dependency.rationale()).append('\n');
+                    }
+                }
+            }
+        }
+        report.append("\nUnmapped mod IDs and unapproved Maven coordinates remain migration blockers.\n");
         return report.toString();
     }
 
@@ -1219,8 +1306,13 @@ public final class ForgeBuildGenerator {
             String displayName,
             String license,
             String authors,
-            String description
+            String description,
+            List<ModDependencyMapping> externalDependencies
     ) {
+        public ModMetadata {
+            externalDependencies = externalDependencies == null
+                    ? List.of() : List.copyOf(externalDependencies);
+        }
     }
 
     public record SourceDependency(
