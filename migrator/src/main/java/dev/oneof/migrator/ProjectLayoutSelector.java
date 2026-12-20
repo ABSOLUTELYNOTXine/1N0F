@@ -165,7 +165,9 @@ public final class ProjectLayoutSelector {
         }
 
         if (module.buildFiles().contains(file.relativePath())
-                || moduleRelative.equals("gradle.properties")) {
+                || moduleRelative.equals("gradle.properties")
+                || moduleRelative.equals("gradle")
+                || moduleRelative.startsWith("gradle/")) {
             return new Destination(
                     join("1N0F-MANUAL-INPUTS/build", safeModuleName(module), moduleRelative),
                     false
