@@ -44,8 +44,8 @@
 - [x] Partial `EventBusSubscriber` nested-annotation and `GAME`→`FORGE` conversion with an explicit manual routing blocker
 - [x] Version-specific manual gate for NeoForge Bus 8.0.2 vs Forge EventBus 6.2.33 (`IEventBus.post` return type and `addListener` overloads)
 - [x] Narrow AST adapter for value-returning `IEventBus.post(event)` on explicitly typed parameters and proven field receivers (`this.field` or unqualified, unshadowed field; `fire(event)` target)
-- [x] Conservative adapters for four verified `IEventBus.addListener` call shapes with explicit `Class`/boolean/priority evidence, including typed unqualified field receivers and parameter-shadowing regression coverage
-- [ ] Per-phase `IEventBus.post`, `Class` variables, unknown boolean/priority expressions, and remaining `addListener` overloads
+- [x] Conservative adapters for four verified `IEventBus.addListener` call shapes with explicit `Class`/boolean/priority evidence; supports `Class<? extends Event>` parameters and fields, including `this.field`, and blocks `Class<?>`, local and shadowed variables
+- [ ] Per-phase `IEventBus.post`, local/ambiguous `Class` variables, unknown boolean/priority expressions, and remaining `addListener` overloads
 - [ ] Per-handler `IModBusEvent` routing equivalence and mixed subscriber splitting
 - [x] Supported `@Mod` constructor injection (`IEventBus` and/or `Dist`) adapted to Forge 1.20.1 `FMLJavaModLoadingContext`, including imported and fully-qualified parameter forms
 - [ ] `ModContainer`/`FMLModContainer` and other unsupported constructor injection shapes
