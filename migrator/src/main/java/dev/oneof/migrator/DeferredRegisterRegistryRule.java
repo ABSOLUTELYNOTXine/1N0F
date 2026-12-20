@@ -78,7 +78,8 @@ final class DeferredRegisterRegistryRule {
             return new Result(List.of(), List.of());
         }
 
-        boolean hasDeferredRegisterImport = hasImport(unit, DEFERRED_REGISTER);
+        boolean hasDeferredRegisterImport = hasImport(unit, DEFERRED_REGISTER)
+                || hasPackageWildcardImport(unit, "net.neoforged.neoforge.registries");
         boolean hasBuiltInRegistriesImport = hasImport(unit, BUILT_IN_REGISTRIES)
                 || hasPackageWildcardImport(unit, "net.minecraft.core.registries");
         boolean hasForgeRegistriesImport = hasImport(unit, FORGE_REGISTRIES);
