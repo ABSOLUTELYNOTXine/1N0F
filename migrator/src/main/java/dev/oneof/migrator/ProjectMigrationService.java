@@ -336,7 +336,7 @@ public final class ProjectMigrationService {
     private static boolean isBuildModelInput(String relativePath) {
         String normalized = relativePath.replace('\\', '/');
         String lower = normalized.toLowerCase(java.util.Locale.ROOT);
-        if (lower.startsWith("src/") && lower.contains("/resources/")) {
+        if (lower.startsWith("resources/") || lower.contains("/resources/")) {
             return false;
         }
         if (lower.equals("buildsrc") || lower.startsWith("buildsrc/")) {
@@ -406,7 +406,7 @@ public final class ProjectMigrationService {
             report.append("- Generated wrapper, settings.gradle, build.gradle, gradle.properties and META-INF/mods.toml.\n");
             if (selection.files().stream().anyMatch(
                     item -> item.outputPath().startsWith("1N0F-MANUAL-INPUTS/build/root/"))) {
-                report.append("- Original source Gradle files and build logic are preserved under \`1N0F-MANUAL-INPUTS/build/root/\`.\n");
+                report.append("- Original source Gradle files and build logic are preserved under `1N0F-MANUAL-INPUTS/build/root/`.\n");
             }
             report.append("- External source dependencies still require explicit target approval when listed as blockers.\n\n");
         }
