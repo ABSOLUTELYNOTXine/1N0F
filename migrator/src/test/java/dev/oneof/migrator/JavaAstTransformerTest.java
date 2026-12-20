@@ -695,6 +695,135 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void removesOnlyTheExactDiodeBlockCodecOverrideAndUnusedMapCodecImport() {
+        MigrationProfile profile = new MigrationProfile(
+                "test",
+                "test",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(),
+                List.of()
+        );
+        String source = """
+                package example;
+                import com.mojang.serialization.MapCodec;
+                import net.minecraft.world.level.block.DiodeBlock;
+
+                final class StochastorBlock extends DiodeBlock {
+                    @Override
+                    protected MapCodec<? extends DiodeBlock> codec() {
+                        return simpleCodec(StochastorBlock::new);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(!result.source().contains("MapCodec"));
+        assertTrue(!result.source().contains("codec()"));
+        assertTrue(result.source().contains("class StochastorBlock extends DiodeBlock"));
+        assertEquals(1, result.appliedMappings().stream()
+                .filter(mapping -> mapping.contains(
+                        "MC1211_FORGE1201_REMOVE_UNSUPPORTED_DIODE_BLOCK_CODEC_OVERRIDE"))
+                .count());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void keepsSimilarDiodeCodecMethodsAndMapCodecReferencesUnchanged() {
+        MigrationProfile profile = new MigrationProfile(
+                "test",
+                "test",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(),
+                List.of()
+        );
+        String source = """
+                package example;
+                import com.mojang.serialization.MapCodec;
+                import net.minecraft.world.level.block.Block;
+                import net.minecraft.world.level.block.DiodeBlock;
+
+                final class OtherBlock extends Block {
+                    @Override
+                    protected MapCodec<? extends DiodeBlock> codec() {
+                        return simpleCodec(OtherBlock::new);
+                    }
+                }
+
+                final class WrongReturnType extends DiodeBlock {
+                    @Override
+                    protected MapCodec<? extends Block> codec() {
+                        return simpleCodec(WrongReturnType::new);
+                    }
+                }
+
+                final class DifferentFactory extends DiodeBlock {
+                    @Override
+                    protected MapCodec<? extends DiodeBlock> codec() {
+                        return customCodec(DifferentFactory::new);
+                    }
+                }
+
+                final class CommentedCodec extends DiodeBlock {
+                    @Override
+                    protected MapCodec<? extends DiodeBlock> codec() {
+                        // This comment must not disappear.
+                        return simpleCodec(CommentedCodec::new);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("import com.mojang.serialization.MapCodec;"));
+        assertTrue(result.source().contains("OtherBlock::new"));
+        assertTrue(result.source().contains("WrongReturnType::new"));
+        assertTrue(result.source().contains("customCodec(DifferentFactory::new)"));
+        assertTrue(result.source().contains("This comment must not disappear."));
+        assertTrue(result.source().contains("CommentedCodec::new"));
+        assertTrue(result.appliedMappings().stream()
+                .noneMatch(mapping -> mapping.contains(
+                        "MC1211_FORGE1201_REMOVE_UNSUPPORTED_DIODE_BLOCK_CODEC_OVERRIDE")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void doesNotRemoveDiodeBlockCodecOutsideThePinnedVersionDirection() {
+        MigrationProfile profile = new MigrationProfile(
+                "reverse",
+                "reverse",
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                17,
+                21,
+                List.of(),
+                List.of()
+        );
+        String source = """
+                package example;
+                import com.mojang.serialization.MapCodec;
+                import net.minecraft.world.level.block.DiodeBlock;
+                final class StochastorBlock extends DiodeBlock {
+                    @Override
+                    protected MapCodec<? extends DiodeBlock> codec() {
+                        return simpleCodec(StochastorBlock::new);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertTrue(result.appliedMappings().isEmpty());
+    }
+
+    @Test
     void blocksUnmappedNeoForgeImportsWithoutChangingSource() {
         MigrationProfile profile = new MigrationProfile(
                 "test",
