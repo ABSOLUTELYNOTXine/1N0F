@@ -1750,7 +1750,7 @@ public final class StudioApplication extends JFrame {
         private final Color stroke;
         private final int radius;
 
-        private RoundedPanel(Color fill, Color stroke, int radius, EmptyBorder inset) {
+        RoundedPanel(Color fill, Color stroke, int radius, EmptyBorder inset) {
             this.fill = fill;
             this.stroke = stroke;
             this.radius = radius;
