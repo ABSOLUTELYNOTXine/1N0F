@@ -2,6 +2,8 @@ package dev.oneof.migrator;
 
 import dev.oneof.core.model.MigrationProfile;
 import org.eclipse.jdt.core.dom.ASTNode;
+import org.eclipse.jdt.core.dom.AST;
+import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 import org.eclipse.jdt.core.dom.ASTVisitor;
 import org.eclipse.jdt.core.dom.AnonymousClassDeclaration;
 import org.eclipse.jdt.core.dom.CompilationUnit;
@@ -42,12 +44,23 @@ final class DataComponentUsageRule {
             MigrationProfile profile,
             List<DataComponentRegistrationRule.Registration> registrations
     ) {
+        return apply(unit, profile, registrations, null);
+    }
+
+    Result apply(
+            CompilationUnit unit,
+            MigrationProfile profile,
+            List<DataComponentRegistrationRule.Registration> registrations,
+            ASTRewrite rewrite
+    ) {
         if (!MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile)) {
             return new Result(List.of());
         }
 
         List<String> unresolved = new ArrayList<>();
         List<CustomAccess> customAccesses = new ArrayList<>();
+        int[] convertedAccesses = {0};
+        AST ast = unit.getAST();
         unit.accept(new ASTVisitor() {
             @Override
             public boolean visit(MethodInvocation node) {
@@ -91,7 +104,7 @@ final class DataComponentUsageRule {
 
                 DataComponentRegistrationRule.Registration customRegistration = null;
                 if (!builtInComponent && registrations != null
-                        && Set.of("get", "getOrDefault", "set", "remove", "update").contains(operation)) {
+                        && Set.of("get", "getOrDefault", "set", "remove", "has", "update").contains(operation)) {
                     CustomRegistrationMatch customMatch =
                             findCustomRegistration(component, node, unit, registrations, unresolved);
                     if (customMatch.ambiguous()) {
@@ -110,22 +123,32 @@ final class DataComponentUsageRule {
 
                 String detail = relatedDetails(operation, arguments);
                 if (customRegistration != null) {
+                    boolean supportedShape = supportedAccessShape(operation, arguments.size());
                     customAccesses.add(new CustomAccess(
-                            customRegistration,
-                            operation,
-                            unit.getLineNumber(node.getStartPosition()),
-                            component.toString()
+                            customRegistration, operation, unit.getLineNumber(node.getStartPosition()),
+                            component.toString(), arguments.size(), supportedShape
                     ));
-                    addUnique(unresolved, "Minecraft Custom DataComponent access at line "
-                            + unit.getLineNumber(node.getStartPosition())
-                            + ": operation=ItemStack." + operation
-                            + ", component=" + customRegistration.displayName()
-                            + ", registrationId=" + customRegistration.id()
-                            + ", persistentCodec=" + customRegistration.persistentCodec()
-                            + ", networkCodec=" + customRegistration.networkCodec()
-                            + ", accessExpression=" + component
-                            + detail
-                            + ". Forge 1.20.1 has no DataComponentType equivalent; design an NBT key/type adapter linked to this registration and preserve default, absence, codec, copying and synchronization behavior.");
+                    if (rewrite != null && DataComponentNbtSupport.supports(customRegistration) && supportedShape) {
+                        MethodInvocation adapterCall = ast.newMethodInvocation();
+                        adapterCall.setExpression(ast.newName(DataComponentNbtSupport.HELPER));
+                        adapterCall.setName(ast.newSimpleName(operation));
+                        adapterCall.arguments().add(ASTNode.copySubtree(ast, node.getExpression()));
+                        for (Object argument : arguments) {
+                            adapterCall.arguments().add(ASTNode.copySubtree(ast, (ASTNode) argument));
+                        }
+                        rewrite.replace(node, adapterCall, null);
+                        convertedAccesses[0]++;
+                    } else if (!DataComponentNbtSupport.supports(customRegistration) || !supportedShape) {
+                        addUnique(unresolved, "Minecraft Custom DataComponent access at line "
+                                + unit.getLineNumber(node.getStartPosition())
+                                + ": operation=ItemStack." + operation
+                                + ", component=" + customRegistration.displayName()
+                                + ", registrationId=" + customRegistration.id()
+                                + ", persistentCodec=" + customRegistration.persistentCodec()
+                                + ", networkCodec=" + customRegistration.networkCodec()
+                                + ", accessExpression=" + component + detail
+                                + ". This access is outside the verified custom NBT adapter subset.");
+                    }
                 } else {
                     addUnique(unresolved, "Minecraft Data Component access at line "
                             + unit.getLineNumber(node.getStartPosition())
@@ -137,7 +160,16 @@ final class DataComponentUsageRule {
                 return true;
             }
         });
-        return new Result(unresolved, customAccesses);
+        return new Result(unresolved, customAccesses, convertedAccesses[0]);
+    }
+
+    private static boolean supportedAccessShape(String operation, int argumentCount) {
+        return switch (operation) {
+            case "get", "remove", "has" -> argumentCount == 1;
+            case "getOrDefault", "set" -> argumentCount == 2;
+            case "update" -> argumentCount == 3 || argumentCount == 4;
+            default -> false;
+        };
     }
 
     private static boolean isItemStackReceiver(MethodInvocation invocation, CompilationUnit unit) {
@@ -640,18 +672,20 @@ final class DataComponentUsageRule {
             DataComponentRegistrationRule.Registration registration,
             String operation,
             int line,
-            String expression
+            String expression,
+            int argumentCount,
+            boolean supportedShape
     ) {
     }
 
-    record Result(List<String> unresolvedApis, List<CustomAccess> customAccesses) {
+    record Result(List<String> unresolvedApis, List<CustomAccess> customAccesses, int convertedAccesses) {
         Result {
             unresolvedApis = List.copyOf(unresolvedApis);
             customAccesses = List.copyOf(customAccesses);
         }
 
         Result(List<String> unresolvedApis) {
-            this(unresolvedApis, List.of());
+            this(unresolvedApis, List.of(), 0);
         }
     }
 }

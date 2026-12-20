@@ -72,14 +72,16 @@ final class DataComponentRegistrationRule {
                         symbol.ownerType(),
                         symbol.scopeMethod()
                 ));
-                addUnique(unresolved, "NeoForge DataComponentType registration at line "
-                        + unit.getLineNumber(node.getStartPosition())
-                        + ": symbol=" + symbol.displayName()
-                        + ", id=" + id
-                        + ", persistentCodec=" + details.persistentCodec()
-                        + ", networkCodec=" + details.networkCodec()
-                        + ", builder=" + builderExpression
-                        + ". Forge 1.20.1 has no DataComponentType registry; migrate all ItemStack accesses to an explicit NBT representation and preserve codec validation, default/absence, copy and synchronization behavior.");
+                if (!DataComponentNbtSupport.supports(registrations.get(registrations.size() - 1))) {
+                    addUnique(unresolved, "NeoForge DataComponentType registration at line "
+                            + unit.getLineNumber(node.getStartPosition())
+                            + ": symbol=" + symbol.displayName()
+                            + ", id=" + id
+                            + ", persistentCodec=" + details.persistentCodec()
+                            + ", networkCodec=" + details.networkCodec()
+                            + ", builder=" + builderExpression
+                            + ". No verified custom NBT adapter matches this registration codec pair.");
+                }
                 return true;
             }
         });

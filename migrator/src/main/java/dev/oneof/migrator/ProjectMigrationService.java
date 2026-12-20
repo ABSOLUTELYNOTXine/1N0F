@@ -265,6 +265,7 @@ public final class ProjectMigrationService {
             } else {
                 copyProject(sourceRoot, staging);
             }
+            boolean generatedDataComponentHelper = false;
             for (ProjectLayoutSelector.SelectedFile selectedFile : selection.files()) {
                 ProjectFile file = selectedFile.sourceFile();
                 if (file.kind() != FileKind.JAVA || !selectedFile.transformJava()) {
@@ -286,7 +287,26 @@ public final class ProjectMigrationService {
                             file.sha256(),
                             sha256(stagedFile)
                     ));
+                    generatedDataComponentHelper |= result.appliedMappings().stream()
+                            .anyMatch(mapping -> mapping.startsWith(DataComponentNbtSupport.MAPPING_PREFIX));
                 }
+            }
+
+            if (generatedDataComponentHelper) {
+                Path helperPath = staging.resolve(DataComponentNbtSupport.OUTPUT_PATH);
+                if (Files.exists(helperPath)) {
+                    throw new IOException("Generated custom Data Component helper would overwrite an existing source file: "
+                            + DataComponentNbtSupport.OUTPUT_PATH);
+                }
+                Files.createDirectories(helperPath.getParent());
+                Files.writeString(helperPath, DataComponentNbtSupport.source(), StandardCharsets.UTF_8);
+                transformations.add(new TransformationRecord(
+                        DataComponentNbtSupport.OUTPUT_PATH,
+                        1,
+                        List.of("MC1211_FORGE1201_CUSTOM_DATA_COMPONENT_NBT_HELPER"),
+                        "",
+                        sha256(helperPath)
+                ));
             }
 
             if (buildPlan.configured() && buildPlan.metadataReady()) {

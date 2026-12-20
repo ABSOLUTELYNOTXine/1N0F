@@ -1,0 +1,294 @@
+package dev.oneof.migrator;
+
+import dev.oneof.core.model.MigrationProfile;
+import dev.oneof.migrator.DataComponentRegistrationRule.Registration;
+import org.eclipse.jdt.core.dom.AST;
+import org.eclipse.jdt.core.dom.ASTNode;
+import org.eclipse.jdt.core.dom.ASTParser;
+import org.eclipse.jdt.core.dom.ASTVisitor;
+import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.FieldDeclaration;
+import org.eclipse.jdt.core.dom.ImportDeclaration;
+import org.eclipse.jdt.core.dom.LambdaExpression;
+import org.eclipse.jdt.core.dom.MethodInvocation;
+import org.eclipse.jdt.core.dom.ParameterizedType;
+import org.eclipse.jdt.core.dom.SimpleName;
+import org.eclipse.jdt.core.dom.SimpleType;
+import org.eclipse.jdt.core.dom.StringLiteral;
+import org.eclipse.jdt.core.dom.Type;
+import org.eclipse.jdt.core.dom.TypeDeclaration;
+import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
+import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+final class DataComponentNbtRule {
+    Result apply(CompilationUnit unit, MigrationProfile profile, List<Registration> registrations,
+                 List<DataComponentUsageRule.CustomAccess> accesses, ASTRewrite rewrite) {
+        if (!MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile)
+                || registrations.isEmpty() || accesses.isEmpty()) {
+            return new Result(List.of(), List.of(), Set.of());
+        }
+
+        AST ast = unit.getAST();
+        List<String> applied = new ArrayList<>();
+        List<String> unresolved = new ArrayList<>();
+        Set<String> convertedKeys = new HashSet<>();
+        Set<MethodInvocation> convertedCalls = new HashSet<>();
+        Set<SimpleType> convertedRawTypes = new HashSet<>();
+
+        for (Registration registration : registrations) {
+            List<DataComponentUsageRule.CustomAccess> componentAccesses = accesses.stream()
+                    .filter(access -> DataComponentNbtSupport.registrationKey(registration)
+                            .equals(DataComponentNbtSupport.registrationKey(access.registration())))
+                    .toList();
+            if (componentAccesses.isEmpty()) {
+                continue;
+            }
+            if (!DataComponentNbtSupport.supports(registration)) {
+                addUnique(unresolved, "Custom DataComponent registration " + registration.displayName()
+                        + " is outside the first adapter: expected Codec.INT + ByteBufCodecs.VAR_INT; found "
+                        + registration.persistentCodec() + " + " + registration.networkCodec() + ".");
+                continue;
+            }
+            if (componentAccesses.stream().anyMatch(access -> !access.supportedShape())) {
+                addUnique(unresolved, "Custom DataComponent " + registration.displayName()
+                        + " has one or more access calls outside the verified get/getOrDefault/set/remove/has/update overloads.");
+                continue;
+            }
+            if (registration.ownerType() == null) {
+                addUnique(unresolved, "Custom DataComponent " + registration.displayName()
+                        + " has no field owner that can be rewritten safely.");
+                continue;
+            }
+
+            VariableDeclarationFragment fragment = findRegistrationFragment(registration);
+            if (fragment == null || !(fragment.getInitializer() instanceof MethodInvocation registerCall)
+                    || registerCall.arguments().size() != 2
+                    || !(registerCall.arguments().get(0) instanceof StringLiteral id)) {
+                addUnique(unresolved, "Custom DataComponent " + registration.displayName()
+                        + " must be a field registration with a literal string ID.");
+                continue;
+            }
+            FieldDeclaration field = (FieldDeclaration) fragment.getParent().getParent();
+            if (!(field.getType() instanceof ParameterizedType componentType)
+                    || componentType.typeArguments().size() != 1
+                    || !isDataComponentType(componentType.getType())) {
+                addUnique(unresolved, "Custom DataComponent field " + registration.displayName()
+                        + " does not have the verified DataComponentType<T> declaration shape.");
+                continue;
+            }
+            if (!(registerCall.arguments().get(1) instanceof LambdaExpression)) {
+                addUnique(unresolved, "Custom DataComponent " + registration.displayName()
+                        + " does not expose a directly inspectable builder lambda.");
+                continue;
+            }
+
+            String key = registration.ownerTypeName() + "#" + id.getLiteralValue();
+            MethodInvocation keyCall = ast.newMethodInvocation();
+            keyCall.setExpression(ast.newName(DataComponentNbtSupport.HELPER));
+            keyCall.setName(ast.newSimpleName("key"));
+            StringLiteral keyLiteral = ast.newStringLiteral();
+            keyLiteral.setLiteralValue(key);
+            keyCall.arguments().add(keyLiteral);
+            keyCall.arguments().add(parseExpression(ast, registration.persistentCodec()));
+
+            ParameterizedType targetType = ast.newParameterizedType(
+                    ast.newSimpleType(ast.newName(DataComponentNbtSupport.HELPER + ".Key")));
+            targetType.typeArguments().add(ASTNode.copySubtree(
+                    ast, (ASTNode) componentType.typeArguments().get(0)));
+            rewrite.replace(field.getType(), targetType, null);
+            rewrite.replace(fragment.getInitializer(), keyCall, null);
+            if (componentType.getType() instanceof SimpleType simpleType) {
+                convertedRawTypes.add(simpleType);
+            }
+            convertedKeys.add(DataComponentNbtSupport.registrationKey(registration));
+            convertedCalls.add(registerCall);
+            applied.add(DataComponentNbtSupport.MAPPING_PREFIX + " registration "
+                    + registration.displayName() + " -> " + key);
+        }
+
+        removeComponentRegisterHolders(unit, rewrite, convertedCalls, unresolved);
+        removeDataComponentTypeImport(unit, rewrite, convertedRawTypes, unresolved);
+        removeUnusedNetworkCodecImport(unit, rewrite);
+        return new Result(applied, unresolved, convertedKeys);
+    }
+
+    private static VariableDeclarationFragment findRegistrationFragment(Registration registration) {
+        for (Object declaration : registration.ownerType().bodyDeclarations()) {
+            if (!(declaration instanceof FieldDeclaration field)) {
+                continue;
+            }
+            for (Object value : field.fragments()) {
+                VariableDeclarationFragment fragment = (VariableDeclarationFragment) value;
+                if (fragment.getName().getIdentifier().equals(registration.fieldName())
+                        && fragment.getInitializer() instanceof MethodInvocation invocation
+                        && invocation.getName().getIdentifier().equals("registerComponentType")) {
+                    return fragment;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isDataComponentType(Type type) {
+        String name = type.toString();
+        return name.equals("DataComponentType")
+                || name.equals("net.minecraft.core.component.DataComponentType");
+    }
+
+    private static org.eclipse.jdt.core.dom.Expression parseExpression(AST ast, String source) {
+        ASTParser parser = ASTParser.newParser(AST.getJLSLatest());
+        parser.setKind(ASTParser.K_EXPRESSION);
+        parser.setSource(source.toCharArray());
+        return (org.eclipse.jdt.core.dom.Expression) ASTNode.copySubtree(ast, (ASTNode) parser.createAST(null));
+    }
+
+    private static void removeComponentRegisterHolders(CompilationUnit unit, ASTRewrite rewrite,
+                                                         Set<MethodInvocation> convertedCalls,
+                                                         List<String> unresolved) {
+        if (convertedCalls.isEmpty()) {
+            return;
+        }
+        List<FieldDeclaration> holders = new ArrayList<>();
+        unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(FieldDeclaration field) {
+                if (!isDataComponentsRegisterType(field.getType(), unit)) {
+                    return true;
+                }
+                for (Object value : field.fragments()) {
+                    VariableDeclarationFragment fragment = (VariableDeclarationFragment) value;
+                    if (!(fragment.getInitializer() instanceof MethodInvocation initializer)
+                            || !initializer.getName().getIdentifier().equals("createDataComponents")) {
+                        addUnique(unresolved, "DataComponents holder " + fragment.getName()
+                                + " does not use the verified createDataComponents factory.");
+                        return true;
+                    }
+                    if (!onlyConvertedRegistrationUses(unit, fragment.getName().getIdentifier(), convertedCalls)) {
+                        addUnique(unresolved, "DataComponents holder " + fragment.getName()
+                                + " has references outside converted registerComponentType calls.");
+                        return true;
+                    }
+                }
+                holders.add(field);
+                return true;
+            }
+        });
+        holders.forEach(holder -> rewrite.remove(holder, null));
+    }
+
+    private static boolean isDataComponentsRegisterType(Type type, CompilationUnit unit) {
+        String name = type.toString();
+        if (name.equals("DeferredRegister.DataComponents")
+                || name.equals("net.neoforged.neoforge.registries.DeferredRegister.DataComponents")) {
+            return true;
+        }
+        if (!name.equals("DataComponents")) {
+            return false;
+        }
+        for (Object value : unit.imports()) {
+            ImportDeclaration declaration = (ImportDeclaration) value;
+            if (!declaration.isStatic()
+                    && declaration.getName().getFullyQualifiedName()
+                    .equals("net.neoforged.neoforge.registries.DeferredRegister.DataComponents")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean onlyConvertedRegistrationUses(CompilationUnit unit, String name,
+                                                           Set<MethodInvocation> convertedCalls) {
+        boolean[] valid = {true};
+        unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(SimpleName node) {
+                if (!node.getIdentifier().equals(name)) {
+                    return true;
+                }
+                ASTNode parent = node.getParent();
+                if (parent instanceof VariableDeclarationFragment fragment && fragment.getName() == node) {
+                    return true;
+                }
+                if (parent instanceof MethodInvocation invocation && invocation.getExpression() == node
+                        && invocation.getName().getIdentifier().equals("registerComponentType")
+                        && convertedCalls.contains(invocation)) {
+                    return true;
+                }
+                valid[0] = false;
+                return false;
+            }
+        });
+        return valid[0];
+    }
+
+    private static void removeDataComponentTypeImport(CompilationUnit unit, ASTRewrite rewrite,
+                                                       Set<SimpleType> convertedRawTypes,
+                                                       List<String> unresolved) {
+        boolean[] externalUse = {false};
+        unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(SimpleType node) {
+                if (node.getName().getFullyQualifiedName().endsWith("DataComponentType")
+                        && !convertedRawTypes.contains(node)) {
+                    externalUse[0] = true;
+                }
+                return true;
+            }
+        });
+        for (Object value : unit.imports()) {
+            ImportDeclaration declaration = (ImportDeclaration) value;
+            if (!declaration.isStatic()
+                    && declaration.getName().getFullyQualifiedName()
+                    .equals("net.minecraft.core.component.DataComponentType")) {
+                if (externalUse[0]) {
+                    addUnique(unresolved, "DataComponentType remains used outside converted registration fields.");
+                } else {
+                    rewrite.remove(declaration, null);
+                }
+            }
+        }
+    }
+
+    private static void removeUnusedNetworkCodecImport(CompilationUnit unit, ASTRewrite rewrite) {
+        boolean[] used = {false};
+        unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(SimpleName node) {
+                if (node.getIdentifier().equals("ByteBufCodecs")) {
+                    used[0] = true;
+                }
+                return true;
+            }
+        });
+        if (used[0]) {
+            return;
+        }
+        for (Object value : unit.imports()) {
+            ImportDeclaration declaration = (ImportDeclaration) value;
+            if (!declaration.isStatic()
+                    && declaration.getName().getFullyQualifiedName()
+                    .equals("net.minecraft.network.codec.ByteBufCodecs")) {
+                rewrite.remove(declaration, null);
+            }
+        }
+    }
+
+    private static void addUnique(List<String> values, String value) {
+        if (!values.contains(value)) {
+            values.add(value);
+        }
+    }
+
+    record Result(List<String> appliedMappings, List<String> unresolvedApis, Set<String> convertedRegistrationKeys) {
+        Result {
+            appliedMappings = List.copyOf(appliedMappings);
+            unresolvedApis = List.copyOf(unresolvedApis);
+            convertedRegistrationKeys = Set.copyOf(convertedRegistrationKeys);
+        }
+    }
+}
