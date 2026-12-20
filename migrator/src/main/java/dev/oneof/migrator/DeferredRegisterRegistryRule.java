@@ -29,6 +29,11 @@ final class DeferredRegisterRegistryRule {
     private static final String BUILT_IN_REGISTRIES =
             "net.minecraft.core.registries.BuiltInRegistries";
     private static final String FORGE_REGISTRIES = "net.minecraftforge.registries.ForgeRegistries";
+    private static final String REGISTRIES = "net.minecraft.core.registries.Registries";
+    private static final String FORGE_DEFERRED_REGISTER = "net.minecraftforge.registries.DeferredRegister";
+    private static final Map<String, String> RESOURCE_KEY_TARGETS = Map.of(
+            "GAME_EVENT", "GAME_EVENT"
+    );
     private static final Map<String, String> REGISTRY_TARGETS = Map.ofEntries(
             Map.entry("BLOCK", "BLOCKS"),
             Map.entry("FLUID", "FLUIDS"),
@@ -70,10 +75,13 @@ final class DeferredRegisterRegistryRule {
         boolean hasDeferredRegisterImport = hasImport(unit, DEFERRED_REGISTER);
         boolean hasBuiltInRegistriesImport = hasImport(unit, BUILT_IN_REGISTRIES);
         boolean hasForgeRegistriesImport = hasImport(unit, FORGE_REGISTRIES);
+        boolean hasRegistriesImport = hasImport(unit, REGISTRIES);
         AST ast = unit.getAST();
         List<String> applied = new ArrayList<>();
         List<String> unresolved = new ArrayList<>();
         Set<ASTNode> replacedRegistryArguments = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        boolean[] usesForgeRegistries = {false};
+        boolean[] usesRegistryKeys = {false};
 
         unit.accept(new ASTVisitor() {
             @Override
@@ -91,16 +99,30 @@ final class DeferredRegisterRegistryRule {
                 }
 
                 String targetRegistry = REGISTRY_TARGETS.get(sourceRegistry);
-                if (targetRegistry == null) {
-                    addUnique(unresolved, "BuiltInRegistries." + sourceRegistry);
-                    return true;
+                String targetExpression;
+                if (targetRegistry != null) {
+                    targetExpression = "ForgeRegistries." + targetRegistry;
+                    usesForgeRegistries[0] = true;
+                } else {
+                    String targetKey = RESOURCE_KEY_TARGETS.get(sourceRegistry);
+                    if (targetKey == null) {
+                        addUnique(unresolved, "BuiltInRegistries." + sourceRegistry);
+                        return true;
+                    }
+                    targetExpression = "Registries." + targetKey;
+                    usesRegistryKeys[0] = true;
                 }
 
-                rewrite.replace(registryArgument, ast.newName("ForgeRegistries." + targetRegistry), null);
+                rewrite.replace(registryArgument, ast.newName(targetExpression), null);
                 replacedRegistryArguments.add(registryArgument);
+                if (node.getExpression() instanceof Name receiver
+                        && receiver.getFullyQualifiedName().equals(DEFERRED_REGISTER)) {
+                    rewrite.replace(receiver, ast.newName(FORGE_DEFERRED_REGISTER), null);
+                    applied.add(ID + " receiver: " + DEFERRED_REGISTER + " -> " + FORGE_DEFERRED_REGISTER);
+                }
                 int line = unit.getLineNumber(node.getStartPosition());
                 applied.add(ID + " at line " + line + ": BuiltInRegistries." + sourceRegistry
-                        + " -> ForgeRegistries." + targetRegistry);
+                        + " -> " + targetExpression);
                 return true;
             }
         });
@@ -109,10 +131,15 @@ final class DeferredRegisterRegistryRule {
             return new Result(List.of(), List.copyOf(unresolved));
         }
 
-        if (!hasForgeRegistriesImport) {
+        ListRewrite imports = rewrite.getListRewrite(unit, CompilationUnit.IMPORTS_PROPERTY);
+        if (usesForgeRegistries[0] && !hasForgeRegistriesImport) {
             ImportDeclaration declaration = ast.newImportDeclaration();
             declaration.setName(ast.newName(FORGE_REGISTRIES));
-            ListRewrite imports = rewrite.getListRewrite(unit, CompilationUnit.IMPORTS_PROPERTY);
+            imports.insertLast(declaration, null);
+        }
+        if (usesRegistryKeys[0] && !hasRegistriesImport) {
+            ImportDeclaration declaration = ast.newImportDeclaration();
+            declaration.setName(ast.newName(REGISTRIES));
             imports.insertLast(declaration, null);
         }
 
