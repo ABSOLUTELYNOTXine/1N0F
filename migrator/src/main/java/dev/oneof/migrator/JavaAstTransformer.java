@@ -28,6 +28,15 @@ import java.util.Set;
 
 public final class JavaAstTransformer {
     public TransformResult transform(String source, MigrationProfile profile) {
+        return transform(source, profile, "", DataComponentProjectLinkRule.Analysis.empty());
+    }
+
+    TransformResult transform(
+            String source,
+            MigrationProfile profile,
+            String relativePath,
+            DataComponentProjectLinkRule.Analysis projectComponents
+    ) {
         Map<String, String> mappings = new HashMap<>();
         for (SymbolMapping mapping : profile.symbolMappings()) {
             mappings.put(mapping.source(), mapping.target());
@@ -88,12 +97,27 @@ public final class JavaAstTransformer {
         DataComponentRegistrationRule.Result dataComponentRegistrationResult =
                 new DataComponentRegistrationRule().apply(unit, profile);
         unresolvedApis.addAll(dataComponentRegistrationResult.unresolvedApis());
+
+        Map<String, DataComponentRegistrationRule.Registration> registrationsByKey = new java.util.LinkedHashMap<>();
+        for (DataComponentRegistrationRule.Registration registration : dataComponentRegistrationResult.registrations()) {
+            registrationsByKey.put(DataComponentNbtSupport.registrationKey(registration), registration);
+        }
+        for (DataComponentRegistrationRule.Registration registration : projectComponents.registrations()) {
+            registrationsByKey.putIfAbsent(DataComponentNbtSupport.registrationKey(registration), registration);
+        }
+        List<DataComponentRegistrationRule.Registration> registrationsForUsage =
+                List.copyOf(registrationsByKey.values());
+
         DataComponentUsageRule.Result dataComponentInventory =
-                new DataComponentUsageRule().apply(
-                        unit, profile, dataComponentRegistrationResult.registrations());
+                new DataComponentUsageRule().apply(unit, profile, registrationsForUsage);
+        List<DataComponentUsageRule.CustomAccess> linkedOwnerAccesses =
+                projectComponents.accessesByOwnerSource().get(relativePath);
+        if (linkedOwnerAccesses == null || linkedOwnerAccesses.isEmpty()) {
+            linkedOwnerAccesses = dataComponentInventory.customAccesses();
+        }
         DataComponentNbtRule.Result dataComponentNbtResult = new DataComponentNbtRule().apply(
                 unit, profile, dataComponentRegistrationResult.registrations(),
-                dataComponentInventory.customAccesses(), dataComponentInventory.unresolvedApis(), rewrite);
+                linkedOwnerAccesses, dataComponentInventory.unresolvedApis(), rewrite);
         appliedMappings.addAll(dataComponentNbtResult.appliedMappings());
         unresolvedApis.addAll(dataComponentNbtResult.unresolvedApis());
         for (String unresolved : registryResult.unresolvedApis()) {
@@ -103,10 +127,17 @@ public final class JavaAstTransformer {
                 addUnique(unresolvedApis, unresolved);
             }
         }
+
+        Set<String> convertedRegistrationKeys = new java.util.HashSet<>(
+                projectComponents.convertedRegistrationKeys());
+        convertedRegistrationKeys.addAll(dataComponentNbtResult.convertedRegistrationKeys());
         DataComponentUsageRule.Result dataComponentResult =
                 new DataComponentUsageRule().apply(
-                        unit, profile, dataComponentRegistrationResult.registrations(), rewrite,
-                        dataComponentNbtResult.convertedRegistrationKeys());
+                        unit, profile, registrationsForUsage, rewrite, convertedRegistrationKeys);
+        if (dataComponentResult.convertedAccesses() > 0) {
+            appliedMappings.add(DataComponentNbtSupport.MAPPING_PREFIX
+                    + " ItemStack access sites=" + dataComponentResult.convertedAccesses());
+        }
         unresolvedApis.addAll(dataComponentResult.unresolvedApis());
         ModConstructorContextRule.Result constructorResult =
                 new ModConstructorContextRule().apply(unit, rewrite, profile);

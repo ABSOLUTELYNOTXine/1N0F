@@ -3,6 +3,7 @@ package dev.oneof.migrator;
 import dev.oneof.core.model.EnvironmentDescriptor;
 import dev.oneof.core.model.MigrationFinding;
 import dev.oneof.core.model.MigrationProfile;
+import dev.oneof.core.model.SymbolMapping;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -19,17 +20,24 @@ class DataComponentProjectLinkRuleTest {
                 new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
                 21,
                 17,
-                List.of(),
+                List.of(new SymbolMapping(
+                        "net.neoforged.neoforge.registries.DeferredRegister",
+                        "net.minecraftforge.registries.DeferredRegister",
+                        "CONSERVATIVE",
+                        "Verified deferred register type."
+                )),
                 List.of()
         );
     }
 
     @Test
-    void linksCustomComponentRegistrationToQualifiedAndStaticImportedAccessAcrossFiles() {
+    void convertsQualifiedAndStaticImportedCustomComponentAccessAcrossFiles() {
         String registration = """
                 package example.content;
+                import com.mojang.serialization.Codec;
                 import net.minecraft.core.component.DataComponentType;
                 import net.minecraft.core.registries.Registries;
+                import net.minecraft.network.codec.ByteBufCodecs;
                 import net.neoforged.neoforge.registries.DeferredRegister;
 
                 public final class ModComponents {
@@ -64,31 +72,40 @@ class DataComponentProjectLinkRuleTest {
                     }
                 }
                 """;
+        String registrationPath = "src/main/java/example/content/ModComponents.java";
+        String readerPath = "src/main/java/example/items/EnergyReader.java";
+        String writerPath = "src/main/java/example/blocks/EnergyWriter.java";
 
-        List<MigrationFinding> findings = new DataComponentProjectLinkRule().analyze(List.of(
-                new DataComponentProjectLinkRule.SourceFile(
-                        "src/main/java/example/content/ModComponents.java", registration),
-                new DataComponentProjectLinkRule.SourceFile(
-                        "src/main/java/example/items/EnergyReader.java", qualifiedAccess),
-                new DataComponentProjectLinkRule.SourceFile(
-                        "src/main/java/example/blocks/EnergyWriter.java", staticImportedAccess)
+        DataComponentProjectLinkRule.Analysis analysis = new DataComponentProjectLinkRule().analyzeProject(List.of(
+                new DataComponentProjectLinkRule.SourceFile(registrationPath, registration),
+                new DataComponentProjectLinkRule.SourceFile(readerPath, qualifiedAccess),
+                new DataComponentProjectLinkRule.SourceFile(writerPath, staticImportedAccess)
         ), profile());
 
-        MigrationFinding linked = findings.stream()
-                .filter(finding -> finding.code().equals("DATA_COMPONENT_PROJECT_LINKED"))
-                .findFirst()
-                .orElseThrow();
-        assertEquals(1, findings.size());
-        assertEquals("src/main/java/example/content/ModComponents.java", linked.relativePath());
-        assertTrue(linked.symbol().contains("example.content.ModComponents.ENERGY"));
-        assertTrue(linked.symbol().contains("energy"));
-        assertTrue(linked.message().contains("persistence codec=Codec.INT"));
-        assertTrue(linked.message().contains("network codec=ByteBufCodecs.VAR_INT"));
-        assertTrue(linked.message().contains("Linked ItemStack access sites (2)"));
-        assertTrue(linked.message().contains("EnergyReader.java"));
-        assertTrue(linked.message().contains("EnergyWriter.java"));
-        assertTrue(linked.message().contains("ItemStack.get"));
-        assertTrue(linked.message().contains("ItemStack.set"));
+        assertTrue(analysis.findings().isEmpty(), analysis.findings().toString());
+        assertEquals(1, analysis.convertedRegistrationKeys().size());
+        assertTrue(analysis.convertedRegistrationKeys().contains("example.content.ModComponents#ENERGY"));
+
+        JavaAstTransformer transformer = new JavaAstTransformer();
+        JavaAstTransformer.TransformResult transformedRegistration =
+                transformer.transform(registration, profile(), registrationPath, analysis);
+        JavaAstTransformer.TransformResult transformedReader =
+                transformer.transform(qualifiedAccess, profile(), readerPath, analysis);
+        JavaAstTransformer.TransformResult transformedWriter =
+                transformer.transform(staticImportedAccess, profile(), writerPath, analysis);
+
+        assertTrue(transformedRegistration.parseErrors().isEmpty(), transformedRegistration.parseErrors().toString());
+        assertTrue(transformedRegistration.unresolvedApis().isEmpty(), transformedRegistration.unresolvedApis().toString());
+        assertTrue(transformedRegistration.source().contains("oneof.generated.DataComponentNbt.Key<Integer>"));
+        assertFalse(transformedRegistration.source().contains("registerComponentType"));
+        assertTrue(transformedReader.source().contains(
+                "oneof.generated.DataComponentNbt.get(stack, ModComponents.ENERGY)"));
+        assertTrue(transformedWriter.source().contains(
+                "oneof.generated.DataComponentNbt.set(stack, ENERGY, 42)"));
+        assertTrue(transformedReader.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.startsWith(DataComponentNbtSupport.MAPPING_PREFIX)));
+        assertTrue(transformedWriter.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.startsWith(DataComponentNbtSupport.MAPPING_PREFIX)));
     }
 
     @Test

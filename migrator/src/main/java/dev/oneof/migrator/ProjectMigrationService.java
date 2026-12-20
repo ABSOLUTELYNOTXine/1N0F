@@ -61,22 +61,46 @@ public final class ProjectMigrationService {
         }
         selection = preserveDependencyCatalogInputs(snapshot, selection, profile);
         ForgeBuildGenerator.BuildPlan buildPlan = forgeBuildGenerator.plan(snapshot, selection, profile);
-        return plan(snapshot, profile, selection, buildPlan);
+        DataComponentProjectLinkRule.Analysis dataComponentAnalysis =
+                analyzeDataComponents(snapshot, selection, profile);
+        return plan(snapshot, profile, selection, buildPlan, dataComponentAnalysis);
+    }
+
+    private DataComponentProjectLinkRule.Analysis analyzeDataComponents(
+            ProjectSnapshot snapshot,
+            ProjectLayoutSelector.Selection selection,
+            MigrationProfile profile
+    ) throws IOException {
+        List<DataComponentProjectLinkRule.SourceFile> sources = new ArrayList<>();
+        for (ProjectLayoutSelector.SelectedFile selectedFile : selection.files()) {
+            String outputPath = selectedFile.outputPath();
+            boolean manualInput = outputPath.startsWith("1N0F-MANUAL-INPUTS/");
+            boolean manualBuildOrMetadata = outputPath.startsWith("1N0F-MANUAL-INPUTS/build/")
+                    || outputPath.startsWith("1N0F-MANUAL-INPUTS/metadata/");
+            if (manualInput && !manualBuildOrMetadata) {
+                continue;
+            }
+            ProjectFile file = selectedFile.sourceFile();
+            if (file.kind() == FileKind.JAVA && selectedFile.transformJava()) {
+                String source = Files.readString(snapshot.root().resolve(file.relativePath()), StandardCharsets.UTF_8);
+                sources.add(new DataComponentProjectLinkRule.SourceFile(file.relativePath(), source));
+            }
+        }
+        return new DataComponentProjectLinkRule().analyzeProject(sources, profile);
     }
 
     private MigrationPlan plan(
             ProjectSnapshot snapshot,
             MigrationProfile profile,
             ProjectLayoutSelector.Selection selection,
-            ForgeBuildGenerator.BuildPlan buildPlan
+            ForgeBuildGenerator.BuildPlan buildPlan,
+            DataComponentProjectLinkRule.Analysis dataComponentAnalysis
     ) throws IOException {
         List<MigrationFinding> findings = new ArrayList<>(selection.findings());
         findings.addAll(buildPlan.findings());
         int candidateFiles = 0;
         int knownMappings = 0;
         int selectedJavaFiles = 0;
-        List<DataComponentProjectLinkRule.SourceFile> projectJavaSources = new ArrayList<>();
-
         for (ProjectLayoutSelector.SelectedFile selectedFile : selection.files()) {
             String outputPath = selectedFile.outputPath();
             boolean manualInput = outputPath.startsWith("1N0F-MANUAL-INPUTS/");
@@ -90,8 +114,8 @@ public final class ProjectMigrationService {
             if (file.kind() == FileKind.JAVA && selectedFile.transformJava()) {
                 selectedJavaFiles++;
                 String source = Files.readString(filePath, StandardCharsets.UTF_8);
-                projectJavaSources.add(new DataComponentProjectLinkRule.SourceFile(file.relativePath(), source));
-                JavaAstTransformer.TransformResult result = transformer.transform(source, profile);
+                JavaAstTransformer.TransformResult result =
+                        transformer.transform(source, profile, file.relativePath(), dataComponentAnalysis);
                 if (!result.parseErrors().isEmpty()) {
                     result.parseErrors().forEach(error -> findings.add(new MigrationFinding(
                             MigrationFinding.Severity.BLOCKER,
@@ -206,7 +230,7 @@ public final class ProjectMigrationService {
             }
         }
 
-        findings.addAll(new DataComponentProjectLinkRule().analyze(projectJavaSources, profile));
+        findings.addAll(dataComponentAnalysis.findings());
 
         findings.sort(Comparator
                 .comparing((MigrationFinding finding) -> -finding.severity().ordinal())
@@ -241,7 +265,9 @@ public final class ProjectMigrationService {
         }
         selection = preserveDependencyCatalogInputs(snapshot, selection, profile);
         ForgeBuildGenerator.BuildPlan buildPlan = forgeBuildGenerator.plan(snapshot, selection, profile);
-        MigrationPlan plan = plan(snapshot, profile, selection, buildPlan);
+        DataComponentProjectLinkRule.Analysis dataComponentAnalysis =
+                analyzeDataComponents(snapshot, selection, profile);
+        MigrationPlan plan = plan(snapshot, profile, selection, buildPlan, dataComponentAnalysis);
         if (!allowManualGates && plan.blockerCount() > 0) {
             throw new MigrationBlockedException(plan);
         }
@@ -274,7 +300,8 @@ public final class ProjectMigrationService {
                 Path sourceFile = sourceRoot.resolve(file.relativePath());
                 Path stagedFile = resolveOutputPath(staging, selectedFile.outputPath());
                 String before = Files.readString(sourceFile, StandardCharsets.UTF_8);
-                JavaAstTransformer.TransformResult result = transformer.transform(before, profile);
+                JavaAstTransformer.TransformResult result =
+                        transformer.transform(before, profile, file.relativePath(), dataComponentAnalysis);
                 if (!result.parseErrors().isEmpty()) {
                     throw new IOException("Java AST changed between planning and transformation: " + file.relativePath());
                 }
