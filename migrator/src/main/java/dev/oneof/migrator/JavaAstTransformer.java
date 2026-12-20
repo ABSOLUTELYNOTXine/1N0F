@@ -67,6 +67,7 @@ public final class JavaAstTransformer {
                 new DeferredRegisterRegistryRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(registryResult.appliedMappings());
         unresolvedApis.addAll(registryResult.unresolvedApis());
+        appliedMappings.addAll(new ResourceLocationFactoryRule().apply(unit, rewrite, profile));
 
         for (Object value : unit.imports()) {
             ImportDeclaration declaration = (ImportDeclaration) value;
