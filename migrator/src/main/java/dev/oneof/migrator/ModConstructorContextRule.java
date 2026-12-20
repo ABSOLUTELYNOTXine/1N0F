@@ -99,8 +99,10 @@ final class ModConstructorContextRule {
                                 + injection.sourceType());
                         return true;
                     }
-                    injected.add(injection.withName(parameter.getName().getIdentifier(),
-                            Modifier.isFinal(parameter.getModifiers())));
+                    injected.add(injection.withName(
+                            parameter.getName().getIdentifier(),
+                            Modifier.isFinal(parameter.getModifiers()),
+                            parameter.getType()));
                 }
 
                 String contextName = uniqueContextName(type, constructor);
@@ -246,7 +248,7 @@ final class ModConstructorContextRule {
             String name,
             boolean isFinal
     ) {
-        InjectedParameter withName(String name, boolean isFinal) {
+        InjectedParameter withName(String name, boolean isFinal, ASTNode typeNode) {
             return new InjectedParameter(sourceType, typeNode, name, isFinal);
         }
     }
