@@ -66,6 +66,9 @@ The exact Forge patch is selected per project profile. Do not invent version com
 50. NeoForge config compatibility is restricted to profile-approved `ModContainer`, `ModConfig`, and `ModConfigSpec` mappings, three exact typed config-map getter chains, and a two-argument `registerConfig` call on a method parameter proven to be NeoForge `ModContainer`. Forge 1.20.1 registers through `ModLoadingContext.get()`, because its `ModContainer` does not expose `registerConfig`.
 51. A NeoForge `ModContainer` constructor parameter is restored only when the profile explicitly maps its source type. The target local is created with `ModLoadingContext.get().getActiveContainer()`. Do not infer this injection for unrelated containers or unapproved profiles.
 
+52. `BaseTorchBlockForgeRule` supports only `CrystalTorchBlock` with its exact supplier/properties constructor. It maps the base import to Forge 1.20.1 `TorchBlock` and passes `flameParticle.get()` to the target constructor. Only the exact null-returning protected `MapCodec<? extends CrystalTorchBlock> codec()` override without comments is removed. Do not generalize this to other torch subclasses or discard any non-null codec implementation.
+53. `ItemInteractionResultForgeRule` selects only the exact `useItemOn` override for signature adaptation, but rewrites the remaining `ItemInteractionResult` type references and static result constants in the same compilation unit to `InteractionResult`. An unrelated method with the same return type must not cause the valid override adaptation to be rejected.
+
 ## Current implementation map
 
 - core: shared models and profile loading

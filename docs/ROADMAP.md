@@ -32,6 +32,12 @@
 - [x] Java 21 simple record patterns to Java 17 for direct if-blocks and short-circuit && expressions
 - [ ] General Java pattern scope and nested/guarded record-pattern conversion
 
+## 0.7.1 Torch and interaction result adapters
+
+- [x] Adapt exact ItemInteractionResult useItemOn override and remaining same-file helper return/static references
+- [x] Adapt CrystalTorchBlock to Forge 1.20.1 TorchBlock constructor and remove exact null codec override
+- [ ] Re-run full Subterrous Forge compile and resolve remaining independent API families
+
 ## 0.3 Minecraft API rules
 
 - [x] DyeColor to MapColor for confirmed block-property mapColor calls

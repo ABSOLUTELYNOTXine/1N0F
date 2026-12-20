@@ -84,6 +84,10 @@ public final class JavaAstTransformer {
                 new ItemInteractionResultForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(itemInteractionResult.appliedMappings());
         unresolvedApis.addAll(itemInteractionResult.unresolvedApis());
+        BaseTorchBlockForgeRule.Result baseTorchResult =
+                new BaseTorchBlockForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(baseTorchResult.appliedMappings());
+        unresolvedApis.addAll(baseTorchResult.unresolvedApis());
         NeoForgeConfigForgeRule.Result configResult =
                 new NeoForgeConfigForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(configResult.appliedMappings());

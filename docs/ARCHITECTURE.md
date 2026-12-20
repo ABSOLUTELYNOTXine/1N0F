@@ -62,6 +62,10 @@ The profile also contains exact Minecraft type-name mappings from `TreeGrower` t
 
 `ModConstructorContextRule` restores a profile-approved NeoForge `ModContainer` constructor injection as Forge `ModContainer` using `ModLoadingContext.get().getActiveContainer()`, alongside existing `IEventBus` and `Dist` injection adapters. Profile mappings cover `ModContainer`, `ModConfig`, and `ModConfigSpec`. Builder categories, ranges, enum defaults, and restart flags are preserved. Runtime config loading/reload parity remains unvalidated.
 
+## Torch base-class compatibility
+
+`BaseTorchBlockForgeRule` is limited to the verified `CrystalTorchBlock` subclass. Its exact constructor `(Supplier<SimpleParticleType>, BlockBehaviour.Properties)` is changed from `super(properties)` to `super(properties, flameParticle.get())` because Forge 1.20.1 `TorchBlock` requires the particle in its constructor. The rule removes only the matching protected `MapCodec<? extends CrystalTorchBlock> codec()` override whose sole body statement returns null and which contains no comments. Other subclasses, constructor shapes, codec bodies, or comment-bearing methods remain blockers. The class's custom `animateTick` implementation is preserved.
+
 ## Java 21 record-pattern compatibility
 
 A narrowly scoped AST rule converts simple Java 21 record patterns for Java 17 targets. It requires a unique matching record declaration in the same compilation unit, exact positional component-count and type agreement, explicit type patterns, and a stable receiver consisting of a local name or `this`. For a direct `if` condition it emits a classic `instanceof` test and accessor-backed local declarations at the start of the true block. For the left operand of short-circuit `&&`, it replaces pattern-variable references in the right-hand expressions (and a directly enclosing `if` true block) with cast-and-accessor expressions. This preserves short-circuit evaluation and avoids evaluating the receiver more than it already would have been evaluated.

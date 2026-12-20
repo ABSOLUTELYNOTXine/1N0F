@@ -37,6 +37,9 @@ class JavaAstTransformerTest {
                         }
                         return super.useItemOn(stack, state, level, pos, player, hand, hitResult);
                     }
+                    private ItemInteractionResult helper() {
+                        return ItemInteractionResult.SUCCESS;
+                    }
                 }
                 """;
 
@@ -48,6 +51,8 @@ class JavaAstTransformerTest {
         assertTrue(normalized.contains("ItemStackstack=player.getItemInHand(hand)"));
         assertTrue(normalized.contains("super.use(state,level,pos,player,hand,hitResult)"));
         assertTrue(normalized.contains("InteractionResult.sidedSuccess(level.isClientSide)"));
+        assertTrue(normalized.contains("InteractionResulthelper()"));
+        assertTrue(normalized.contains("returnInteractionResult.SUCCESS"));
         assertTrue(result.source().contains("import net.minecraft.world.InteractionResult;"));
         assertFalse(result.source().contains("ItemInteractionResult"));
         assertTrue(result.appliedMappings().stream()
@@ -98,6 +103,51 @@ class JavaAstTransformerTest {
         assertTrue(result.source().contains("import net.minecraft.world.level.block.HalfTransparentBlock;"));
         assertTrue(result.source().contains("import net.minecraft.world.level.block.grower.AbstractTreeGrower;"));
         assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void adaptsCrystalTorchBaseClassConstructorAndRemovesOnlyItsNullCodecOverride() {
+        MigrationProfile profile = torchProfile();
+        String source = """
+                package example;
+                import com.mojang.serialization.MapCodec;
+                import net.minecraft.core.BlockPos;
+                import net.minecraft.core.particles.SimpleParticleType;
+                import net.minecraft.util.RandomSource;
+                import net.minecraft.world.level.Level;
+                import net.minecraft.world.level.block.BaseTorchBlock;
+                import net.minecraft.world.level.block.state.BlockBehaviour;
+                import net.minecraft.world.level.block.state.BlockState;
+                import java.util.function.Supplier;
+
+                class CrystalTorchBlock extends BaseTorchBlock {
+                    protected final Supplier<SimpleParticleType> flameParticle;
+                    public CrystalTorchBlock(Supplier<SimpleParticleType> flameParticle, BlockBehaviour.Properties properties) {
+                        super(properties);
+                        this.flameParticle = flameParticle;
+                    }
+                    public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
+                    }
+                    @Override
+                    protected MapCodec<? extends CrystalTorchBlock> codec() {
+                        return null;
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+        String normalized = result.source().replaceAll("\\s+", "");
+
+        assertTrue(result.source().contains("import net.minecraft.world.level.block.TorchBlock;"), result.source());
+        assertTrue(normalized.contains("extendsTorchBlock"));
+        assertTrue(normalized.contains("super(properties,flameParticle.get())"));
+        assertFalse(result.source().contains("BaseTorchBlock"));
+        assertFalse(result.source().contains("MapCodec"));
+        assertFalse(result.source().contains("codec()"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_BASE_TORCH_BLOCK")));
+        assertTrue(result.unresolvedApis().isEmpty());
         assertTrue(result.parseErrors().isEmpty());
     }
 
@@ -3020,6 +3070,24 @@ class JavaAstTransformerTest {
                         new SymbolMapping("net.neoforged.neoforge.common.ModConfigSpec", "net.minecraftforge.common.ForgeConfigSpec",
                                 "CONSERVATIVE", "Forge config spec.")
                 ),
+                List.of()
+        );
+    }
+
+    private static MigrationProfile torchProfile() {
+        return new MigrationProfile(
+                "torch-adapter-test",
+                "NeoForge torch API to Forge torch API",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(new SymbolMapping(
+                        "net.minecraft.world.level.block.BaseTorchBlock",
+                        "net.minecraft.world.level.block.TorchBlock",
+                        "CONSERVATIVE",
+                        "Forge 1.20.1 TorchBlock takes the particle as a constructor argument."
+                )),
                 List.of()
         );
     }

@@ -68,7 +68,8 @@ final class ItemInteractionResultForgeRule {
         unit.accept(new ASTVisitor() {
             @Override
             public boolean visit(MethodDeclaration node) {
-                if (node.getReturnType2() != null
+                if (node.getName().getIdentifier().equals("useItemOn")
+                        && node.getReturnType2() != null
                         && simpleTypeName(node.getReturnType2()).equals("ItemInteractionResult")) {
                     candidates.add(node);
                 }
@@ -153,13 +154,6 @@ final class ItemInteractionResultForgeRule {
         AST ast = method.getAST();
 
         rewrite.set(method, MethodDeclaration.NAME_PROPERTY, ast.newSimpleName("use"), null);
-        rewrite.set(
-                method,
-                MethodDeclaration.RETURN_TYPE2_PROPERTY,
-                ast.newSimpleType(ast.newSimpleName("InteractionResult")),
-                null
-        );
-
         ListRewrite parameters = rewrite.getListRewrite(method, MethodDeclaration.PARAMETERS_PROPERTY);
         parameters.remove((ASTNode) method.parameters().get(0), null);
 
@@ -237,6 +231,16 @@ final class ItemInteractionResultForgeRule {
         }
 
         unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(SimpleType node) {
+                String name = node.getName().getFullyQualifiedName();
+                if (name.equals("ItemInteractionResult") || name.equals(SOURCE_TYPE)) {
+                    rewrite.set(node, SimpleType.NAME_PROPERTY,
+                            ast.newName(name.equals(SOURCE_TYPE) ? TARGET_TYPE : "InteractionResult"), null);
+                }
+                return true;
+            }
+
             @Override
             public boolean visit(MethodInvocation node) {
                 if (node.getExpression() instanceof Name name

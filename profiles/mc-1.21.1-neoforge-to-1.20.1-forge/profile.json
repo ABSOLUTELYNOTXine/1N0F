@@ -157,6 +157,12 @@
       "explanation": "Minecraft 1.20.1 uses AbstractTreeGrower for the matching growTree(ServerLevel, ChunkGenerator, BlockPos, BlockState, RandomSource) contract."
     },
     {
+      "source": "net.minecraft.world.level.block.BaseTorchBlock",
+      "target": "net.minecraft.world.level.block.TorchBlock",
+      "classification": "CONDITIONAL",
+      "explanation": "The dedicated CrystalTorchBlock adapter moves its Supplier<SimpleParticleType> value into Forge 1.20.1 TorchBlock's particle constructor parameter; other BaseTorchBlock subclasses remain blockers."
+    },
+    {
       "source": "net.minecraft.world.level.block.TransparentBlock",
       "target": "net.minecraft.world.level.block.HalfTransparentBlock",
       "classification": "CONSERVATIVE",
