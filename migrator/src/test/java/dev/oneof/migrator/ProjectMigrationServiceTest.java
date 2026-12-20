@@ -176,7 +176,7 @@ class ProjectMigrationServiceTest {
                 minecraft_version=1.21.1
                 minecraft_version_range=[1.21.1,1.22)
                 """;
-        String originalWrapperProperties = "distributionUrl=https\\\\://services.gradle.org/distributions/gradle-8.8-bin.zip\\n";
+        String originalWrapperProperties = "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.8-bin.zip\n";
         Files.writeString(source.resolve("build.gradle"), originalBuild);
         Files.writeString(source.resolve("settings.gradle"), originalSettings);
         Files.writeString(source.resolve("gradle.properties"), originalProperties);
