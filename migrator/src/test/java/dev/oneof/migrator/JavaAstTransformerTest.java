@@ -824,6 +824,83 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void convertsOnlyTheTwoArgumentResourceLocationFactory() {
+        MigrationProfile profile = registryProfile(List.of());
+        String source = """
+                package example;
+                import net.minecraft.resources.ResourceLocation;
+
+                final class Example {
+                    ResourceLocation mapped(String namespace, String path) {
+                        return ResourceLocation.fromNamespaceAndPath(namespace, path);
+                    }
+
+                    ResourceLocation unchanged(String id) {
+                        return ResourceLocation.parse(id);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("new ResourceLocation(namespace, path)"));
+        assertTrue(result.source().contains("ResourceLocation.parse(id)"));
+        assertEquals(1, result.appliedMappings().stream()
+                .filter(mapping -> mapping.contains("MC1211_FORGE1201_RESOURCE_LOCATION_FACTORY"))
+                .count());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void convertsFullyQualifiedResourceLocationFactoryCallsWithoutAddingImports() {
+        MigrationProfile profile = registryProfile(List.of());
+        String source = """
+                package example;
+
+                final class Example {
+                    Object create() {
+                        return net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("example", "test");
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains(
+                "new net.minecraft.resources.ResourceLocation(\"example\", \"test\")"));
+        assertTrue(!result.source().contains("import net.minecraft.resources.ResourceLocation;"));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void doesNotConvertResourceLocationFactoryOutsideThePinnedVersionDirection() {
+        MigrationProfile profile = new MigrationProfile(
+                "reverse",
+                "reverse",
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                17,
+                21,
+                List.of(),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.resources.ResourceLocation;
+                final class Example {
+                    ResourceLocation create() {
+                        return ResourceLocation.fromNamespaceAndPath("example", "test");
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertTrue(result.appliedMappings().isEmpty());
+    }
+
+    @Test
     void mapsRegisterEventAndModBusBaseTypesWithoutChangingRegistrationCalls() {
         MigrationProfile profile = registryProfile(List.of(
                 new SymbolMapping(
@@ -890,7 +967,9 @@ class JavaAstTransformerTest {
         assertTrue(result.source().contains(
                 "event.register(\\n                Registries.BLOCK,"));
         assertTrue(result.source().contains(
-                "ResourceLocation.fromNamespaceAndPath(\\"example\\", \\"test\\")"));
+                "new ResourceLocation(\"example\", \"test\")"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_RESOURCE_LOCATION_FACTORY")));
         assertTrue(result.unresolvedImports().isEmpty());
         assertTrue(result.unresolvedApis().isEmpty());
         assertTrue(result.parseErrors().isEmpty());
