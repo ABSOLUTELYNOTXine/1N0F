@@ -87,6 +87,10 @@ public final class ProfileLoader {
             throw new IllegalArgumentException("Target mod version override contains unsupported characters");
         }
 
+        for (String propertyPath : build.metadataPropertyPaths()) {
+            validateMetadataPropertyPath(propertyPath);
+        }
+
         for (ForgeDependency dependency : build.dependencies()) {
             requireToken(dependency.groupId(), "Dependency group");
             requireToken(dependency.artifactId(), "Dependency artifact");
@@ -98,6 +102,24 @@ public final class ProfileLoader {
                     && !dependency.repositoryUrl().startsWith("https://")) {
                 throw new IllegalArgumentException("Dependency repository URLs must use HTTPS");
             }
+        }
+    }
+
+    private static void validateMetadataPropertyPath(String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("Metadata property paths must be non-empty relative paths");
+        }
+        try {
+            String normalized = value.replace('\\\\', '/');
+            Path path = Path.of(normalized).normalize();
+            if (path.isAbsolute() || path.startsWith("..") || normalized.indexOf(':') >= 0
+                    || !(normalized.equals("gradle.properties") || normalized.endsWith("/gradle.properties"))
+                    || !path.toString().replace('\\\\', '/').equals(normalized)) {
+                throw new IllegalArgumentException(
+                        "Metadata property paths must be normalized relative Gradle properties paths");
+            }
+        } catch (InvalidPathException exception) {
+            throw new IllegalArgumentException("Invalid metadata property path: " + value, exception);
         }
     }
 
