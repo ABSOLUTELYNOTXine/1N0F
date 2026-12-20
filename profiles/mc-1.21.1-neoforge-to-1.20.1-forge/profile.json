@@ -135,6 +135,15 @@
         "EventBusSubscriber"
       ],
       "explanation": "NeoForge 1.21.1 routes each @SubscribeEvent method by whether its event implements IModBusEvent, allowing one class to mix mod-bus and game-bus listeners. Forge 1.20.1 selects a single bus for the whole @Mod.EventBusSubscriber class. The annotation type and GAME enum can be converted for compilation, but handlers must be inspected and may need to be split into separate classes or assigned an explicit target bus."
+    },
+    {
+      "id": "neoforge-eventbus-api-semantics",
+      "title": "NeoForge EventBus API semantics",
+      "classification": "BLOCKED",
+      "identifiers": [
+        "IEventBus"
+      ],
+      "explanation": "The pinned NeoForge 1.21.1 profile uses net.neoforged:bus 8.0.2, while Forge 1.20.1 uses net.minecraftforge:eventbus 6.2.33. The import paths are not a semantic API match: NeoForge IEventBus.post(event) returns the event, while Forge post(event) returns boolean and fire(event) returns the event; addListener overloads also differ. Every file using IEventBus must be reviewed and incompatible post/addListener calls adapted before this file can be considered semantically ported."
     }
   ],
   "projectLayout": {
