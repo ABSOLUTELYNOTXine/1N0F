@@ -22,6 +22,7 @@ A migration profile describes one source environment and one target environment.
 - Every changed file is listed in the report with the rule IDs and mappings applied.
 - A migration output is created transactionally from a staging directory. Existing destinations are never overwritten.
 - A build result and a runtime/parity result are separate validation levels.
+- Build metadata may use only selected source Gradle properties and profile-whitelisted property paths; conflicting values are blockers, never last-write-wins.
 
 ## 3. Project model
 
