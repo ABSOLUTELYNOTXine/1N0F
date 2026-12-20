@@ -319,6 +319,135 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void convertsConfirmedColoredFallingBlockConstructorAndImportToSandBlock() {
+        MigrationProfile profile = new MigrationProfile(
+                "test",
+                "test",
+                new EnvironmentDescriptor("1.21.1", "NeoForge"),
+                new EnvironmentDescriptor("1.20.1", "Forge"),
+                21,
+                17,
+                List.of(),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.world.level.block.ColoredFallingBlock;
+                import net.minecraft.world.level.block.state.BlockBehaviour;
+                import net.minecraft.world.level.block.Blocks;
+
+                final class Example {
+                    ColoredFallingBlock block = new ColoredFallingBlock(
+                            -9542316,
+                            BlockBehaviour.Properties.copy(Blocks.GRAVEL)
+                    );
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("import net.minecraft.world.level.block.SandBlock;"));
+        assertTrue(result.source().contains("new SandBlock("));
+        assertTrue(result.source().contains("-9542316"));
+        assertTrue(!result.source().contains("ColoredFallingBlock"));
+        assertEquals(1, result.appliedMappings().stream()
+                .filter(mapping -> mapping.contains("MC1211_FORGE1201_COLORED_FALLING_BLOCK_TO_SAND_BLOCK"))
+                .count());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void leavesColoredFallingBlockUnchangedWhenConstructorShapeIsNotConfirmed() {
+        MigrationProfile profile = new MigrationProfile(
+                "test",
+                "test",
+                new EnvironmentDescriptor("1.21.1", "NeoForge"),
+                new EnvironmentDescriptor("1.20.1", "Forge"),
+                21,
+                17,
+                List.of(),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.world.level.block.ColoredFallingBlock;
+                import net.minecraft.world.level.block.state.BlockBehaviour;
+                final class Example {
+                    ColoredFallingBlock create(int color, BlockBehaviour.Properties properties) {
+                        return new ColoredFallingBlock(color, properties);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertTrue(result.appliedMappings().isEmpty());
+    }
+
+    @Test
+    void doesNotConvertColoredFallingBlockWhenCommentWouldNeedToMove() {
+        MigrationProfile profile = new MigrationProfile(
+                "test",
+                "test",
+                new EnvironmentDescriptor("1.21.1", "NeoForge"),
+                new EnvironmentDescriptor("1.20.1", "Forge"),
+                21,
+                17,
+                List.of(),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.world.level.block.ColoredFallingBlock;
+                import net.minecraft.world.level.block.state.BlockBehaviour;
+                import net.minecraft.world.level.block.Blocks;
+                final class Example {
+                    ColoredFallingBlock block = new ColoredFallingBlock(
+                            -9542316, // source dust color
+                            BlockBehaviour.Properties.copy(Blocks.GRAVEL)
+                    );
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertTrue(result.appliedMappings().isEmpty());
+    }
+
+    @Test
+    void doesNotConvertColoredFallingBlockOutsideThePinnedVersionDirection() {
+        MigrationProfile profile = new MigrationProfile(
+                "reverse",
+                "reverse",
+                new EnvironmentDescriptor("1.20.1", "Forge"),
+                new EnvironmentDescriptor("1.21.1", "NeoForge"),
+                17,
+                21,
+                List.of(),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.world.level.block.ColoredFallingBlock;
+                import net.minecraft.world.level.block.state.BlockBehaviour;
+                import net.minecraft.world.level.block.Blocks;
+                final class Example {
+                    ColoredFallingBlock block = new ColoredFallingBlock(
+                            -9542316,
+                            BlockBehaviour.Properties.copy(Blocks.GRAVEL)
+                    );
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertTrue(result.appliedMappings().isEmpty());
+    }
+
+    @Test
     void blocksUnmappedNeoForgeImportsWithoutChangingSource() {
         MigrationProfile profile = new MigrationProfile(
                 "test",
