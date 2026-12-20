@@ -143,17 +143,26 @@ public final class Main implements Runnable {
         public Integer call() throws Exception {
             MigrationProfile profile = loadProfile(profilePath);
             try {
-                var result = new ProjectMigrationService().migrate(project, output, profile, allowManualGates);
-                System.out.println("OUTPUT      " + result.output());
-                System.out.println("CHANGED     " + result.transformations().size());
-                System.out.println("FINDINGS    " + result.findings().size());
-                System.out.println("REPORT      " + result.output().resolve("1N0F-MIGRATION-REPORT.md"));
-                System.out.println("LEVEL       TRANSFORMED - runtime/parity validation not implied");
-                if (Files.exists(result.output().resolve("build.gradle"))) {
-                    System.out.println("BUILD MODEL GENERATED - Gradle configuration/build still require validation");
-                } else if (profile.forgeBuild() != null) {
-                    System.out.println("BUILD MODEL BLOCKED - target Gradle files were not generated");
+                ProjectMigrationService service = new ProjectMigrationService();
+                var result = service.migrate(project, output, profile, allowManualGates);
+                System.out.println("OUTPUT       " + result.output());
+                System.out.println("CHANGED      " + result.transformations().size());
+                System.out.println("FINDINGS     " + result.findings().size());
+                System.out.println("MIGRATION    " + result.output().resolve("1N0F-MIGRATION-REPORT.md"));
+                if (profile.forgeBuild() == null) {
+                    System.err.println("JAR NOT BUILT  The selected profile does not define a target Forge build.");
+                    return 4;
                 }
+
+                var build = service.build(result.output(), profile);
+                System.out.println("BUILD LOG    " + build.buildLog());
+                System.out.println("BUILD REPORT " + result.output().resolve("1N0F-BUILD-REPORT.md"));
+                if (!build.built()) {
+                    System.err.println("BUILD FAILED  " + build.message());
+                    return 4;
+                }
+                System.out.println("JAR          " + build.jarFile());
+                System.out.println("LEVEL        JAR_BUILT - in-game/runtime parity is not implied");
                 return 0;
             } catch (MigrationBlockedException exception) {
                 printPlan(exception.plan());

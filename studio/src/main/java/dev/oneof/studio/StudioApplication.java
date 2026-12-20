@@ -8,6 +8,7 @@ import dev.oneof.core.model.MigrationResult;
 import dev.oneof.core.model.ProfileLoader;
 import dev.oneof.migrator.MigrationBlockedException;
 import dev.oneof.migrator.ProjectMigrationService;
+import dev.oneof.migrator.TargetBuildResult;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -103,7 +104,7 @@ public final class StudioApplication extends JFrame {
     private final JPanel resultHost = new JPanel(resultLayout);
     private final JPanel resultContent = new JPanel(new BorderLayout(12, 0));
     private final JLabel resultTitleLabel = label("Result", 18, TEXT, Font.BOLD);
-    private final JButton downloadZipButton = primaryButton("Download ZIP");
+    private final JButton openJarButton = primaryButton("Open mod JAR");
     private final JButton openOutputButton = secondaryButton("Open folder");
     private final JButton openFindingFileButton = secondaryButton("Open file");
     private final JButton copyFindingPathButton = secondaryButton("Copy path");
@@ -126,7 +127,11 @@ public final class StudioApplication extends JFrame {
     private JPanel downloadPanel;
     private Path selectedProject;
     private Path outputDirectory;
+    private Path outputJar;
     private boolean busy;
+
+    private record PortOutcome(MigrationResult migration, TargetBuildResult build) {
+    }
 
     public static void main(String[] args) {
         if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac")) {
@@ -306,9 +311,9 @@ public final class StudioApplication extends JFrame {
 
         findingsPanel = buildFindingsPanel();
         downloadPanel = buildDownloadPanel();
-        downloadZipButton.addActionListener(event -> downloadProjectZip());
+        openJarButton.addActionListener(event -> openModJar());
         openOutputButton.addActionListener(event -> openOutputFolder());
-        downloadZipButton.setEnabled(false);
+        openJarButton.setEnabled(false);
         openOutputButton.setEnabled(false);
         openFindingFileButton.setEnabled(false);
         copyFindingPathButton.setEnabled(false);
@@ -343,13 +348,13 @@ public final class StudioApplication extends JFrame {
         JPanel actions = new JPanel();
         actions.setOpaque(false);
         actions.setLayout(new BoxLayout(actions, BoxLayout.Y_AXIS));
-        downloadZipButton.setAlignmentX(Component.CENTER_ALIGNMENT);
+        openJarButton.setAlignmentX(Component.CENTER_ALIGNMENT);
         openOutputButton.setAlignmentX(Component.CENTER_ALIGNMENT);
-        downloadZipButton.setPreferredSize(new Dimension(190, 40));
-        downloadZipButton.setMaximumSize(new Dimension(220, 42));
+        openJarButton.setPreferredSize(new Dimension(190, 40));
+        openJarButton.setMaximumSize(new Dimension(220, 42));
         openOutputButton.setPreferredSize(new Dimension(190, 38));
         openOutputButton.setMaximumSize(new Dimension(220, 40));
-        actions.add(downloadZipButton);
+        actions.add(openJarButton);
         actions.add(Box.createVerticalStrut(10));
         actions.add(openOutputButton);
         panel.add(actions);
@@ -528,13 +533,15 @@ public final class StudioApplication extends JFrame {
         Path output = nextOutputPath(project);
         clearResult();
         selectedProject = project;
-        setBusy(true, "Porting project…");
+        setBusy(true, "Porting and building JAR…");
 
-        new SwingWorker<MigrationResult, Void>() {
+        new SwingWorker<PortOutcome, Void>() {
             @Override
-            protected MigrationResult doInBackground() throws Exception {
+            protected PortOutcome doInBackground() throws Exception {
                 validateNeoForgeProject(project);
-                return migrationService.migrate(project, output, profile, false);
+                MigrationResult migration = migrationService.migrate(project, output, profile, false);
+                TargetBuildResult build = migrationService.build(migration.output(), profile);
+                return new PortOutcome(migration, build);
             }
 
             @Override
@@ -640,7 +647,8 @@ public final class StudioApplication extends JFrame {
     private void showBlocked(Path project, MigrationPlan plan) {
         selectedProject = project;
         outputDirectory = null;
-        downloadZipButton.setEnabled(false);
+        outputJar = null;
+        openJarButton.setEnabled(false);
         openOutputButton.setEnabled(false);
         resultTitleLabel.setText("Port stopped");
         updateFindings(plan.findings());
@@ -649,17 +657,36 @@ public final class StudioApplication extends JFrame {
         setStatus("Stopped", RED);
     }
 
-    private void showCompleted(MigrationResult result) {
+    private void showCompleted(PortOutcome outcome) {
+        MigrationResult result = outcome.migration();
+        TargetBuildResult build = outcome.build();
         selectedProject = result.source();
         outputDirectory = result.output();
-        downloadZipButton.setEnabled(Files.isDirectory(outputDirectory));
+        outputJar = build.jarFile();
+        openJarButton.setEnabled(build.built() && outputJar != null && Files.isRegularFile(outputJar));
         openOutputButton.setEnabled(Files.isDirectory(outputDirectory));
-        resultTitleLabel.setText("Source copy created");
-        updateFindings(result.findings());
+        resultTitleLabel.setText(build.built() ? "Forge mod JAR ready" : "Forge build failed");
+
+        List<MigrationFinding> findings = new ArrayList<>(result.findings());
+        if (!build.built()) {
+            String logPath = build.buildLog() == null ? "" : build.buildLog().toString();
+            findings.add(new MigrationFinding(
+                    MigrationFinding.Severity.BLOCKER,
+                    "TARGET_JAR_BUILD_FAILED",
+                    build.message() + (logPath.isBlank() ? "" : " Build log: " + logPath),
+                    "",
+                    logPath
+            ));
+        }
+        updateFindings(findings);
         showCompletedLayout();
         resultLayout.show(resultHost, "result");
 
-        setStatus("Ready", SECONDARY);
+        if (build.built()) {
+            setStatus("JAR ready", GREEN);
+        } else {
+            setStatus("Build failed · open the output folder for the full log", AMBER);
+        }
     }
 
     private void updateFindings(List<MigrationFinding> findings) {
@@ -780,6 +807,11 @@ public final class StudioApplication extends JFrame {
         }
     }
 
+    private void openModJar() {
+        if (outputJar == null || !Files.isRegularFile(outputJar)) return;
+        openWithDesktop(outputJar, Desktop.Action.OPEN, "Could not open the Forge mod JAR");
+    }
+
     private void openWithDesktop(Path path, Desktop.Action action, String title) {
         try {
             if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(action)) {
@@ -805,7 +837,7 @@ public final class StudioApplication extends JFrame {
         findingsModel.setRowCount(0);
         selectedProject = null;
         outputDirectory = null;
-        downloadZipButton.setEnabled(false);
+        openJarButton.setEnabled(false);
         openOutputButton.setEnabled(false);
         openFindingFileButton.setEnabled(false);
         copyFindingPathButton.setEnabled(false);

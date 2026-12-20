@@ -138,7 +138,8 @@
 - [x] Generate the no-external-libraries target profile and optional integration exclusions
 - [x] Keep unreplaced NexusLib API calls as explicit blockers
 - [x] Add a CI stage that runs Gradle clean build and validates the reobfuscated mod archive
-- [ ] Add automatic JDK 17 discovery and target JAR build to CLI and Studio
+- [x] Add automatic target JDK discovery, Gradle clean build, and JAR validation to the shared build service
+- [x] Invoke the target JAR build automatically from CLI and Studio
 - [ ] Pass the full Subterrous compile and produce a verified Forge mod JAR
 - [ ] Run client/server startup and gameplay regression checks
 
