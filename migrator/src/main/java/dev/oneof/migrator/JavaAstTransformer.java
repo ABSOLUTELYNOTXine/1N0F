@@ -112,6 +112,11 @@ public final class JavaAstTransformer {
                 new BillowingPotionTooltipForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(billowingPotionResult.appliedMappings());
         unresolvedApis.addAll(billowingPotionResult.unresolvedApis());
+        NeoForgePlatformHelperForgeRule.Result platformHelperResult =
+                new NeoForgePlatformHelperForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(platformHelperResult.appliedMappings());
+        unresolvedApis.addAll(platformHelperResult.unresolvedApis());
+        handledSourceNames.addAll(platformHelperResult.handledImports());
         appliedMappings.addAll(new DyeColorMapColorRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new DropExperienceBlockConstructorRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new ColoredFallingBlockSandBlockRule().apply(unit, rewrite, profile));

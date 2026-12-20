@@ -3530,6 +3530,60 @@ class JavaAstTransformerTest {
         assertTrue(result.parseErrors().isEmpty());
     }
 
+
+    @Test
+    void adaptsNeoForgePlatformHelperProductionCheckToForgeEnvironment() {
+        MigrationProfile base = noExternalLibrariesProfile();
+        MigrationProfile profile = new MigrationProfile(
+                base.id(),
+                base.name(),
+                base.source(),
+                base.target(),
+                base.javaSource(),
+                base.javaTarget(),
+                List.of(new SymbolMapping(
+                        "net.neoforged.fml.ModList",
+                        "net.minecraftforge.fml.ModList",
+                        "CONSERVATIVE",
+                        "Both pinned loader APIs expose ModList.get().isLoaded(String)."
+                )),
+                base.manualGates(),
+                base.projectLayout(),
+                base.forgeBuild()
+        );
+        String source = """
+                package net.hecco.subterrous.platform;
+                import net.neoforged.fml.ModList;
+                import net.neoforged.fml.loading.FMLLoader;
+                public class NeoForgePlatformHelper {
+                    public String getPlatformName() {
+                        return "NeoForge";
+                    }
+                    public boolean isModLoaded(String modId) {
+                        return ModList.get().isLoaded(modId);
+                    }
+                    public boolean isDevelopmentEnvironment() {
+                        return !FMLLoader.isProduction();
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("import net.minecraftforge.fml.ModList;"), result.source());
+        assertTrue(result.source().contains(
+                "import net.minecraftforge.fml.loading.FMLEnvironment;"), result.source());
+        assertFalse(result.source().contains("FMLLoader"), result.source());
+        assertTrue(result.source().contains("ModList.get().isLoaded(modId)"), result.source());
+        assertTrue(result.source().contains("return \"Forge\";"), result.source());
+        assertTrue(result.source().contains("return !FMLEnvironment.production;"), result.source());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_NEOFORGE_PLATFORM_HELPER")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
     private static MigrationProfile noExternalLibrariesProfile() {
         MigrationProfile base = java21To17Profile();
         ForgeBuildProfile build = new ForgeBuildProfile(

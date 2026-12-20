@@ -138,6 +138,7 @@
 ## 0.9 Target JAR as the migration output
 
 - [ ] Exact no-library `NLServices.PLATFORM.isModLoaded` and `isDevelopmentEnvironment` calls mapped to selected common `Services.PLATFORM`; remaining NLServices services remain blockers until separately adapted
+- [ ] Exact `NeoForgePlatformHelper` adaptation for the ModList package and FMLLoader production check, pending full target compile
 - [x] Generate the no-external-libraries target profile and optional integration exclusions
 - [x] Keep unreplaced NexusLib API calls as explicit blockers
 - [x] Add a CI stage that runs Gradle clean build and validates the reobfuscated mod archive
