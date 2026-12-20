@@ -110,11 +110,11 @@ public final class ProfileLoader {
             throw new IllegalArgumentException("Metadata property paths must be non-empty relative paths");
         }
         try {
-            String normalized = value.replace('\\\\', '/');
+            String normalized = value.replace('\\', '/');
             Path path = Path.of(normalized).normalize();
             if (path.isAbsolute() || path.startsWith("..") || normalized.indexOf(':') >= 0
                     || !(normalized.equals("gradle.properties") || normalized.endsWith("/gradle.properties"))
-                    || !path.toString().replace('\\\\', '/').equals(normalized)) {
+                    || !path.toString().replace('\\', '/').equals(normalized)) {
                 throw new IllegalArgumentException(
                         "Metadata property paths must be normalized relative Gradle properties paths");
             }
