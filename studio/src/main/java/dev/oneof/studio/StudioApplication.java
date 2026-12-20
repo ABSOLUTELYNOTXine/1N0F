@@ -103,7 +103,7 @@ public final class StudioApplication extends JFrame {
     private final JLabel javaValue = metricValue();
     private final JLabel mappingValue = metricValue();
     private final JPanel metricsStrip = new JPanel(new GridLayout(1, 4, 0, 0));
-    private final JLabel analysisSummary = label("Not analysed", 11, SECONDARY, Font.PLAIN);
+    private final JLabel analysisSummary = label("Not analyzed", 11, SECONDARY, Font.PLAIN);
 
     private final JButton browseButton = secondaryButton("Choose folder");
     private final JButton analyzeButton = primaryButton("Scan project");
@@ -839,7 +839,7 @@ public final class StudioApplication extends JFrame {
                     "Convert the build configuration to the project's selected ForgeGradle version, Minecraft version, mappings, and dependencies."
             );
             case "JAVA_PARSE_ERROR" -> new FindingExplanation(
-                    "Java source could not be analysed",
+                    "Java source could not be analyzed",
                     "The Java parser reported: " + finding.message(),
                     "1N0F cannot reliably inspect or rewrite a file it could not parse.",
                     "Open " + location + ", correct syntax issues or confirm the source language level, then run Analyze again."
@@ -1053,8 +1053,8 @@ public final class StudioApplication extends JFrame {
                     updateActivityForPlan(lastPlan);
                     analysisSummary.setText(summaryText(lastPlan));
                     statusLabel.setText(lastPlan.blockerCount() == 0
-                            ? "Check complete. No known stopping issues were found."
-                            : "Check complete. Some items need fixing before a copy can be created.");
+                            ? "Analysis complete. No known stopping issues were found."
+                            : "Analysis complete. Some items need fixing before a copy can be created.");
                     statusLabel.setForeground(lastPlan.blockerCount() == 0 ? GREEN : RED);
                 } catch (Exception exception) {
                     showFailure("Project analysis failed", exception);
@@ -1079,7 +1079,7 @@ public final class StudioApplication extends JFrame {
         }
         if (lastPlan.blockerCount() > 0) {
             showPage("findings");
-            statusLabel.setText("Copy not created. Open Check to see what needs fixing.");
+            statusLabel.setText("Copy not created. Open Analysis to see what needs fixing.");
             return;
         }
 
@@ -1285,7 +1285,7 @@ public final class StudioApplication extends JFrame {
             case "MANUAL_GATE" -> "Manual conversion is required";
             case "NEOFORGE_METADATA" -> "NeoForge metadata needs a Forge equivalent";
             case "NEOFORGE_GRADLE_PLUGIN" -> "Build setup still uses NeoForge";
-            case "JAVA_PARSE_ERROR" -> "Java source could not be analysed";
+            case "JAVA_PARSE_ERROR" -> "Java source could not be analyzed";
             case "KOTLIN_NOT_TRANSFORMED" -> "Kotlin source is not converted";
             case "RESOURCE_NOT_TRANSFORMED" -> "Resource compatibility is unverified";
             case "BUILD_CONFIGURATION_NOT_TRANSFORMED" -> "Gradle configuration is copied unchanged";
