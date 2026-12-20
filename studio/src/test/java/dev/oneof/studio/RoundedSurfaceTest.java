@@ -2,8 +2,8 @@ package dev.oneof.studio;
 
 import org.junit.jupiter.api.Test;
 
-import javax.swing.BorderFactory;
 import javax.swing.JPanel;
+import javax.swing.border.EmptyBorder;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -19,7 +19,7 @@ class RoundedSurfaceTest {
     void roundedPanelClipsItsSquareChildAtTheCorners() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             StudioApplication.RoundedPanel surface = new StudioApplication.RoundedPanel(
-                    Color.BLACK, Color.BLACK, 14, BorderFactory.createEmptyBorder()
+                    Color.BLACK, Color.BLACK, 14, new EmptyBorder(0, 0, 0, 0)
             );
             JPanel square = new JPanel();
             square.setOpaque(true);
