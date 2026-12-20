@@ -56,6 +56,7 @@
 - [x] Payload registration inventory reports message type, codec, handler, phase/direction, handler-thread choice, and optional/versioned registrar modifiers
 - [ ] Networking and payload conversion
 - [x] Built-in ItemStack DataComponents read/write callsite inventory with receiver checks and value/default reporting
+- [x] Custom DataComponentType registration inventory with registration IDs, persistence codecs and network codecs
 - [ ] Data Components to target persistence/synchronization model
 - [ ] Rendering and model layer
 - [ ] Worldgen codecs and datapack schema
