@@ -25,6 +25,7 @@ final class EventBusSubscriberRule {
             public boolean visit(QualifiedName node) {
                 String value = node.getFullyQualifiedName();
                 String target = switch (value) {
+                    case "Bus.GAME" -> "Bus.FORGE";
                     case "EventBusSubscriber.Bus.GAME" -> "EventBusSubscriber.Bus.FORGE";
                     case "net.neoforged.fml.common.EventBusSubscriber.Bus.GAME" ->
                             "net.minecraftforge.fml.common.Mod.EventBusSubscriber.Bus.FORGE";
