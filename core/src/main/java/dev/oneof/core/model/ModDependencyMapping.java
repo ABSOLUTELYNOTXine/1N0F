@@ -14,7 +14,10 @@ public record ModDependencyMapping(
 ) {
     public ModDependencyMapping {
         ordering = ordering == null || ordering.isBlank() ? "NONE" : ordering.strip().toUpperCase(Locale.ROOT);
-        side = side == null || side.isBlank() ? "BOTH" : side.strip().toUpperCase();
+        side = side == null || side.isBlank() ? "BOTH" : side.strip().toUpperCase(Locale.ROOT);
+        if (mandatory == null) {
+            throw new IllegalArgumentException("External mod dependency mappings must explicitly declare mandatory");
+        }
         rationale = rationale == null ? "" : rationale.replaceAll("\\s+", " ").strip();
     }
 }
