@@ -908,16 +908,101 @@ class JavaAstTransformerTest {
 
                 final class Example {
                     static final DeferredRegister<GameEvent> EVENTS =
+                            DeferredRegister.create(BuiltInRegistries.DEBUG_SUBSCRIPTION, "example");
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("BuiltInRegistries.DEBUG_SUBSCRIPTION"));
+        assertTrue(result.unresolvedApis().contains("BuiltInRegistries.DEBUG_SUBSCRIPTION"));
+        assertTrue(result.appliedMappings().stream()
+                .noneMatch(mapping -> mapping.contains("MC1211_FORGE1201_DEFERRED_REGISTER_BUILTIN_REGISTRY")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void convertsGameEventRegistryInstanceToTheForgeResourceKeyOverload() {
+        MigrationProfile profile = registryProfile(List.of(new SymbolMapping(
+                "net.neoforged.neoforge.registries.DeferredRegister",
+                "net.minecraftforge.registries.DeferredRegister",
+                "CONSERVATIVE",
+                "Forge retains the ResourceKey factory overload."
+        )));
+        String source = """
+                package example;
+                import net.minecraft.core.registries.BuiltInRegistries;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+
+                final class Example {
+                    static final DeferredRegister<GameEvent> EVENTS =
                             DeferredRegister.create(BuiltInRegistries.GAME_EVENT, "example");
                 }
                 """;
 
         var result = new JavaAstTransformer().transform(source, profile);
 
-        assertTrue(result.source().contains("BuiltInRegistries.GAME_EVENT"));
-        assertTrue(result.unresolvedApis().contains("BuiltInRegistries.GAME_EVENT"));
-        assertTrue(result.appliedMappings().stream()
-                .noneMatch(mapping -> mapping.contains("MC1211_FORGE1201_DEFERRED_REGISTER_BUILTIN_REGISTRY")));
+        assertTrue(result.source().contains(
+                "DeferredRegister.create(Registries.GAME_EVENT, \"example\")"));
+        assertTrue(result.source().contains(
+                "import net.minecraft.core.registries.Registries;"));
+        assertTrue(result.source().contains(
+                "import net.minecraftforge.registries.DeferredRegister;"));
+        assertTrue(!result.source().contains(
+                "import net.minecraft.core.registries.BuiltInRegistries;"));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void reportsSpecializedDeferredRegisterFactoriesAndTypesAsBlockers() {
+        MigrationProfile profile = registryProfile(List.of(new SymbolMapping(
+                "net.neoforged.neoforge.registries.DeferredRegister",
+                "net.minecraftforge.registries.DeferredRegister",
+                "CONSERVATIVE",
+                "Only the generic DeferredRegister API is supported."
+        )));
+        String source = """
+                package example;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+
+                final class Example {
+                    static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks("example");
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.unresolvedApis().contains(
+                "net.neoforged.neoforge.registries.DeferredRegister.Blocks"));
+        assertTrue(result.unresolvedApis().contains("DeferredRegister.createBlocks"));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void recognizesBuiltInRegistriesThroughPackageWildcardImports() {
+        MigrationProfile profile = registryProfile(List.of(new SymbolMapping(
+                "net.neoforged.neoforge.registries.DeferredRegister",
+                "net.minecraftforge.registries.DeferredRegister",
+                "CONSERVATIVE",
+                "Exact DeferredRegister type mapping."
+        )));
+        String source = """
+                package example;
+                import net.minecraft.core.registries.*;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+
+                final class Example {
+                    static final DeferredRegister<Block> BLOCKS =
+                            DeferredRegister.create(BuiltInRegistries.BLOCK, "example");
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("ForgeRegistries.BLOCKS"));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.unresolvedImports().isEmpty());
         assertTrue(result.parseErrors().isEmpty());
     }
 
@@ -936,6 +1021,8 @@ class JavaAstTransformerTest {
         var result = new JavaAstTransformer().transform(source, profile);
 
         assertTrue(result.source().contains("ForgeRegistries.BLOCKS"));
+        assertTrue(result.source().contains(
+                "net.minecraftforge.registries.DeferredRegister.create"));
         assertTrue(result.source().contains(
                 "import net.minecraftforge.registries.ForgeRegistries;"));
         assertTrue(result.unresolvedApis().isEmpty());
