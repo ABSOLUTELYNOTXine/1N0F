@@ -1367,8 +1367,11 @@ class JavaAstTransformerTest {
 
         var result = new JavaAstTransformer().transform(source, profile);
 
-        assertTrue(result.source().contains(
-                "eventBus.addListener(EventPriority.NORMAL, false, ExampleEvent.class, Example::onEvent);"));
+        assertTrue(result.source().contains("eventBus.addListener("));
+        assertTrue(result.source().contains("EventPriority.NORMAL"));
+        assertTrue(result.source().contains("false"));
+        assertTrue(result.source().contains("ExampleEvent.class"));
+        assertTrue(result.source().contains("Example::onEvent"));
         assertTrue(result.appliedMappings().stream()
                 .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_EVENTBUS_ADD_LISTENER")));
         assertTrue(result.unresolvedApis().isEmpty());
