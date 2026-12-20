@@ -295,11 +295,11 @@ class ProjectMigrationServiceTest {
         service.migrate(source, output, profile, true);
 
         String metadata = Files.readString(output.resolve("src/main/resources/META-INF/mods.toml"));
-        assertTrue(metadata.contains("modId=\\"forge_addon\\""));
+        assertTrue(metadata.contains("modId=\"forge_addon\""));
         assertTrue(metadata.contains("mandatory=false"));
-        assertTrue(metadata.contains("versionRange=\\"[2,)\\""));
-        assertTrue(metadata.contains("ordering=\\"AFTER\\""));
-        assertTrue(metadata.contains("side=\\"CLIENT\\""));
+        assertTrue(metadata.contains("versionRange=\"[2,)\""));
+        assertTrue(metadata.contains("ordering=\"AFTER\""));
+        assertTrue(metadata.contains("side=\"CLIENT\""));
 
         String report = Files.readString(output.resolve("1N0F-DEPENDENCIES.md"));
         assertTrue(report.contains("source-addon@[1,) -> forge_addon@[2,)"));
