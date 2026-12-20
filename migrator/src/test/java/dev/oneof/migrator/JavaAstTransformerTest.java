@@ -1313,6 +1313,76 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void adaptsForgeConfigSpecGettersAndModLoadingContextRegistration() {
+        String source = """
+                package example;
+                import net.neoforged.fml.ModContainer;
+                import net.neoforged.fml.config.ModConfig;
+                import net.neoforged.neoforge.common.ModConfigSpec;
+                import java.util.HashMap;
+                class ConfigValues {
+                    static final HashMap<String, ModConfigSpec.BooleanValue> BOOL_CONFIGS = new HashMap<>();
+                    static final HashMap<String, ModConfigSpec.IntValue> INT_CONFIGS = new HashMap<>();
+                    static final HashMap<String, ModConfigSpec.DoubleValue> FLOAT_CONFIGS = new HashMap<>();
+                    static boolean bool(String id) { return BOOL_CONFIGS.get(id).getAsBoolean(); }
+                    static int integer(String id) { return INT_CONFIGS.get(id).getAsInt(); }
+                    static double decimal(String id) { return FLOAT_CONFIGS.get(id).getAsDouble(); }
+                    static void register(ModContainer container, ModConfigSpec common, ModConfigSpec client) {
+                        container.registerConfig(ModConfig.Type.COMMON, common);
+                        container.registerConfig(ModConfig.Type.CLIENT, client);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, configProfile());
+        String normalized = result.source().replaceAll("\\s+", "");
+
+        assertTrue(result.source().contains("import net.minecraftforge.common.ForgeConfigSpec;"));
+        assertTrue(result.source().contains("import net.minecraftforge.fml.config.ModConfig;"));
+        assertTrue(result.source().contains("import net.minecraftforge.fml.ModLoadingContext;"));
+        assertTrue(normalized.contains("BOOL_CONFIGS.get(id).get()"));
+        assertTrue(normalized.contains("INT_CONFIGS.get(id).get()"));
+        assertTrue(normalized.contains("FLOAT_CONFIGS.get(id).get()"));
+        assertTrue(normalized.contains("ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON,common)"));
+        assertTrue(normalized.contains("ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT,client)"));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void adaptsModContainerInjectionThroughForgeModLoadingContext() {
+        String source = """
+                package example;
+                import net.neoforged.bus.api.IEventBus;
+                import net.neoforged.fml.ModContainer;
+                import net.neoforged.fml.common.Mod;
+
+                @Mod("example")
+                public final class Example {
+                    private final IEventBus eventBus;
+                    private final ModContainer container;
+                    public Example(IEventBus eventBus, ModContainer container) {
+                        this.eventBus = eventBus;
+                        this.container = container;
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, configProfile());
+
+        assertTrue(result.source().contains("import net.minecraftforge.fml.ModLoadingContext;"));
+        assertTrue(result.source().contains("import net.minecraftforge.fml.ModContainer;"));
+        assertTrue(result.source().contains("ModContainer container = ModLoadingContext.get().getActiveContainer();"));
+        assertTrue(result.source().contains("FMLJavaModLoadingContext oneofModContext"));
+        assertTrue(result.source().contains("IEventBus eventBus = oneofModContext.getModEventBus();"));
+        assertFalse(result.source().contains("net.neoforged.fml.ModContainer"));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void convertsDirectCancellableEventInterfaceToForgeCancelableAnnotation() {
         MigrationProfile profile = registryProfile(List.of(
                 new SymbolMapping(
@@ -2923,6 +2993,30 @@ class JavaAstTransformerTest {
                 21,
                 17,
                 List.of(),
+                List.of()
+        );
+    }
+
+    private static MigrationProfile configProfile() {
+        return new MigrationProfile(
+                "config-adapter-test",
+                "NeoForge config API to Forge config API",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(
+                        new SymbolMapping("net.neoforged.fml.common.Mod", "net.minecraftforge.fml.common.Mod",
+                                "CONSERVATIVE", "Forge mod entrypoint."),
+                        new SymbolMapping("net.neoforged.bus.api.IEventBus", "net.minecraftforge.eventbus.api.IEventBus",
+                                "CONSERVATIVE", "Forge event bus."),
+                        new SymbolMapping("net.neoforged.fml.ModContainer", "net.minecraftforge.fml.ModContainer",
+                                "CONSERVATIVE", "Forge mod container."),
+                        new SymbolMapping("net.neoforged.fml.config.ModConfig", "net.minecraftforge.fml.config.ModConfig",
+                                "CONSERVATIVE", "Forge config type enum."),
+                        new SymbolMapping("net.neoforged.neoforge.common.ModConfigSpec", "net.minecraftforge.common.ForgeConfigSpec",
+                                "CONSERVATIVE", "Forge config spec.")
+                ),
                 List.of()
         );
     }

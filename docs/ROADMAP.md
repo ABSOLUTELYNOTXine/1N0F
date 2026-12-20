@@ -81,6 +81,15 @@
 - [ ] Registry and worldgen parity manifests
 - [ ] Validation dashboard and signed reports
 
+## 0.7 Config API and constructor context
+
+- [x] Exact target mappings for ModContainer, ModConfig and ModConfigSpec
+- [x] Profile-gated ModContainer constructor restoration through ModLoadingContext
+- [x] Proven boolean, integer and decimal config getters to ConfigValue.get()
+- [x] Proven ModContainer.registerConfig calls redirected to ModLoadingContext
+- [ ] Re-run full Subterrous Forge compile after the config adapter
+- [ ] Runtime-check common/client config loading and restart semantics
+
 ## 0.6 Adaptive planning and execution
 
 - [x] Fixed 128-feature project representation and evidence-gated strategy ranking

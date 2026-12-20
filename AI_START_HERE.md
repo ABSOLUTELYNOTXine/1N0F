@@ -63,6 +63,9 @@ The exact Forge patch is selected per project profile. Do not invent version com
 48. The pinned 1.21.1-to-1.20.1 profile maps `TreeGrower` to `AbstractTreeGrower` and `TransparentBlock` to `HalfTransparentBlock` only as exact package-qualified Minecraft type mappings. This does not imply general rendering, growth, or block API parity.
 
 49. Exact `symbolMappings` in a profile apply to the named import regardless of whether it belongs to NeoForge or Minecraft. The transformer updates the import and matching unambiguous simple type/annotation references. Unknown `net.neoforged.*` imports remain blockers; wildcard and static loader imports are not guessed.
+50. NeoForge config compatibility is restricted to profile-approved `ModContainer`, `ModConfig`, and `ModConfigSpec` mappings, three exact typed config-map getter chains, and a two-argument `registerConfig` call on a method parameter proven to be NeoForge `ModContainer`. Forge 1.20.1 registers through `ModLoadingContext.get()`, because its `ModContainer` does not expose `registerConfig`.
+51. A NeoForge `ModContainer` constructor parameter is restored only when the profile explicitly maps its source type. The target local is created with `ModLoadingContext.get().getActiveContainer()`. Do not infer this injection for unrelated containers or unapproved profiles.
+
 ## Current implementation map
 
 - core: shared models and profile loading

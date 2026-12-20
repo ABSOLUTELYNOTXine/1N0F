@@ -109,6 +109,24 @@
       "explanation": "Shared physical distribution enum used by @Mod and event subscriber annotations."
     },
     {
+      "source": "net.neoforged.fml.ModContainer",
+      "target": "net.minecraftforge.fml.ModContainer",
+      "classification": "CONSERVATIVE",
+      "explanation": "The loader ModContainer surface maps to the Forge 1.20.1 type; @Mod constructor injection is restored through ModLoadingContext."
+    },
+    {
+      "source": "net.neoforged.fml.config.ModConfig",
+      "target": "net.minecraftforge.fml.config.ModConfig",
+      "classification": "CONSERVATIVE",
+      "explanation": "The pinned ModConfig.Type COMMON and CLIENT enum constants and registration APIs match."
+    },
+    {
+      "source": "net.neoforged.neoforge.common.ModConfigSpec",
+      "target": "net.minecraftforge.common.ForgeConfigSpec",
+      "classification": "CONSERVATIVE",
+      "explanation": "The pinned builder, range, enum, and restart APIs match; typed value getters are adapted by the config rule."
+    },
+    {
       "source": "net.neoforged.fml.loading.FMLEnvironment",
       "target": "net.minecraftforge.fml.loading.FMLEnvironment",
       "classification": "CONSERVATIVE",

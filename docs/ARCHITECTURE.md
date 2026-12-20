@@ -56,6 +56,12 @@ The `ItemInteractionResultForgeRule` adapts only the exact NeoForge seven-argume
 
 The profile also contains exact Minecraft type-name mappings from `TreeGrower` to `AbstractTreeGrower` and from `TransparentBlock` to `HalfTransparentBlock`. These are package-qualified import/type mappings only, not proof that unrelated block behavior is equivalent.
 
+## NeoForge config migration
+
+`NeoForgeConfigForgeRule` converts only exact config bridge forms in the pinned profile. The getters `BOOL_CONFIGS.get(id).getAsBoolean()`, `INT_CONFIGS.get(id).getAsInt()`, and `FLOAT_CONFIGS.get(id).getAsDouble()` become typed `ConfigValue.get()` calls only when the receiver is the matching map lookup. A two-argument `registerConfig(type, spec)` call is rewritten only when its receiver is a method parameter proven to be NeoForge `ModContainer`; Forge 1.20.1 registers through `ModLoadingContext.get().registerConfig`, not through `ModContainer`. Other shapes remain blockers.
+
+`ModConstructorContextRule` restores a profile-approved NeoForge `ModContainer` constructor injection as Forge `ModContainer` using `ModLoadingContext.get().getActiveContainer()`, alongside existing `IEventBus` and `Dist` injection adapters. Profile mappings cover `ModContainer`, `ModConfig`, and `ModConfigSpec`. Builder categories, ranges, enum defaults, and restart flags are preserved. Runtime config loading/reload parity remains unvalidated.
+
 ## Java 21 record-pattern compatibility
 
 A narrowly scoped AST rule converts simple Java 21 record patterns for Java 17 targets. It requires a unique matching record declaration in the same compilation unit, exact positional component-count and type agreement, explicit type patterns, and a stable receiver consisting of a local name or `this`. For a direct `if` condition it emits a classic `instanceof` test and accessor-backed local declarations at the start of the true block. For the left operand of short-circuit `&&`, it replaces pattern-variable references in the right-hand expressions (and a directly enclosing `if` true block) with cast-and-accessor expressions. This preserves short-circuit evaluation and avoids evaluating the receiver more than it already would have been evaluated.

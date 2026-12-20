@@ -26,7 +26,9 @@ final class ModConstructorContextRule {
     private static final String SOURCE_MOD = "net.neoforged.fml.common.Mod";
     private static final String SOURCE_EVENT_BUS = "net.neoforged.bus.api.IEventBus";
     private static final String SOURCE_DIST = "net.neoforged.api.distmarker.Dist";
+    private static final String SOURCE_MOD_CONTAINER = "net.neoforged.fml.ModContainer";
     private static final String TARGET_CONTEXT = "net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext";
+    private static final String TARGET_LOADING_CONTEXT = "net.minecraftforge.fml.ModLoadingContext";
     private static final String TARGET_ENVIRONMENT = "net.minecraftforge.fml.loading.FMLEnvironment";
 
     Result apply(CompilationUnit unit, ASTRewrite rewrite, MigrationProfile profile) {
@@ -39,6 +41,7 @@ final class ModConstructorContextRule {
         List<String> unresolved = new ArrayList<>();
         boolean[] needsContextImport = {false};
         boolean[] needsEnvironmentImport = {false};
+        boolean[] needsLoadingContextImport = {false};
 
         unit.accept(new ASTVisitor() {
             @Override
@@ -86,7 +89,7 @@ final class ModConstructorContextRule {
                 for (Object value : constructor.parameters()) {
                     SingleVariableDeclaration parameter = (SingleVariableDeclaration) value;
                     String typeName = parameter.getType().toString();
-                    InjectedParameter injection = resolveParameter(typeName, unit);
+                    InjectedParameter injection = resolveParameter(typeName, unit, profile);
                     if (injection == null || parameter.isVarargs()
                             || parameter.modifiers().stream().anyMatch(modifier -> modifier instanceof Annotation)) {
                         addUnique(unresolved, "@Mod constructor injection requires a target adapter for parameter "
@@ -136,9 +139,18 @@ final class ModConstructorContextRule {
                         call.setExpression(ast.newSimpleName(contextName));
                         call.setName(ast.newSimpleName("getModEventBus"));
                         initializer = call;
-                    } else {
+                    } else if (parameter.sourceType().equals(SOURCE_DIST)) {
                         initializer = ast.newName("FMLEnvironment.dist");
                         needsEnvironmentImport[0] = true;
+                    } else {
+                        var context = ast.newMethodInvocation();
+                        context.setExpression(ast.newName("ModLoadingContext"));
+                        context.setName(ast.newSimpleName("get"));
+                        var container = ast.newMethodInvocation();
+                        container.setExpression(context);
+                        container.setName(ast.newSimpleName("getActiveContainer"));
+                        initializer = container;
+                        needsLoadingContextImport[0] = true;
                     }
                     fragment.setInitializer(initializer);
                     VariableDeclarationStatement local = ast.newVariableDeclarationStatement(fragment);
@@ -166,6 +178,9 @@ final class ModConstructorContextRule {
         }
         if (needsEnvironmentImport[0]) {
             addImport(unit, rewrite, ast, TARGET_ENVIRONMENT);
+        }
+        if (needsLoadingContextImport[0]) {
+            addImport(unit, rewrite, ast, TARGET_LOADING_CONTEXT);
         }
 
         return new Result(List.copyOf(applied), List.copyOf(unresolved));
@@ -200,9 +215,12 @@ final class ModConstructorContextRule {
     private static org.eclipse.jdt.core.dom.Type localType(AST ast, InjectedParameter parameter) {
         if (parameter.typeNode() instanceof org.eclipse.jdt.core.dom.SimpleType simpleType
                 && simpleType.getName().getFullyQualifiedName().equals(parameter.sourceType())) {
-            String targetType = parameter.sourceType().equals(SOURCE_EVENT_BUS)
-                    ? "net.minecraftforge.eventbus.api.IEventBus"
-                    : "net.minecraftforge.api.distmarker.Dist";
+            String targetType = switch (parameter.sourceType()) {
+                case SOURCE_EVENT_BUS -> "net.minecraftforge.eventbus.api.IEventBus";
+                case SOURCE_DIST -> "net.minecraftforge.api.distmarker.Dist";
+                case SOURCE_MOD_CONTAINER -> "net.minecraftforge.fml.ModContainer";
+                default -> throw new IllegalStateException("Unsupported constructor injection type: " + parameter.sourceType());
+            };
             return ast.newSimpleType(ast.newName(targetType));
         }
         return (org.eclipse.jdt.core.dom.Type) ASTNode.copySubtree(ast, parameter.typeNode());
@@ -226,7 +244,7 @@ final class ModConstructorContextRule {
         return typeName;
     }
 
-    private static InjectedParameter resolveParameter(String typeName, CompilationUnit unit) {
+    private static InjectedParameter resolveParameter(String typeName, CompilationUnit unit, MigrationProfile profile) {
         if (typeName.equals("IEventBus") && hasImport(unit, SOURCE_EVENT_BUS)) {
             return new InjectedParameter(SOURCE_EVENT_BUS, null, "", false);
         }
@@ -238,6 +256,13 @@ final class ModConstructorContextRule {
         }
         if (typeName.equals(SOURCE_DIST)) {
             return new InjectedParameter(SOURCE_DIST, null, "", false);
+        }
+        if (typeName.equals("ModContainer") && hasImport(unit, SOURCE_MOD_CONTAINER)
+                || typeName.equals(SOURCE_MOD_CONTAINER)) {
+            boolean mapped = profile.symbolMappings().stream()
+                    .anyMatch(mapping -> mapping.source().equals(SOURCE_MOD_CONTAINER)
+                            && mapping.target().equals("net.minecraftforge.fml.ModContainer"));
+            return mapped ? new InjectedParameter(SOURCE_MOD_CONTAINER, null, "", false) : null;
         }
         return null;
     }
