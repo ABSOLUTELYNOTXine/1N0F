@@ -8,6 +8,8 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.EnumSet;
 import java.util.List;
 
@@ -106,6 +108,44 @@ public final class ProfileLoader {
                 throw new IllegalArgumentException("Dependency repository URLs must use HTTPS");
             }
         }
+
+        Set<String> mappedSourceCoordinates = new HashSet<>();
+        for (DependencyMapping mapping : build.dependencyMappings()) {
+            requireToken(mapping.sourceGroupId(), "Mapped source dependency group");
+            requireToken(mapping.sourceArtifactId(), "Mapped source dependency artifact");
+            requireToken(mapping.sourceVersion(), "Mapped source dependency version");
+            requireToken(mapping.targetGroupId(), "Mapped target dependency group");
+            requireToken(mapping.targetArtifactId(), "Mapped target dependency artifact");
+            requireToken(mapping.targetVersion(), "Mapped target dependency version");
+            if (!mapping.sourceGroupId().matches("[A-Za-z0-9_.-]+")
+                    || !mapping.targetGroupId().matches("[A-Za-z0-9_.-]+")
+                    || !mapping.sourceArtifactId().matches("[A-Za-z0-9_.-]+")
+                    || !mapping.targetArtifactId().matches("[A-Za-z0-9_.-]+")) {
+                throw new IllegalArgumentException("Dependency mapping coordinates contain unsupported characters");
+            }
+            if (!isFixedDependencyVersion(mapping.sourceVersion())
+                    || !isFixedDependencyVersion(mapping.targetVersion())) {
+                throw new IllegalArgumentException("Dependency mappings require fixed source and target versions");
+            }
+            if (!mapping.configuration().isBlank()
+                    && !mapping.configuration().matches("[A-Za-z][A-Za-z0-9]*")) {
+                throw new IllegalArgumentException("Mapped target dependency configuration is invalid");
+            }
+            if (!mapping.repositoryUrl().isBlank()
+                    && !mapping.repositoryUrl().startsWith("https://")) {
+                throw new IllegalArgumentException("Mapped dependency repository URLs must use HTTPS");
+            }
+            if (!mappedSourceCoordinates.add(mapping.sourceCoordinate())) {
+                throw new IllegalArgumentException(
+                        "A source Maven coordinate cannot have more than one target dependency mapping: "
+                                + mapping.sourceCoordinate());
+            }
+        }
+    }
+
+    private static boolean isFixedDependencyVersion(String value) {
+        return value != null && value.matches("[A-Za-z0-9][A-Za-z0-9._-]*")
+                && !value.toLowerCase(java.util.Locale.ROOT).startsWith("latest");
     }
 
     private static void validateDependencyCatalogPath(String value) {
