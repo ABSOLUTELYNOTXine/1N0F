@@ -185,7 +185,7 @@ final class SynchedEntityDataBuilderForgeRule {
                     || current.arguments().size() != 2) {
                 return null;
             }
-            calls.add(0, current);
+            calls.add(current);
 
             ASTNode parent = current.getParent();
             if (parent instanceof MethodInvocation outer && outer.getExpression() == current) {
