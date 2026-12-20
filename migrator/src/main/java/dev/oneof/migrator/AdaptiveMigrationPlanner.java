@@ -99,9 +99,6 @@ final class AdaptiveMigrationPlanner {
         private static final TrainingSummary SUMMARY = NETWORK.summary();
     }
 
-    private final Network network = Shared.NETWORK;
-    private final TrainingSummary training = Shared.SUMMARY;
-
     Plan plan(
             ProjectSnapshot snapshot,
             ProjectLayoutSelector.Selection selection,
@@ -110,7 +107,7 @@ final class AdaptiveMigrationPlanner {
             DataComponentProjectLinkRule.Analysis componentAnalysis
     ) throws IOException {
         float[] features = features(snapshot, selection, profile, buildPlan, componentAnalysis);
-        double[] probabilities = network.predict(features);
+        double[] probabilities = Shared.NETWORK.predict(features);
         boolean[] evidence = evidence(features);
         List<Score> priorities = new ArrayList<>();
         for (Strategy strategy : Strategy.values()) {
@@ -120,11 +117,11 @@ final class AdaptiveMigrationPlanner {
         }
         priorities.sort(Comparator.comparingDouble(Score::confidence).reversed()
                 .thenComparing(score -> score.strategy().ordinal()));
-        return new Plan(priorities, workerCount(), features, training);
+        return new Plan(priorities, workerCount(), features, Shared.SUMMARY);
     }
 
     TrainingSummary trainingSummary() {
-        return training;
+        return Shared.SUMMARY;
     }
 
     static int workerCount() {
@@ -378,7 +375,8 @@ final class AdaptiveMigrationPlanner {
                 sample(new int[]{2, 7, 18, 19, 20, 21, 22, 51, 52, 53}, Strategy.MANUAL_REVIEW),
                 sample(new int[]{0, 1, 2, 4, 6, 8, 10, 11, 13, 14, 16, 30, 42, 43, 45, 48}, Strategy.PROJECT_LAYOUT, Strategy.DIRECT_AST_RULES, Strategy.NETWORK_ADAPTERS, Strategy.EVENT_BUS_ADAPTERS, Strategy.WORLDGEN_ADAPTERS, Strategy.MIXIN_VALIDATION, Strategy.TARGET_BUILD_VERIFICATION, Strategy.MANUAL_REVIEW),
                 sample(new int[]{2, 8, 9, 23, 29, 31, 40, 41}, Strategy.DIRECT_AST_RULES, Strategy.REGISTRY_ADAPTERS, Strategy.DATA_COMPONENT_ADAPTERS, Strategy.TARGET_BUILD_VERIFICATION),
-                sample(new int[]{2, 3, 6, 8, 10, 13, 14, 18, 20, 22, 30, 42, 45, 50}, Strategy.PROJECT_LAYOUT, Strategy.NETWORK_ADAPTERS, Strategy.DEPENDENCY_MAPPING, Strategy.RESOURCE_SCHEMA, Strategy.WORLDGEN_ADAPTERS, Strategy.MANUAL_REVIEW)
+                sample(new int[]{2, 3, 6, 8, 10, 13, 14, 18, 20, 22, 30, 42, 45, 50}, Strategy.PROJECT_LAYOUT, Strategy.NETWORK_ADAPTERS, Strategy.DEPENDENCY_MAPPING, Strategy.RESOURCE_SCHEMA, Strategy.WORLDGEN_ADAPTERS, Strategy.MANUAL_REVIEW),
+                sample(new int[]{0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 23, 25, 26, 27, 28, 29, 30, 31, 40, 41, 42, 43, 45, 47, 48}, Strategy.PROJECT_LAYOUT, Strategy.DIRECT_AST_RULES, Strategy.REGISTRY_ADAPTERS, Strategy.DATA_COMPONENT_ADAPTERS, Strategy.NETWORK_ADAPTERS, Strategy.EVENT_BUS_ADAPTERS, Strategy.DEPENDENCY_MAPPING, Strategy.RESOURCE_SCHEMA, Strategy.WORLDGEN_ADAPTERS, Strategy.MIXIN_VALIDATION, Strategy.TARGET_BUILD_VERIFICATION, Strategy.MANUAL_REVIEW)
         );
     }
 

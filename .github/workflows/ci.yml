@@ -199,7 +199,6 @@ jobs:
 
       - name: Compile generated Subterrous Java sources against Forge 1.20.1
         id: generated-subterrous-compile
-        continue-on-error: true
         shell: pwsh
         run: |
           $workspace = (Get-Location).Path
