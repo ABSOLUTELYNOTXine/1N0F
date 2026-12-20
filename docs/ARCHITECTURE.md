@@ -86,6 +86,10 @@ The neural output ranks candidate work only when corresponding evidence exists. 
 
 Project Java AST transformations run concurrently in a fixed worker pool. By default the pool may use all detected logical processors; the oneof.cpu.workers system property or ONEOF_CPU_WORKERS environment variable can cap it. Each task owns one selected source file and writes only its corresponding staged output. Planning/scanning and Gradle's own build parallelism remain separate controls. A later training phase must learn from recorded BUILT/RUNTIME_CHECKED/PARITY_VALIDATED outcomes, not from an assumed-success TRANSFORMED copy.
 
+## ForgeGradle Curse Maven dependency notation
+
+Profile-approved target artifacts in the `curse.maven` group are emitted through ForgeGradle `fg.deobf("group:artifact:version")`; other fixed target Maven coordinates retain ordinary Gradle notation. The source-to-target coordinate still requires an exact profile mapping, fixed versions, and an explicitly approved HTTPS repository. This prevents a source Curse Maven file ID from being copied into a different Minecraft target unchanged.
+
 ## Target build model
 A profile may declare a ForgeBuildProfile with an exact Gradle wrapper version, ForgeGradle plugin selector, Forge version, mappings, Minecraft/Forge/loader ranges, mod version override, explicitly approved dependencies, and exact `metadataPropertyPaths`. ForgeBuildGenerator reads selected source NeoForge metadata plus selected source Gradle properties and only the extra property paths explicitly whitelisted by the profile. This allows a paired reference workspace to expose truly shared metadata without implicitly trusting every reference file. Conflicting values for the same property produce a blocker and suppress build generation. The generator resolves declared placeholders and emits a new Forge settings.gradle, build.gradle, gradle.properties, wrapper, and META-INF/mods.toml. It does not copy an existing target build file as the generated build.
 

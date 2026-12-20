@@ -207,8 +207,8 @@ public final class ForgeBuildGenerator {
                         + "                }")
                 .collect(java.util.stream.Collectors.joining("\n"));
         String dependencyLines = plan.approvedDependencies().stream()
-                .map(dependency -> "    " + dependency.configuration() + " \""
-                        + dependency.groupId() + ":" + dependency.artifactId() + ":" + dependency.version() + "\"")
+                .map(dependency -> "    " + dependency.configuration() + " "
+                        + targetDependencyNotation(dependency))
                 .collect(java.util.stream.Collectors.joining("\n"));
         String extraRepositories = plan.approvedDependencies().stream()
                 .map(ForgeDependency::repositoryUrl)
@@ -1011,6 +1011,14 @@ public final class ForgeBuildGenerator {
         content.append("mapping_channel=").append(build.mappingChannel()).append('\n');
         content.append("mapping_version=").append(build.mappingVersion()).append('\n');
         return content.toString();
+    }
+
+    private static String targetDependencyNotation(ForgeDependency dependency) {
+        String coordinate = dependency.groupId() + ":" + dependency.artifactId() + ":" + dependency.version();
+        String quoted = "\"" + coordinate + "\"";
+        return dependency.groupId().equals("curse.maven")
+                ? "fg.deobf(" + quoted + ")"
+                : quoted;
     }
 
     private static String buildFile(

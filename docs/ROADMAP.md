@@ -102,6 +102,12 @@
 - [x] Convert the unused STBetaGui DeltaTracker parameter to legacy partialTick float
 - [ ] Build and runtime-check the ledger screen and GUI helper on Forge 1.20.1
 
+## 0.7.3 ForgeGradle external dependencies
+
+- [x] Generate exact profile-approved Curse Maven coordinates through ForgeGradle fg.deobf
+- [x] Pin the Subterrous JEI target dependency to a Minecraft 1.20.1 Forge artifact, not the source 1.21.1 file ID
+- [ ] Verify JEI 1.20.1 API compatibility of the migrated plugin source
+
 ## 0.6 Adaptive planning and execution
 
 - [x] Fixed 128-feature project representation and evidence-gated strategy ranking

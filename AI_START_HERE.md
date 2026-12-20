@@ -71,6 +71,8 @@ The exact Forge patch is selected per project profile. Do not invent version com
 
 54. GUI compatibility covers only the exact `StyledEditBox` two-texture `WidgetSprites` field/use and the `STBetaGui.render` unused `DeltaTracker` parameter. Widget texture selection is based on focus state, not active state. A used DeltaTracker is never replaced by a placeholder.
 
+55. Exact target dependencies whose Maven group is `curse.maven` are generated as ForgeGradle `fg.deobf(...)` notation, not plain Maven coordinates. They still require exact source and target file IDs, an explicit target configuration, and an approved repository URL. Never copy a source Curse Maven file ID across Minecraft versions.
+
 ## Current implementation map
 
 - core: shared models and profile loading

@@ -276,6 +276,51 @@ class ProjectMigrationServiceTest {
     }
 
     @Test
+    void mapsCurseMavenDependenciesToForgeDeobfuscatedTargetArtifacts() throws Exception {
+        Path source = createMixedLoaderProject();
+        Path commonBuild = source.resolve("common/build.gradle");
+        Files.writeString(commonBuild, Files.readString(commonBuild)
+                + "\\ndependencies { compileOnlyApi('curse.maven:jei-238222:7420587') }\\n");
+
+        DependencyMapping mapping = new DependencyMapping(
+                "curse.maven",
+                "jei-238222",
+                "7420587",
+                "curse.maven",
+                "jei-238222",
+                "7391695",
+                "compileOnly",
+                "https://cursemaven.com",
+                "JEI 1.20.1 Forge 15.20.0.129 target artifact."
+        );
+        MigrationProfile profile = multiModuleForgeProfile(
+                List.of("gradle.properties"), List.of(), List.of(mapping));
+        ProjectMigrationService service = new ProjectMigrationService();
+
+        var plan = service.plan(source, profile);
+        assertFalse(plan.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_DEPENDENCY_REQUIRES_TARGET_MAPPING")
+                        && item.symbol().contains("curse.maven:jei-238222:7420587")));
+        assertTrue(plan.approvedDependencies().stream().anyMatch(dependency ->
+                dependency.groupId().equals("curse.maven")
+                        && dependency.artifactId().equals("jei-238222")
+                        && dependency.version().equals("7391695")
+                        && dependency.configuration().equals("compileOnly")));
+
+        Path output = temporaryDirectory.resolve("cursemaven-target-output");
+        service.migrate(source, output, profile, true);
+
+        String build = Files.readString(output.resolve("build.gradle"));
+        assertTrue(build.contains("compileOnly fg.deobf(\"curse.maven:jei-238222:7391695\")"), build);
+        assertTrue(build.contains("https://cursemaven.com"), build);
+        assertFalse(build.contains("7420587"), build);
+
+        String dependencyReport = Files.readString(output.resolve("1N0F-DEPENDENCIES.md"));
+        assertTrue(dependencyReport.contains(
+                "curse.maven:jei-238222:7420587 -> curse.maven:jei-238222:7391695 [PROFILE_MAPPING]"));
+    }
+
+    @Test
     void mapsAnExactExternalModIdAndVersionRangeIntoForgeModsToml() throws Exception {
         Path source = createMixedLoaderProject();
         ModDependencyMapping mapping = new ModDependencyMapping(
