@@ -45,6 +45,26 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void targetLanguageCheckAcceptsCompatibleSyntaxAndRejectsJava21PatternSwitchForJava17() {
+        String source = """
+                package example;
+                final class Example {
+                    static String describe(Object value) {
+                        return switch (value) {
+                            case String text -> text;
+                            default -> "other";
+                        };
+                    }
+                }
+                """;
+        JavaAstTransformer transformer = new JavaAstTransformer();
+
+        assertTrue(transformer.targetLanguageLevelErrors(source, 21).isEmpty());
+        assertTrue(transformer.targetLanguageLevelErrors(source, 17).stream()
+                .anyMatch(error -> error.contains("Line ")));
+    }
+
+    @Test
     void blocksUnmappedNeoForgeImportsWithoutChangingSource() {
         MigrationProfile profile = new MigrationProfile(
                 "test",

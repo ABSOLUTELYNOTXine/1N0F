@@ -37,7 +37,7 @@ public final class JavaAstTransformer {
         parser.setKind(ASTParser.K_COMPILATION_UNIT);
         parser.setSource(source.toCharArray());
         Map<String, String> compilerOptions = JavaCore.getOptions();
-        JavaCore.setComplianceOptions(JavaCore.VERSION_21, compilerOptions);
+        JavaCore.setComplianceOptions(Integer.toString(profile.javaSource()), compilerOptions);
         parser.setCompilerOptions(compilerOptions);
 
         CompilationUnit unit = (CompilationUnit) parser.createAST(null);
@@ -162,6 +162,24 @@ public final class JavaAstTransformer {
                     List.of("AST rewrite failed: " + exception.getMessage())
             );
         }
+    }
+
+    public List<String> targetLanguageLevelErrors(String source, int javaLevel) {
+        ASTParser parser = ASTParser.newParser(AST.getJLSLatest());
+        parser.setKind(ASTParser.K_COMPILATION_UNIT);
+        parser.setSource(source.toCharArray());
+        Map<String, String> compilerOptions = JavaCore.getOptions();
+        JavaCore.setComplianceOptions(Integer.toString(javaLevel), compilerOptions);
+        parser.setCompilerOptions(compilerOptions);
+
+        CompilationUnit unit = (CompilationUnit) parser.createAST(null);
+        List<String> errors = new ArrayList<>();
+        for (IProblem problem : unit.getProblems()) {
+            if (problem.isError()) {
+                errors.add("Line " + problem.getSourceLineNumber() + ": " + problem.getMessage());
+            }
+        }
+        return List.copyOf(errors);
     }
 
     private static void rewriteAnnotationName(

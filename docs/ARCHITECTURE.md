@@ -23,6 +23,8 @@ Module discovery is conservative: nearest Gradle build file and conventional sou
 ## Java transformation
 Eclipse JDT parses Java source into a compilation unit. ASTRewrite edits exact import declarations and corresponding unambiguous type/annotation references. It does not replace strings, comments, method bodies, or similarly named symbols globally.
 
+The transformer parses source using the profile's declared source Java level and performs a second syntax check using the target Java level. Syntax unavailable at the target level is a blocker tied to the source file and line. This is a syntax compatibility check, not a source downleveling transformation.
+
 The first profile only contains a small set of exact NeoForge/Forge import mappings. It does not transform Data Components, payload protocols, Gradle plugins, world generation, rendering APIs, mixins, access transformers, or arbitrary code.
 
 ## Migration output

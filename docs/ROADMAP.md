@@ -21,7 +21,7 @@
 - [ ] Dependency graph with source/target coordinates
 - [ ] ForgeGradle and ModDevGradle profile rules
 - [ ] mods.toml and manifest transformation
-- [ ] Java language-level compatibility analysis
+- [x] Java source syntax compatibility analysis against the target language level
 
 ## 0.3 Minecraft API rules
 

@@ -56,16 +56,6 @@ public final class ProjectMigrationService {
         int candidateFiles = 0;
         int knownMappings = 0;
 
-        if (profile.javaTarget() < profile.javaSource()) {
-            findings.add(new MigrationFinding(
-                    MigrationFinding.Severity.WARNING,
-                    "JAVA_LANGUAGE_LEVEL_REVIEW",
-                    "The target Java level is lower. Source syntax is not automatically downleveled by this release.",
-                    "",
-                    profile.javaSource() + " -> " + profile.javaTarget()
-            ));
-        }
-
         for (ProjectFile file : snapshot.files()) {
             Path filePath = snapshot.root().resolve(file.relativePath());
             if (file.kind() == FileKind.JAVA) {
@@ -79,6 +69,16 @@ public final class ProjectMigrationService {
                             file.relativePath(),
                             ""
                     )));
+                }
+                if (result.parseErrors().isEmpty()) {
+                    transformer.targetLanguageLevelErrors(source, profile.javaTarget()).forEach(error ->
+                            findings.add(new MigrationFinding(
+                                    MigrationFinding.Severity.BLOCKER,
+                                    "JAVA_TARGET_LANGUAGE_LEVEL",
+                                    "Source syntax is not supported by target Java " + profile.javaTarget() + ": " + error,
+                                    file.relativePath(),
+                                    profile.javaSource() + " -> " + profile.javaTarget()
+                            )));
                 }
                 if (!result.unresolvedImports().isEmpty()) {
                     result.unresolvedImports().forEach(symbol -> findings.add(new MigrationFinding(

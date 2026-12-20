@@ -3,6 +3,7 @@ package dev.oneof.migrator;
 import dev.oneof.core.model.EnvironmentDescriptor;
 import dev.oneof.core.model.ManualGate;
 import dev.oneof.core.model.MigrationProfile;
+import dev.oneof.core.model.MigrationFinding;
 import dev.oneof.core.model.SymbolMapping;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -73,6 +74,40 @@ class ProjectMigrationServiceTest {
         assertEquals(original, Files.readString(javaFile));
         assertEquals(1, result.transformations().size());
         assertTrue(Files.exists(output.resolve("1N0F-MIGRATION-REPORT.md")));
+    }
+
+    @Test
+    void strictModeBlocksJavaSyntaxThatTargetRuntimeCannotCompile() throws Exception {
+        Path source = temporaryDirectory.resolve("java21-source");
+        Path javaFile = source.resolve("src/main/java/example/PatternSwitch.java");
+        Files.createDirectories(javaFile.getParent());
+        Files.writeString(javaFile, """
+                package example;
+                final class PatternSwitch {
+                    static String describe(Object value) {
+                        return switch (value) {
+                            case String text -> text;
+                            default -> "other";
+                        };
+                    }
+                }
+                """);
+
+        ProjectMigrationService service = new ProjectMigrationService();
+        var plan = service.plan(source, profile());
+
+        var finding = plan.findings().stream()
+                .filter(item -> item.code().equals("JAVA_TARGET_LANGUAGE_LEVEL"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(MigrationFinding.Severity.BLOCKER, finding.severity());
+        assertTrue(finding.relativePath().endsWith("PatternSwitch.java"));
+        assertTrue(finding.message().contains("Line "));
+
+        Path output = temporaryDirectory.resolve("java21-output");
+        assertThrows(MigrationBlockedException.class, () ->
+                service.migrate(source, output, profile(), false));
+        assertFalse(Files.exists(output));
     }
 
     @Test
