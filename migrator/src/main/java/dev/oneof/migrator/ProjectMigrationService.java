@@ -474,7 +474,7 @@ public final class ProjectMigrationService {
 
     private static boolean hasAppliedMapping(List<TransformationRecord> transformations, String mappingPrefix) {
         return transformations.stream()
-                .flatMap(record -> record.appliedMappings().stream())
+                .flatMap(record -> record.mappings().stream())
                 .anyMatch(mapping -> mapping.startsWith(mappingPrefix));
     }
 
