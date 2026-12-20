@@ -3270,19 +3270,6 @@ class JavaAstTransformerTest {
         );
     }
 
-    private static MigrationProfile java21To17Profile() {
-        return new MigrationProfile(
-                "test-profile",
-                "Test profile",
-                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
-                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
-                21,
-                17,
-                List.of(),
-                List.of()
-        );
-    }
-
     private static MigrationProfile targetTypeMappingProfile() {
         return new MigrationProfile(
                 "verified-target-type-mappings",
