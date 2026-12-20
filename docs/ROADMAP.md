@@ -26,7 +26,8 @@
 - [x] Profile-driven ForgeGradle project skeleton generation and wrapper provisioning
 - [x] Basic NeoForge mod metadata to Forge mods.toml generation
 - [x] Target ForgeGradle configuration check through the generated wrapper (`help` on the pinned Windows reference case); target compilation remains separate
-- [ ] Full NeoForge dependency graph conversion, optional external-mod dependencies and source-to-target artifact coverage
+- [x] Exact profile-driven external NeoForge mod ID/version-range mappings into Forge `mods.toml`
+- [ ] Full NeoForge dependency graph conversion, external mod artifact availability, optional dependency coverage and source-to-target artifact resolution
 - [x] Java source syntax compatibility analysis against the target language level
 
 ## 0.3 Minecraft API rules
