@@ -117,6 +117,7 @@
 
 ## 0.7.3 ForgeGradle external dependencies
 
+- [x] Exact 1.21.1 NeoForge `BlockSource` to Forge 1.20.1 `net.minecraft.core.BlockSource` package mapping
 - [x] Generate exact profile-approved Curse Maven coordinates through ForgeGradle fg.deobf
 - [x] Pin the Subterrous JEI target dependency to a Minecraft 1.20.1 Forge artifact, not the source 1.21.1 file ID
 - [ ] Verify JEI 1.20.1 API compatibility of the migrated plugin source
