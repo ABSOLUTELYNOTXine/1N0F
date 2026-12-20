@@ -879,13 +879,13 @@ class JavaAstTransformerTest {
 
                 final class Example {
                     static final DeferredRegister<Block> BLOCKS =
-        assertTrue(result.source().contains("DeferredRegister.create(Registries.BLOCK, \"example\")"));
+                            DeferredRegister.create(Registries.BLOCK, "example");
                 }
                 """;
 
         var result = new JavaAstTransformer().transform(source, profile);
 
-        assertTrue(result.source().contains("DeferredRegister.create(Registries.BLOCK, \\"example\\")"));
+        assertTrue(result.source().contains("DeferredRegister.create(Registries.BLOCK, \"example\")"));
         assertTrue(!result.source().contains("ForgeRegistries."));
         assertTrue(result.appliedMappings().stream()
                 .noneMatch(mapping -> mapping.contains("MC1211_FORGE1201_DEFERRED_REGISTER_BUILTIN_REGISTRY")));
