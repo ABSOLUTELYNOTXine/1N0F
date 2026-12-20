@@ -40,6 +40,11 @@ public final class ForgeBuildGenerator {
                     + "\\s*,\\s*name\\s*:\\s*['\\\"]([^'\\\"]+)['\\\"]"
                     + "\\s*,\\s*version\\s*:\\s*['\\\"]([^'\\\"]+)['\\\"]"
     );
+    private static final Pattern CATALOG_DEPENDENCY = Pattern.compile(
+            "\\b(implementation|api|compileOnlyApi|compileOnly|runtimeOnly|annotationProcessor|"
+                    + "modImplementation|modCompileOnly|modApi|testImplementation)\\s*\\(?\\s*"
+                    + "(?:rootProject\\.)?libs\\.([A-Za-z0-9_.-]+)"
+    );
 
     public BuildPlan plan(
             ProjectSnapshot snapshot,
@@ -411,6 +416,7 @@ public final class ForgeBuildGenerator {
         Set<String> allowed = new LinkedHashSet<>();
         build.dependencies().forEach(dependency -> allowed.add(dependency.groupId() + ":"
                 + dependency.artifactId() + ":" + dependency.version()));
+        VersionCatalogModel catalogs = readVersionCatalogs(snapshot, selection, build, findings);
 
         for (ProjectLayoutSelector.SelectedFile selected : selection.files()) {
             ProjectFile file = selected.sourceFile();
@@ -422,7 +428,8 @@ public final class ForgeBuildGenerator {
             for (String line : content.split("\\R")) {
                 collectQuotedDependencies(line, file.relativePath(), allowed, found, findings);
                 collectNamedDependency(line, file.relativePath(), allowed, found, findings);
-                if (isDependencyDeclaration(line) && !containsRecognizedCoordinate(line)) {
+                collectCatalogDependencies(line, file.relativePath(), catalogs, allowed, found, findings);
+                if (isDependencyDeclaration(line) && !containsRecognizedDependency(line)) {
                     findings.add(finding(
                             MigrationFinding.Severity.BLOCKER,
                             "SOURCE_DEPENDENCY_DECLARATION_REQUIRES_REVIEW",
@@ -434,6 +441,278 @@ public final class ForgeBuildGenerator {
             }
         }
         return List.copyOf(found.values());
+    }
+
+    private static VersionCatalogModel readVersionCatalogs(
+            ProjectSnapshot snapshot,
+            ProjectLayoutSelector.Selection selection,
+            ForgeBuildProfile build,
+            List<MigrationFinding> findings
+    ) throws IOException {
+        VersionCatalogModel model = new VersionCatalogModel();
+        Map<String, ProjectFile> files = new LinkedHashMap<>();
+        snapshot.files().forEach(file -> files.put(file.relativePath(), file));
+        Set<String> paths = new LinkedHashSet<>();
+
+        for (ModuleModel module : selection.sourceModules()) {
+            String root = module.relativeRoot() == null || module.relativeRoot().equals(".")
+                    ? "" : module.relativeRoot().replace('\\', '/');
+            String candidate = root.isBlank()
+                    ? "gradle/libs.versions.toml" : root + "/gradle/libs.versions.toml";
+            if (files.containsKey(candidate)) {
+                paths.add(candidate);
+            }
+        }
+        paths.addAll(build.dependencyCatalogPaths());
+
+        for (String catalogPath : paths) {
+            ProjectFile file = files.get(catalogPath);
+            Path absolute = snapshot.root().resolve(catalogPath).normalize();
+            if (file == null || file.kind() != FileKind.TOML
+                    || isBuildLogicInput(snapshot, catalogPath)
+                    || !absolute.startsWith(snapshot.root())
+                    || !Files.isRegularFile(absolute, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                findings.add(finding(
+                        MigrationFinding.Severity.BLOCKER,
+                        "SOURCE_VERSION_CATALOG_INPUT_INVALID",
+                        "A selected Gradle version catalog is missing, outside the project, or is not a regular TOML file.",
+                        catalogPath,
+                        "gradle/libs.versions.toml"
+                ));
+                model.invalidCatalogPaths.add(catalogPath);
+                continue;
+            }
+
+            TomlParseResult parsed = Toml.parse(absolute);
+            if (parsed.hasErrors()) {
+                findings.add(finding(
+                        MigrationFinding.Severity.BLOCKER,
+                        "SOURCE_VERSION_CATALOG_PARSE_ERROR",
+                        "The selected Gradle version catalog contains TOML errors and cannot be used to resolve dependency aliases: "
+                                + parsed.errors().stream().map(Object::toString).limit(4).toList(),
+                        catalogPath,
+                        "gradle/libs.versions.toml"
+                ));
+                model.invalidCatalogPaths.add(catalogPath);
+                continue;
+            }
+
+            TomlTable versions = parsed.getTable("versions");
+            TomlTable libraries = parsed.getTable("libraries");
+            TomlTable bundles = parsed.getTable("bundles");
+            if (libraries != null) {
+                for (String alias : libraries.keySet()) {
+                    String normalizedAlias = normalizeCatalogAlias(alias);
+                    CatalogLibrary library = readCatalogLibrary(alias, libraries, versions);
+                    CatalogLibrary previous = model.libraries.putIfAbsent(normalizedAlias, library);
+                    if (previous != null && !previous.equals(library)) {
+                        model.ambiguousLibraries.add(normalizedAlias);
+                    }
+                }
+            }
+            if (bundles != null) {
+                for (String alias : bundles.keySet()) {
+                    String normalizedAlias = normalizeCatalogAlias(alias);
+                    List<String> members = new ArrayList<>();
+                    TomlArray values = bundles.getArray(alias);
+                    if (values != null) {
+                        for (int index = 0; index < values.size(); index++) {
+                            String member = values.getString(index);
+                            if (member != null && !member.isBlank()) {
+                                members.add(normalizeCatalogAlias(member));
+                            }
+                        }
+                    }
+                    List<String> previous = model.bundles.putIfAbsent(normalizedAlias, List.copyOf(members));
+                    if (previous != null && !previous.equals(members)) {
+                        model.ambiguousBundles.add(normalizedAlias);
+                    }
+                }
+            }
+        }
+        return model;
+    }
+
+    private static CatalogLibrary readCatalogLibrary(
+            String alias,
+            TomlTable libraries,
+            TomlTable versions
+    ) {
+        if (libraries.isString(alias)) {
+            return catalogLibraryFromCoordinate(
+                    libraries.getString(alias), "catalog shorthand has no exact version");
+        }
+        TomlTable entry = libraries.getTable(alias);
+        if (entry == null) {
+            return new CatalogLibrary("", "catalog entry is not a string or library table");
+        }
+
+        String module = firstNonBlank(entry.getString("module"));
+        String group = firstNonBlank(entry.getString("group"));
+        String artifact = firstNonBlank(entry.getString("name"));
+        if (module == null && group != null && artifact != null) {
+            module = group + ":" + artifact;
+        }
+        if (module == null) {
+            return new CatalogLibrary("", "catalog entry has no module or group/name coordinate");
+        }
+        String[] parts = module.split(":", -1);
+        if (parts.length != 2 || parts[0].isBlank() || parts[1].isBlank()) {
+            return new CatalogLibrary("", "catalog module must contain exactly group:artifact");
+        }
+
+        String version = null;
+        if (entry.isString("version")) {
+            version = entry.getString("version");
+        }
+        if (version == null) {
+            String versionRef = entry.getString("version.ref");
+            if (versionRef != null && versions != null) {
+                version = exactVersionValue(versions, versionRef);
+                if (version == null) {
+                    return new CatalogLibrary("", "version.ref does not resolve to an exact version");
+                }
+            }
+        }
+        if (version == null) {
+            TomlTable versionTable = entry.getTable("version");
+            if (versionTable != null) {
+                version = firstNonBlank(
+                        versionTable.getString("strictly"),
+                        versionTable.getString("require")
+                );
+                if (version == null) {
+                    return new CatalogLibrary("", "version constraint is not an exact strictly/require value");
+                }
+            }
+        }
+        if (!isExactCatalogVersion(version)) {
+            return new CatalogLibrary("", "catalog version is missing or is dynamic/ranged");
+        }
+        return new CatalogLibrary(parts[0] + ":" + parts[1] + ":" + version, "");
+    }
+
+    private static String exactVersionValue(TomlTable versions, String alias) {
+        if (versions.isString(alias)) {
+            String value = versions.getString(alias);
+            return isExactCatalogVersion(value) ? value : null;
+        }
+        TomlTable version = versions.getTable(alias);
+        if (version == null) {
+            return null;
+        }
+        String value = firstNonBlank(version.getString("strictly"), version.getString("require"));
+        return isExactCatalogVersion(value) ? value : null;
+    }
+
+    private static CatalogLibrary catalogLibraryFromCoordinate(String coordinate, String missingReason) {
+        if (coordinate == null) {
+            return new CatalogLibrary("", missingReason);
+        }
+        String[] parts = coordinate.strip().split(":", -1);
+        if (parts.length != 3 || parts[0].isBlank() || parts[1].isBlank()
+                || !isExactCatalogVersion(parts[2])) {
+            return new CatalogLibrary("", "catalog shorthand must be an exact group:artifact:version coordinate");
+        }
+        return new CatalogLibrary(String.join(":", parts), "");
+    }
+
+    private static boolean isExactCatalogVersion(String version) {
+        return version != null && version.matches("[A-Za-z0-9][A-Za-z0-9._-]*")
+                && !version.toLowerCase(java.util.Locale.ROOT).startsWith("latest");
+    }
+
+    private static void collectCatalogDependencies(
+            String line,
+            String sourcePath,
+            VersionCatalogModel catalogs,
+            Set<String> allowed,
+            Map<String, SourceDependency> found,
+            List<MigrationFinding> findings
+    ) {
+        Matcher matcher = CATALOG_DEPENDENCY.matcher(line);
+        while (matcher.find()) {
+            String configuration = matcher.group(1);
+            String accessor = matcher.group(2);
+            if (accessor.startsWith("bundles.")) {
+                String bundleName = accessor.substring("bundles.".length());
+                String bundleAlias = normalizeCatalogAlias(bundleName);
+                if (catalogs.ambiguousBundles.contains(bundleAlias)) {
+                    findings.add(finding(
+                            MigrationFinding.Severity.BLOCKER,
+                            "SOURCE_VERSION_CATALOG_BUNDLE_AMBIGUOUS",
+                            "More than one selected version catalog declares this bundle accessor differently.",
+                            sourcePath,
+                            "libs.bundles." + bundleName
+                    ));
+                    continue;
+                }
+                List<String> members = catalogs.bundles.get(bundleAlias);
+                if (members == null || members.isEmpty()) {
+                    findings.add(finding(
+                            MigrationFinding.Severity.BLOCKER,
+                            "SOURCE_VERSION_CATALOG_BUNDLE_UNRESOLVED",
+                            "The Gradle bundle accessor does not resolve to a bundle in the selected version catalogs.",
+                            sourcePath,
+                            "libs.bundles." + bundleName
+                    ));
+                    continue;
+                }
+                for (String member : members) {
+                    addCatalogLibraryDependency(configuration, member, "libs.bundles." + bundleName,
+                            sourcePath, catalogs, allowed, found, findings);
+                }
+            } else {
+                addCatalogLibraryDependency(configuration, normalizeCatalogAlias(accessor),
+                        "libs." + accessor, sourcePath, catalogs, allowed, found, findings);
+            }
+        }
+    }
+
+    private static void addCatalogLibraryDependency(
+            String configuration,
+            String alias,
+            String sourceReference,
+            String sourcePath,
+            VersionCatalogModel catalogs,
+            Set<String> allowed,
+            Map<String, SourceDependency> found,
+            List<MigrationFinding> findings
+    ) {
+        if (catalogs.ambiguousLibraries.contains(alias)) {
+            findings.add(finding(
+                    MigrationFinding.Severity.BLOCKER,
+                    "SOURCE_VERSION_CATALOG_ALIAS_AMBIGUOUS",
+                    "More than one selected version catalog declares this library accessor differently.",
+                    sourcePath,
+                    sourceReference
+            ));
+            return;
+        }
+        CatalogLibrary library = catalogs.libraries.get(alias);
+        if (library == null || !library.problem().isBlank()) {
+            findings.add(finding(
+                    MigrationFinding.Severity.BLOCKER,
+                    "SOURCE_VERSION_CATALOG_ALIAS_UNRESOLVED",
+                    library == null
+                            ? "The Gradle library accessor does not resolve to a selected version catalog entry."
+                            : "The Gradle library accessor does not resolve to a fixed Maven coordinate: " + library.problem(),
+                    sourcePath,
+                    sourceReference
+            ));
+            return;
+        }
+        String[] coordinate = library.coordinate().split(":", -1);
+        addSourceDependency(configuration, coordinate[0], coordinate[1], coordinate[2],
+                sourcePath + " via " + sourceReference, allowed, found, findings);
+    }
+
+    private static String normalizeCatalogAlias(String alias) {
+        return alias.replaceAll("[-_.]+", ".");
+    }
+
+    private static boolean containsRecognizedDependency(String line) {
+        return containsRecognizedCoordinate(line) || CATALOG_DEPENDENCY.matcher(line).find();
     }
 
     private static void collectQuotedDependencies(
@@ -798,5 +1077,16 @@ public final class ForgeBuildGenerator {
     }
 
     public record SourceDependency(String configuration, String coordinate, String sourcePath) {
+    }
+
+    private record CatalogLibrary(String coordinate, String problem) {
+    }
+
+    private static final class VersionCatalogModel {
+        private final Map<String, CatalogLibrary> libraries = new LinkedHashMap<>();
+        private final Map<String, List<String>> bundles = new LinkedHashMap<>();
+        private final Set<String> ambiguousLibraries = new LinkedHashSet<>();
+        private final Set<String> ambiguousBundles = new LinkedHashSet<>();
+        private final Set<String> invalidCatalogPaths = new LinkedHashSet<>();
     }
 }
