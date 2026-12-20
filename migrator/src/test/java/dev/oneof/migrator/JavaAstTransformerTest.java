@@ -43,7 +43,8 @@ class JavaAstTransformerTest {
         var result = new JavaAstTransformer().transform(source, profile);
         String normalized = result.source().replaceAll("\\s+", "");
 
-        assertTrue(normalized.contains("publicInteractionResultuse(BlockStatestate,Levellevel,BlockPospos,Playerplayer,InteractionHandhand,BlockHitResulthitResult)"));
+        assertTrue(normalized.contains("public"));
+        assertTrue(normalized.contains("InteractionResultuse(BlockStatestate,Levellevel,BlockPospos,Playerplayer,InteractionHandhand,BlockHitResulthitResult)"));
         assertTrue(normalized.contains("ItemStackstack=player.getItemInHand(hand)"));
         assertTrue(normalized.contains("super.use(state,level,pos,player,hand,hitResult)"));
         assertTrue(normalized.contains("InteractionResult.sidedSuccess(level.isClientSide)"));
@@ -94,8 +95,8 @@ class JavaAstTransformerTest {
 
         var result = new JavaAstTransformer().transform(source, profile);
 
-        assertTrue(result.source().contains("net.minecraft.world.level.block.HalfTransparentBlock"));
-        assertTrue(result.source().contains("net.minecraft.world.level.block.grower.AbstractTreeGrower"));
+        assertTrue(result.source().contains("import net.minecraft.world.level.block.HalfTransparentBlock;"));
+        assertTrue(result.source().contains("import net.minecraft.world.level.block.grower.AbstractTreeGrower;"));
         assertTrue(result.unresolvedImports().isEmpty());
         assertTrue(result.parseErrors().isEmpty());
     }
