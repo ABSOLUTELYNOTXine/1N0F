@@ -122,6 +122,8 @@ public final class StudioApplication extends JFrame {
 
     private MigrationProfile profile;
     private JTable findingsTable;
+    private JPanel findingsPanel;
+    private JPanel downloadPanel;
     private Path selectedProject;
     private Path outputDirectory;
     private boolean busy;
