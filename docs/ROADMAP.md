@@ -18,6 +18,7 @@
 - [x] Gradle module loader-role detection from explicit plugin IDs
 - [x] Profile-driven source-module and source-set selection
 - [x] Collision-safe assembly of common plus selected loader source roots
+- [x] Preserve profile-declared schema-sensitive resource roots as manual inputs with strict-mode blockers
 - [ ] Gradle Tooling API project model
 - [ ] Dependency graph with source/target coordinates
 - [ ] ForgeGradle and ModDevGradle profile rules
@@ -61,8 +62,8 @@ A profile is release-ready only when its documented feature coverage is backed b
 ## Subterrous reference gate
 
 - [x] Document the pinned mixed source/target workspace and verified partial-build baseline
-- [ ] Recognize the actual source roots and exclude the Fabric adapter and existing Forge target
-- [ ] Assemble the target Forge source/resources with collision detection and provenance
+- [x] Recognize the actual source roots and exclude the Fabric adapter and existing Forge target
+- [x] Assemble selected Java/resource roots with collision detection, provenance, and manual handling of schema-sensitive resources
 - [ ] Generate the Forge 1.20.1 build model instead of copying the existing target build
 - [ ] Port the supported API and subsystem slices through tested rules
 - [ ] Build the generated output on Windows with Java 17 and Forge 47.4.28

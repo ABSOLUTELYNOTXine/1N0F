@@ -80,6 +80,7 @@ public final class ProfileLoader {
             throw new IllegalArgumentException("Source set names must be simple Gradle source-set identifiers");
         }
         layout.generatedResourceRoots().forEach(ProfileLoader::validateRelativeDirectory);
+        layout.manualResourcePaths().forEach(ProfileLoader::validateRelativeDirectory);
         validateRelativeDirectory(layout.javaDestination());
         validateRelativeDirectory(layout.resourceDestination());
     }

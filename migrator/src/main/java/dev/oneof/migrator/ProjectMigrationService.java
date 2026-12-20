@@ -406,11 +406,22 @@ public final class ProjectMigrationService {
     ) throws IOException {
         StringBuilder manifest = new StringBuilder();
         manifest.append("# 1N0F Source Manifest\n\n");
+        long targetJavaFiles = selection.files().stream()
+                .filter(ProjectLayoutSelector.SelectedFile::transformJava)
+                .count();
+        long manualInputFiles = selection.files().stream()
+                .filter(item -> item.outputPath().startsWith("1N0F-MANUAL-INPUTS/"))
+                .count();
+        long manualResourceFiles = selection.files().stream()
+                .filter(item -> item.outputPath().startsWith("1N0F-MANUAL-INPUTS/resources/"))
+                .count();
+        long targetResourceFiles = selection.files().size() - targetJavaFiles - manualInputFiles;
         manifest.append("- Scanned files: ").append(snapshot.files().size()).append('\n');
         manifest.append("- Selected files: ").append(selection.files().size()).append('\n');
-        manifest.append("- Selected Java files: ")
-                .append(selection.files().stream().filter(item -> item.transformJava()).count())
-                .append("\n\n");
+        manifest.append("- Target Java files: ").append(targetJavaFiles).append('\n');
+        manifest.append("- Target resource files: ").append(targetResourceFiles).append('\n');
+        manifest.append("- Manual input files: ").append(manualInputFiles).append('\n');
+        manifest.append("- Manual resource files: ").append(manualResourceFiles).append("\n\n");
         manifest.append("## Source modules\n\n");
         if (selection.sourceModules().isEmpty()) {
             manifest.append("- Single-project input\n");

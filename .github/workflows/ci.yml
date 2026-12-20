@@ -71,6 +71,9 @@ jobs:
             "1N0F-MANUAL-INPUTS/build/common/build.gradle",
             "1N0F-MANUAL-INPUTS/build/neoforge/build.gradle",
             "1N0F-MANUAL-INPUTS/metadata/neoforge/META-INF/neoforge.mods.toml",
+            "1N0F-MANUAL-INPUTS/resources/common/src/main/resources/data/minecraft/tags/damage_type/bypasses_armor.json",
+            "1N0F-MANUAL-INPUTS/resources/common/src/main/resources/META-INF/accesstransformer.cfg",
+            "1N0F-MANUAL-INPUTS/resources/common/src/main/resources/subterrous.mixins.json",
             "1N0F-SOURCE-MANIFEST.md",
             "1N0F-MIGRATION-REPORT.md"
           )
@@ -78,6 +81,10 @@ jobs:
             if (!(Test-Path (Join-Path $output $relative))) {
               throw "Required assembled file is missing: $relative"
             }
+          }
+
+          if (Test-Path (Join-Path $output "src/main/resources/data")) {
+            throw "Unvalidated data resources leaked into the target runtime resources."
           }
 
           $forbiddenFiles = @(
@@ -106,8 +113,22 @@ jobs:
             if (!$report.Contains($rule)) { throw "Subterrous migration did not apply expected rule: $rule" }
           }
 
+          if (!$report.Contains("RESOURCE_SCHEMA_MIGRATION_REQUIRED")) {
+            throw "Schema-sensitive resources were not reported as blockers."
+          }
+
           $finalHash = (Get-FileHash $originalFile -Algorithm SHA256).Hash
           if ($finalHash -ne $originalHash) { throw "The source project was modified during migration." }
+
+      - name: Publish Subterrous migration evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: subterrous-migration-evidence
+          path: |
+            build/integration/Subterrous-working-copy/1N0F-MIGRATION-REPORT.md
+            build/integration/Subterrous-working-copy/1N0F-SOURCE-MANIFEST.md
+          if-no-files-found: warn
 
       - name: Prepare portable folder
         shell: pwsh

@@ -70,7 +70,9 @@ class ProjectMigrationServiceTest {
                         List.of("main"),
                         List.of("src/main/generated", "src/generated/resources"),
                         "src/main/java",
-                        "src/main/resources"
+                        "src/main/resources",
+                        List.of("data", "META-INF/accesstransformer.cfg", "subterrous.mixins.json",
+                                "subterrous.neoforge.mixins.json")
                 )
         );
     }
@@ -105,6 +107,21 @@ class ProjectMigrationServiceTest {
         assertFalse(Files.exists(output.resolve("src/main/java/example/ForgeReferenceOnly.java")));
         assertTrue(Files.exists(output.resolve("src/main/resources/assets/example/models/block/stone.json")));
         assertTrue(Files.exists(output.resolve("src/main/resources/assets/example/blockstates/generated.json")));
+        assertFalse(Files.exists(output.resolve(
+                "src/main/resources/data/example/worldgen/configured_feature/test.json")));
+        assertFalse(Files.exists(output.resolve("src/main/resources/subterrous.mixins.json")));
+        assertTrue(Files.exists(output.resolve(
+                "1N0F-MANUAL-INPUTS/resources/common/src/main/resources/data/example/worldgen/configured_feature/test.json")));
+        assertTrue(Files.exists(output.resolve(
+                "1N0F-MANUAL-INPUTS/resources/common/src/main/resources/subterrous.mixins.json")));
+        assertTrue(Files.exists(output.resolve(
+                "1N0F-MANUAL-INPUTS/resources/common/src/main/resources/META-INF/accesstransformer.cfg")));
+        String manifest = Files.readString(output.resolve("1N0F-SOURCE-MANIFEST.md"));
+        assertTrue(manifest.contains("- Manual resource files: 3"));
+        var plan = new ProjectMigrationService().plan(source, multiModuleProfile());
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("RESOURCE_SCHEMA_MIGRATION_REQUIRED")
+                        && item.symbol().startsWith("data/")));
         assertTrue(Files.exists(output.resolve("1N0F-MANUAL-INPUTS/build/common/build.gradle")));
         assertTrue(Files.exists(output.resolve("1N0F-MANUAL-INPUTS/build/neoforge/build.gradle")));
         assertTrue(Files.exists(output.resolve(
@@ -201,6 +218,14 @@ class ProjectMigrationServiceTest {
         Files.createDirectories(generated.getParent());
         Files.writeString(resource, "{\"parent\":\"block/cube_all\"}");
         Files.writeString(generated, "{\"variants\":{}}");
+        Path dataResource = project.resolve("common/src/main/resources/data/example/worldgen/configured_feature/test.json");
+        Files.createDirectories(dataResource.getParent());
+        Files.writeString(dataResource, "{\"type\":\"example:ore\"}");
+        Path mixinConfig = project.resolve("common/src/main/resources/subterrous.mixins.json");
+        Files.writeString(mixinConfig, "{\"required\":true}");
+        Path accessTransformer = project.resolve("common/src/main/resources/META-INF/accesstransformer.cfg");
+        Files.createDirectories(accessTransformer.getParent());
+        Files.writeString(accessTransformer, "public net.minecraft.Example");
 
         Path metadata = project.resolve("neoforge/src/main/resources/META-INF/neoforge.mods.toml");
         Files.createDirectories(metadata.getParent());

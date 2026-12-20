@@ -34,6 +34,8 @@ The exact Forge patch is selected per project profile. Do not invent version com
 21. Before using Subterrous as a migration benchmark, read docs/REFERENCE_CASES.md. Subterrous-PORT is a mixed source/reference/target workspace and an explicitly partial port. Never scan or migrate its repository root as if it were a clean NeoForge source tree. Keep source roots, excluded loader modules and the existing Forge target source set distinct.
 22. The scanner classifies Gradle modules only from explicit loader plugin IDs. Unknown or conflicting markers remain UNKNOWN.
 23. Role-based project layouts select source modules, excluded loader modules, and reference target modules through the profile. Never copy a pre-existing target source set as source. Merge only declared source sets and generated resource roots, detect case-insensitive output collisions, preserve original build and loader metadata as manual inputs until transformed, and block unclassified source modules.
+24. Version-gated API rules must match the exact profile direction while accepting the profile's full versioned loader labels, not just shortened labels used in examples. Positive integration tests must prove that each supported rule actually appears in the generated migration report.
+25. Resources declared by `manualResourcePaths` must be preserved as manual inputs and block strict migration until target schema/loader-specific transformations exist. Never copy unvalidated data packs, mixin configurations, or access transformers into target runtime resources.
 
 ## Current implementation map
 

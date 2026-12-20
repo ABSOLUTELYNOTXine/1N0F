@@ -97,6 +97,12 @@
     "resourceDestination": "src/main/resources",
     "requiredSourceModuleRoles": [
       "NEOFORGE"
+    ],
+    "manualResourcePaths": [
+      "data",
+      "META-INF/accesstransformer.cfg",
+      "subterrous.mixins.json",
+      "subterrous.neoforge.mixins.json"
     ]
   }
 }

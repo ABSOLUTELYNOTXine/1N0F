@@ -167,6 +167,9 @@ public final class ProjectLayoutSelector {
                     ));
                     return manualInput(module, moduleRelative);
                 }
+                if (isManualResourcePath(relative, layout.manualResourcePaths())) {
+                    return preserveManualResource(module, moduleRelative, relative, findings);
+                }
                 return new Destination(join(layout.resourceDestination(), relative), false);
             }
         }
@@ -206,10 +209,11 @@ public final class ProjectLayoutSelector {
         for (String sourceSet : layout.sourceSets()) {
             String prefix = "src/" + sourceSet + "/resources/";
             if (moduleRelative.startsWith(prefix)) {
-                return new Destination(
-                        join(layout.resourceDestination(), moduleRelative.substring(prefix.length())),
-                        false
-                );
+                String relative = moduleRelative.substring(prefix.length());
+                if (isManualResourcePath(relative, layout.manualResourcePaths())) {
+                    return preserveManualResource(module, moduleRelative, relative, findings);
+                }
+                return new Destination(join(layout.resourceDestination(), relative), false);
             }
         }
 
@@ -232,6 +236,32 @@ public final class ProjectLayoutSelector {
                 module.role().name()
         ));
         return manualInput(module, moduleRelative);
+    }
+
+    private static boolean isManualResourcePath(String relativePath, List<String> configuredPaths) {
+        String candidate = relativePath.replace('\\', '/');
+        return configuredPaths.stream()
+                .map(value -> value.replace('\\', '/'))
+                .anyMatch(configured -> candidate.equals(configured) || candidate.startsWith(configured + "/"));
+    }
+
+    private static Destination preserveManualResource(
+            ModuleModel module,
+            String moduleRelative,
+            String resourceRelative,
+            List<MigrationFinding> findings
+    ) {
+        findings.add(finding(
+                MigrationFinding.Severity.BLOCKER,
+                "RESOURCE_SCHEMA_MIGRATION_REQUIRED",
+                "This resource is preserved in manual inputs because the target resource schema or loader integration has not been validated.",
+                moduleRelative,
+                resourceRelative
+        ));
+        return new Destination(
+                join("1N0F-MANUAL-INPUTS/resources", safeModuleName(module), moduleRelative),
+                false
+        );
     }
 
     private static Destination manualInput(ModuleModel module, String moduleRelative) {

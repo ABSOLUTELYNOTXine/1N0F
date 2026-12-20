@@ -11,7 +11,8 @@ public record ProjectLayoutProfile(
         List<String> sourceSets,
         List<String> generatedResourceRoots,
         String javaDestination,
-        String resourceDestination
+        String resourceDestination,
+        List<String> manualResourcePaths
 ) {
     public ProjectLayoutProfile {
         sourceModuleRoles = sourceModuleRoles == null ? List.of() : List.copyOf(sourceModuleRoles);
@@ -26,6 +27,22 @@ public record ProjectLayoutProfile(
                 ? "src/main/java" : javaDestination;
         resourceDestination = resourceDestination == null || resourceDestination.isBlank()
                 ? "src/main/resources" : resourceDestination;
+        manualResourcePaths = manualResourcePaths == null ? List.of() : List.copyOf(manualResourcePaths);
+    }
+
+    public ProjectLayoutProfile(
+            boolean roleBased,
+            List<ModuleRole> sourceModuleRoles,
+            List<ModuleRole> requiredSourceModuleRoles,
+            List<ModuleRole> excludedModuleRoles,
+            List<ModuleRole> referenceModuleRoles,
+            List<String> sourceSets,
+            List<String> generatedResourceRoots,
+            String javaDestination,
+            String resourceDestination
+    ) {
+        this(roleBased, sourceModuleRoles, requiredSourceModuleRoles, excludedModuleRoles, referenceModuleRoles,
+                sourceSets, generatedResourceRoots, javaDestination, resourceDestination, List.of());
     }
 
     public ProjectLayoutProfile(
@@ -39,7 +56,7 @@ public record ProjectLayoutProfile(
             String resourceDestination
     ) {
         this(roleBased, sourceModuleRoles, sourceModuleRoles, excludedModuleRoles, referenceModuleRoles,
-                sourceSets, generatedResourceRoots, javaDestination, resourceDestination);
+                sourceSets, generatedResourceRoots, javaDestination, resourceDestination, List.of());
     }
 
     public static ProjectLayoutProfile singleProject() {
@@ -52,7 +69,8 @@ public record ProjectLayoutProfile(
                 List.of("main"),
                 List.of(),
                 "src/main/java",
-                "src/main/resources"
+                "src/main/resources",
+                List.of()
         );
     }
 }
