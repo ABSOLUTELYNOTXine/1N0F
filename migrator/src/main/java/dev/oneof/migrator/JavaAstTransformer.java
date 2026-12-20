@@ -54,10 +54,16 @@ public final class JavaAstTransformer {
         List<String> unresolvedImports = new ArrayList<>();
         List<String> unresolvedApis = new ArrayList<>();
         List<String> appliedMappings = new ArrayList<>();
+        Set<String> handledSourceImports = new HashSet<>();
         Map<String, String> simpleNameMappings = new HashMap<>();
         Set<String> ambiguousSimpleNames = new HashSet<>();
         AST ast = unit.getAST();
         ASTRewrite rewrite = ASTRewrite.create(ast);
+        CancellableEventRule.Result cancellableEventResult =
+                new CancellableEventRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(cancellableEventResult.appliedMappings());
+        unresolvedApis.addAll(cancellableEventResult.unresolvedApis());
+        handledSourceImports.addAll(cancellableEventResult.handledImports());
         appliedMappings.addAll(new DyeColorMapColorRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new DropExperienceBlockConstructorRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new ColoredFallingBlockSandBlockRule().apply(unit, rewrite, profile));
@@ -85,6 +91,9 @@ public final class JavaAstTransformer {
         for (Object value : unit.imports()) {
             ImportDeclaration declaration = (ImportDeclaration) value;
             String importedName = declaration.getName().getFullyQualifiedName();
+            if (handledSourceImports.contains(importedName)) {
+                continue;
+            }
             if (!importedName.startsWith("net.neoforged.")) {
                 continue;
             }
