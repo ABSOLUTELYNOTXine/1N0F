@@ -123,6 +123,82 @@ class DataComponentNbtRuleTest {
     }
 
     @Test
+    void rewritesTheSupportedPrimitiveCodecPairsAsTypedNbtKeys() {
+        String source = """
+                package example.content;
+                import com.mojang.serialization.Codec;
+                import net.minecraft.core.component.DataComponentType;
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.network.codec.ByteBufCodecs;
+                import net.minecraft.world.item.ItemStack;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+                final class PrimitiveComponents {
+                    private static final DeferredRegister.DataComponents COMPONENTS =
+                            DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, "example");
+                    static final DataComponentType<Boolean> ENABLED = COMPONENTS.registerComponentType(
+                            "enabled", builder -> builder.persistent(Codec.BOOL)
+                                    .networkSynchronized(ByteBufCodecs.BOOL));
+                    static final DataComponentType<Byte> LEVEL = COMPONENTS.registerComponentType(
+                            "level", builder -> builder.persistent(Codec.BYTE)
+                                    .networkSynchronized(ByteBufCodecs.BYTE));
+                    static final DataComponentType<Short> FLAGS = COMPONENTS.registerComponentType(
+                            "flags", builder -> builder.persistent(Codec.SHORT)
+                                    .networkSynchronized(ByteBufCodecs.SHORT));
+                    static final DataComponentType<Integer> ENERGY = COMPONENTS.registerComponentType(
+                            "energy", builder -> builder.persistent(Codec.INT)
+                                    .networkSynchronized(ByteBufCodecs.VAR_INT));
+                    static final DataComponentType<Integer> RAW_COUNT = COMPONENTS.registerComponentType(
+                            "raw_count", builder -> builder.persistent(Codec.INT)
+                                    .networkSynchronized(ByteBufCodecs.INT));
+                    static final DataComponentType<Long> TOTAL = COMPONENTS.registerComponentType(
+                            "total", builder -> builder.persistent(Codec.LONG)
+                                    .networkSynchronized(ByteBufCodecs.VAR_LONG));
+                    static final DataComponentType<Float> RATIO = COMPONENTS.registerComponentType(
+                            "ratio", builder -> builder.persistent(Codec.FLOAT)
+                                    .networkSynchronized(ByteBufCodecs.FLOAT));
+                    static final DataComponentType<Double> WEIGHT = COMPONENTS.registerComponentType(
+                            "weight", builder -> builder.persistent(Codec.DOUBLE)
+                                    .networkSynchronized(ByteBufCodecs.DOUBLE));
+                    static final DataComponentType<String> LABEL = COMPONENTS.registerComponentType(
+                            "label", builder -> builder.persistent(Codec.STRING)
+                                    .networkSynchronized(ByteBufCodecs.STRING_UTF8));
+                    void use(ItemStack stack) {
+                        stack.get(ENABLED);
+                        stack.get(LEVEL);
+                        stack.get(FLAGS);
+                        stack.get(ENERGY);
+                        stack.get(RAW_COUNT);
+                        stack.get(TOTAL);
+                        stack.get(RATIO);
+                        stack.get(WEIGHT);
+                        stack.get(LABEL);
+                    }
+                }
+                """;
+
+        JavaAstTransformer.TransformResult result = new JavaAstTransformer().transform(source, profile());
+
+        assertTrue(result.parseErrors().isEmpty(), result.parseErrors().toString());
+        assertTrue(result.unresolvedApis().isEmpty(), result.unresolvedApis().toString());
+        assertTrue(result.gateMatches().isEmpty(), result.gateMatches().toString());
+        assertEquals(9, result.appliedMappings().stream()
+                .filter(mapping -> mapping.startsWith(DataComponentNbtSupport.MAPPING_PREFIX))
+                .count());
+        assertTrue(result.source().contains("DataComponentNbt.Key<Boolean> ENABLED"));
+        assertTrue(result.source().contains("DataComponentNbt.Key<Byte> LEVEL"));
+        assertTrue(result.source().contains("DataComponentNbt.Key<Short> FLAGS"));
+        assertTrue(result.source().contains("DataComponentNbt.Key<Integer> ENERGY"));
+        assertTrue(result.source().contains("DataComponentNbt.Key<Integer> RAW_COUNT"));
+        assertTrue(result.source().contains("DataComponentNbt.Key<Long> TOTAL"));
+        assertTrue(result.source().contains("DataComponentNbt.Key<Float> RATIO"));
+        assertTrue(result.source().contains("DataComponentNbt.Key<Double> WEIGHT"));
+        assertTrue(result.source().contains("DataComponentNbt.Key<String> LABEL"));
+        assertFalse(result.source().contains("registerComponentType"));
+        assertFalse(result.source().contains("ByteBufCodecs"));
+        assertFalse(result.source().contains("DataComponentType"));
+    }
+
+    @Test
     void generatedHelperUsesCodecNbtAndRemovesTheEmptyCustomRoot() {
         String helper = DataComponentNbtSupport.source();
 

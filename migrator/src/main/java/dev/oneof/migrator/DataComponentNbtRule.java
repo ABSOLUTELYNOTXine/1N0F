@@ -63,7 +63,8 @@ final class DataComponentNbtRule {
             }
             if (!DataComponentNbtSupport.supports(registration)) {
                 addUnique(unresolved, "Custom DataComponent registration " + registration.displayName()
-                        + " is outside the first adapter: expected Codec.INT + ByteBufCodecs.VAR_INT; found "
+                        + " is outside the first adapter's supported primitive codec pairs: expected one of "
+                        + DataComponentNbtSupport.supportedCodecPairsDescription() + "; found "
                         + registration.persistentCodec() + " + " + registration.networkCodec() + ".");
                 continue;
             }

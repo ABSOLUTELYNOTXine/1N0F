@@ -2,7 +2,20 @@ package dev.oneof.migrator;
 
 import dev.oneof.migrator.DataComponentRegistrationRule.Registration;
 
+import java.util.List;
+
 final class DataComponentNbtSupport {
+    private static final List<String> SUPPORTED_CODEC_PAIRS = List.of(
+            "Codec.BOOL|ByteBufCodecs.BOOL",
+            "Codec.BYTE|ByteBufCodecs.BYTE",
+            "Codec.SHORT|ByteBufCodecs.SHORT",
+            "Codec.INT|ByteBufCodecs.INT",
+            "Codec.INT|ByteBufCodecs.VAR_INT",
+            "Codec.LONG|ByteBufCodecs.VAR_LONG",
+            "Codec.FLOAT|ByteBufCodecs.FLOAT",
+            "Codec.DOUBLE|ByteBufCodecs.DOUBLE",
+            "Codec.STRING|ByteBufCodecs.STRING_UTF8"
+    );
     static final String HELPER = "oneof.generated.DataComponentNbt";
     static final String OUTPUT_PATH = "src/main/java/oneof/generated/DataComponentNbt.java";
     static final String MAPPING_PREFIX = "MC1211_FORGE1201_CUSTOM_DATA_COMPONENT_NBT";
@@ -18,8 +31,14 @@ final class DataComponentNbtSupport {
         return registration != null
                 && registration.field()
                 && !registration.fieldName().isBlank()
-                && registration.persistentCodec().equals("Codec.INT")
-                && registration.networkCodec().equals("ByteBufCodecs.VAR_INT");
+                && SUPPORTED_CODEC_PAIRS.contains(
+                        registration.persistentCodec() + "|" + registration.networkCodec());
+    }
+
+    static String supportedCodecPairsDescription() {
+        return String.join("; ", SUPPORTED_CODEC_PAIRS.stream()
+                .map(pair -> pair.replace("|", " + "))
+                .toList());
     }
 
     static String source() {

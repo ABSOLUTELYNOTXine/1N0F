@@ -58,7 +58,7 @@
 - [x] Built-in ItemStack DataComponents read/write/update and bulk patch callsite inventory with receiver checks and value/default reporting
 - [x] Custom DataComponentType registration inventory with registration IDs, persistence codecs and network codecs
 - [x] Project-wide cross-file links from custom DataComponent registrations to ItemStack access sites, with ambiguity blockers
-- [ ] Data Components to target persistence/synchronization model
+- [ ] Data Components to target persistence/synchronization model (primitive NBT adapter covers an exact scalar codec allow-list; share-tag parity, bulk patch semantics and runtime behavior remain unverified)
 - [ ] Rendering and model layer
 - [ ] Worldgen codecs and datapack schema
 - [ ] Mixin and access-transformer validation
