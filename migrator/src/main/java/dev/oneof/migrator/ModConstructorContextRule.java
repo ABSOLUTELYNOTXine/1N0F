@@ -91,7 +91,7 @@ final class ModConstructorContextRule {
                     if (injection == null || parameter.isVarargs()
                             || parameter.modifiers().stream().anyMatch(modifier -> modifier instanceof Annotation)) {
                         addUnique(unresolved, "@Mod constructor injection requires a target adapter for parameter "
-                                + typeName + " " + parameter.getName().getIdentifier());
+                                + qualifiedTypeName(typeName, unit) + " " + parameter.getName().getIdentifier());
                         return true;
                     }
                     if (!seenTypes.add(injection.sourceType())) {
@@ -156,6 +156,24 @@ final class ModConstructorContextRule {
         }
 
         return new Result(List.copyOf(applied), List.copyOf(unresolved));
+    }
+
+    private static String qualifiedTypeName(String typeName, CompilationUnit unit) {
+        if (typeName.contains(".")) {
+            return typeName;
+        }
+        for (Object value : unit.imports()) {
+            ImportDeclaration declaration = (ImportDeclaration) value;
+            if (declaration.isStatic() || declaration.isOnDemand()) {
+                continue;
+            }
+            String imported = declaration.getName().getFullyQualifiedName();
+            int separator = imported.lastIndexOf('.');
+            if (separator >= 0 && imported.substring(separator + 1).equals(typeName)) {
+                return imported;
+            }
+        }
+        return typeName;
     }
 
     private static InjectedParameter resolveParameter(String typeName, CompilationUnit unit) {
