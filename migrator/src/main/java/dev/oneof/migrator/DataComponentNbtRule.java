@@ -285,6 +285,9 @@ final class DataComponentNbtRule {
                 }
                 ASTNode current = node;
                 while (current != null) {
+                    if (current instanceof ImportDeclaration) {
+                        return true;
+                    }
                     if (current instanceof MethodInvocation invocation && convertedCalls.contains(invocation)) {
                         return true;
                     }
