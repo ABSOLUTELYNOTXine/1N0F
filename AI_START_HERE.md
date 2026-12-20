@@ -62,6 +62,7 @@ The exact Forge patch is selected per project profile. Do not invent version com
 47. `ItemInteractionResultForgeRule` supports only the exact seven-parameter NeoForge `useItemOn(ItemStack, BlockState, Level, BlockPos, Player, InteractionHand, BlockHitResult)` override. It changes this into Forge `public InteractionResult use(BlockState, Level, BlockPos, Player, InteractionHand, BlockHitResult)`, recreates the former stack variable using `player.getItemInHand(hand)`, and adapts matching `super.useItemOn` calls by removing their first argument. Every unsupported method shape or super-call form must remain a blocker.
 48. The pinned 1.21.1-to-1.20.1 profile maps `TreeGrower` to `AbstractTreeGrower` and `TransparentBlock` to `HalfTransparentBlock` only as exact package-qualified Minecraft type mappings. This does not imply general rendering, growth, or block API parity.
 
+49. Exact `symbolMappings` in a profile apply to the named import regardless of whether it belongs to NeoForge or Minecraft. The transformer updates the import and matching unambiguous simple type/annotation references. Unknown `net.neoforged.*` imports remain blockers; wildcard and static loader imports are not guessed.
 ## Current implementation map
 
 - core: shared models and profile loading

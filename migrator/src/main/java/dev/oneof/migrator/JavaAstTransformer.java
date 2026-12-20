@@ -168,16 +168,17 @@ public final class JavaAstTransformer {
             if (handledSourceNames.contains(importedName)) {
                 continue;
             }
-            if (!importedName.startsWith("net.neoforged.")) {
-                continue;
-            }
-            if (declaration.isOnDemand() || declaration.isStatic()) {
-                unresolvedImports.add(importedName);
+            if ((declaration.isOnDemand() || declaration.isStatic())) {
+                if (importedName.startsWith("net.neoforged.")) {
+                    unresolvedImports.add(importedName);
+                }
                 continue;
             }
             String targetName = mappings.get(importedName);
             if (targetName == null) {
-                unresolvedImports.add(importedName);
+                if (importedName.startsWith("net.neoforged.")) {
+                    unresolvedImports.add(importedName);
+                }
                 continue;
             }
 
