@@ -171,20 +171,21 @@ public final class ProjectLayoutSelector {
             }
         }
 
-        if (file.kind() == FileKind.JAVA || file.kind() == FileKind.KOTLIN) {
+        if (file.kind() == FileKind.KOTLIN) {
+            findings.add(finding(
+                    MigrationFinding.Severity.BLOCKER,
+                    "KOTLIN_SOURCE_NOT_SUPPORTED",
+                    "Kotlin source is preserved separately because no Kotlin source transformer or Kotlin Forge build support is configured.",
+                    file.relativePath(),
+                    ""
+            ));
+            return manualInput(module, moduleRelative);
+        }
+
+        if (file.kind() == FileKind.JAVA) {
             for (String sourceSet : layout.sourceSets()) {
                 String prefix = "src/" + sourceSet + "/java/";
                 if (moduleRelative.startsWith(prefix)) {
-                    if (file.kind() == FileKind.KOTLIN) {
-                        findings.add(finding(
-                                MigrationFinding.Severity.BLOCKER,
-                                "KOTLIN_SOURCE_NOT_SUPPORTED",
-                                "Kotlin source is preserved separately because no Kotlin source transformer or Kotlin Forge build support is configured.",
-                                file.relativePath(),
-                                sourceSet
-                        ));
-                        return manualInput(module, moduleRelative);
-                    }
                     return new Destination(
                             join(layout.javaDestination(), moduleRelative.substring(prefix.length())),
                             true
@@ -195,7 +196,7 @@ public final class ProjectLayoutSelector {
             findings.add(finding(
                     MigrationFinding.Severity.BLOCKER,
                     "UNSELECTED_JAVA_SOURCE_SET",
-                    "Java/Kotlin source is outside the source sets selected by this profile and has been preserved as a manual input.",
+                    "Java source is outside the source sets selected by this profile and has been preserved as a manual input.",
                     file.relativePath(),
                     ""
             ));
