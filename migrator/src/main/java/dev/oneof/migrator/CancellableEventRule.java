@@ -31,21 +31,20 @@ final class CancellableEventRule {
         }
 
         ImportDeclaration sourceImport = findExplicitImport(unit, SOURCE_INTERFACE);
-        if (sourceImport == null) {
-            return new Result(List.of(), List.of());
-        }
-
         Set<SimpleType> supportedInterfaces = Collections.newSetFromMap(new IdentityHashMap<>());
         Set<TypeDeclaration> cancellableTypes = Collections.newSetFromMap(new IdentityHashMap<>());
         List<String> unresolved = new ArrayList<>();
         List<String> applied = new ArrayList<>();
+        boolean[] foundSourceInterfaceUse = {false};
 
         unit.accept(new ASTVisitor() {
             @Override
             public boolean visit(SimpleType node) {
-                if (!node.getName().getFullyQualifiedName().equals("ICancellableEvent")) {
+                String interfaceName = node.getName().getFullyQualifiedName();
+                if (!isSourceInterfaceName(interfaceName, unit)) {
                     return true;
                 }
+                foundSourceInterfaceUse[0] = true;
 
                 ASTNode parent = node.getParent();
                 if (!(parent instanceof TypeDeclaration type)
@@ -66,9 +65,12 @@ final class CancellableEventRule {
             }
         });
 
+        if (!foundSourceInterfaceUse[0]) {
+            return new Result(List.of(), List.of());
+        }
         if (supportedInterfaces.isEmpty() || !unresolved.isEmpty()) {
             if (supportedInterfaces.isEmpty() && unresolved.isEmpty()) {
-                unresolved.add("ICancellableEvent import is present but no supported event declaration was found");
+                unresolved.add("ICancellableEvent is referenced but no supported event declaration was found");
             }
             return new Result(List.of(), List.copyOf(unresolved), List.of());
         }
@@ -77,7 +79,7 @@ final class CancellableEventRule {
             @Override
             public boolean visit(SuperMethodInvocation node) {
                 if (node.getQualifier() == null
-                        || !node.getQualifier().getFullyQualifiedName().equals("ICancellableEvent")) {
+                        || !isSourceInterfaceName(node.getQualifier().getFullyQualifiedName(), unit)) {
                     return true;
                 }
                 TypeDeclaration owner = enclosingType(node);
@@ -120,7 +122,7 @@ final class CancellableEventRule {
             @Override
             public boolean visit(SuperMethodInvocation node) {
                 if (node.getQualifier() != null
-                        && node.getQualifier().getFullyQualifiedName().equals("ICancellableEvent")) {
+                        && isSourceInterfaceName(node.getQualifier().getFullyQualifiedName(), unit)) {
                     rewrite.set(node, SuperMethodInvocation.QUALIFIER_PROPERTY, null, null);
                     applied.add("MC1211_FORGE1201_CANCELLABLE_EVENT at line "
                             + unit.getLineNumber(node.getStartPosition())
@@ -131,8 +133,16 @@ final class CancellableEventRule {
             }
         });
 
-        rewrite.remove(sourceImport, null);
-        return new Result(List.copyOf(applied), List.of(), List.of(SOURCE_INTERFACE));
+        if (sourceImport != null) {
+            rewrite.remove(sourceImport, null);
+        }
+        List<String> handledImports = sourceImport == null ? List.of() : List.of(SOURCE_INTERFACE);
+        return new Result(List.copyOf(applied), List.of(), handledImports);
+    }
+
+    private static boolean isSourceInterfaceName(String name, CompilationUnit unit) {
+        return name.equals(SOURCE_INTERFACE)
+                || name.equals("ICancellableEvent") && hasExplicitImport(unit, SOURCE_INTERFACE);
     }
 
     private static boolean directlyExtendsSourceEvent(TypeDeclaration type, CompilationUnit unit) {
