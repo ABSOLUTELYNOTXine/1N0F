@@ -182,6 +182,9 @@ public final class ProjectScanner {
     }
 
     private static ModuleRole detectModuleRole(String buildConfiguration, Path moduleRoot) throws IOException {
+        if (isGradleBuildLogicModule(moduleRoot)) {
+            return ModuleRole.BUILD_LOGIC;
+        }
         String normalized = (buildConfiguration + "\n" + resolveVersionCatalogPluginIds(buildConfiguration, moduleRoot))
                 .toLowerCase(Locale.ROOT);
         boolean common = normalized.contains("multiloader-common");
@@ -205,6 +208,18 @@ public final class ProjectScanner {
             return ModuleRole.FABRIC;
         }
         return neoforge ? ModuleRole.NEOFORGE : ModuleRole.FORGE;
+    }
+
+    private static boolean isGradleBuildLogicModule(Path moduleRoot) {
+        Path name = moduleRoot.getFileName();
+        Path parent = moduleRoot.getParent();
+        if (name == null || parent == null || !name.toString().equalsIgnoreCase("buildSrc")) {
+            return false;
+        }
+        return Files.isRegularFile(parent.resolve("settings.gradle"))
+                || Files.isRegularFile(parent.resolve("settings.gradle.kts"))
+                || Files.isRegularFile(parent.resolve("build.gradle"))
+                || Files.isRegularFile(parent.resolve("build.gradle.kts"));
     }
 
     private static String resolveVersionCatalogPluginIds(String buildConfiguration, Path moduleRoot) throws IOException {

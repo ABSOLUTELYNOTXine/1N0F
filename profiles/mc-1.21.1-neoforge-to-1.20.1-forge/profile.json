@@ -84,7 +84,8 @@
       "FABRIC"
     ],
     "referenceModuleRoles": [
-      "FORGE"
+      "FORGE",
+      "BUILD_LOGIC"
     ],
     "sourceSets": [
       "main"

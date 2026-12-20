@@ -98,7 +98,7 @@ jobs:
           }
 
           $manifest = Get-Content (Join-Path $output "1N0F-SOURCE-MANIFEST.md") -Raw
-          foreach ($expected in @("common [COMMON]", "neoforge [NEOFORGE]", "fabric [FABRIC] (fabric)", "[FORGE] (.)")) {
+          foreach ($expected in @("common [COMMON]", "neoforge [NEOFORGE]", "fabric [FABRIC] (fabric)", "[FORGE] (.)", "buildSrc [BUILD_LOGIC]")) {
             if (!$manifest.Contains($expected)) { throw "Source manifest is missing module accounting: $expected" }
           }
 

@@ -69,6 +69,13 @@ public final class ProjectMigrationService {
         int selectedJavaFiles = 0;
 
         for (ProjectLayoutSelector.SelectedFile selectedFile : selection.files()) {
+            String outputPath = selectedFile.outputPath();
+            boolean manualInput = outputPath.startsWith("1N0F-MANUAL-INPUTS/");
+            boolean manualBuildOrMetadata = outputPath.startsWith("1N0F-MANUAL-INPUTS/build/")
+                    || outputPath.startsWith("1N0F-MANUAL-INPUTS/metadata/");
+            if (manualInput && !manualBuildOrMetadata) {
+                continue;
+            }
             ProjectFile file = selectedFile.sourceFile();
             Path filePath = snapshot.root().resolve(file.relativePath());
             if (file.kind() == FileKind.JAVA && selectedFile.transformJava()) {

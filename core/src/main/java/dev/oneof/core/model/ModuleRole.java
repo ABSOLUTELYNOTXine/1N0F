@@ -5,5 +5,6 @@ public enum ModuleRole {
     NEOFORGE,
     FORGE,
     FABRIC,
+    BUILD_LOGIC,
     UNKNOWN
 }

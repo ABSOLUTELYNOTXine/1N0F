@@ -82,6 +82,20 @@ class ProjectScannerTest {
     }
 
     @Test
+    void classifiesGradleBuildSrcAsBuildLogicInsteadOfAnUnknownModModule() throws Exception {
+        Path project = temporaryDirectory.resolve("build-logic-project");
+        Files.createDirectories(project);
+        Files.writeString(project.resolve("settings.gradle"), "rootProject.name = 'BuildLogicProject'");
+        Files.writeString(project.resolve("build.gradle"), "plugins { id 'net.minecraftforge.gradle' }");
+        writeModule(project, "buildSrc", "plugins { id 'java' }");
+
+        ProjectSnapshot snapshot = new ProjectScanner().scan(project);
+
+        assertEquals(ModuleRole.FORGE, roleOf(snapshot, "."));
+        assertEquals(ModuleRole.BUILD_LOGIC, roleOf(snapshot, "buildSrc"));
+    }
+
+    @Test
     void resolvesLoaderRoleFromGradleVersionCatalogPluginAlias() throws Exception {
         Path project = temporaryDirectory.resolve("catalog-project");
         Path catalog = project.resolve("gradle/libs.versions.toml");

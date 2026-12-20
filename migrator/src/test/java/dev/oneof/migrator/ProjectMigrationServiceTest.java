@@ -67,7 +67,7 @@ class ProjectMigrationServiceTest {
                         List.of(ModuleRole.COMMON, ModuleRole.NEOFORGE),
                         List.of(ModuleRole.NEOFORGE),
                         List.of(ModuleRole.FABRIC),
-                        List.of(ModuleRole.FORGE),
+                        List.of(ModuleRole.FORGE, ModuleRole.BUILD_LOGIC),
                         List.of("main"),
                         List.of("src/main/generated", "src/generated/resources"),
                         "src/main/java",
@@ -106,6 +106,8 @@ class ProjectMigrationServiceTest {
                 .contains("net.minecraftforge.fml.common.Mod"));
         assertFalse(Files.exists(output.resolve("src/main/java/example/FabricOnly.java")));
         assertFalse(Files.exists(output.resolve("src/main/java/example/ForgeReferenceOnly.java")));
+        assertFalse(Files.exists(output.resolve("src/main/java/example/BuildLogic.java")));
+        assertTrue(Files.readString(output.resolve("1N0F-SOURCE-MANIFEST.md")).contains("buildSrc [BUILD_LOGIC]"));
         assertTrue(Files.exists(output.resolve("src/main/resources/assets/example/models/block/stone.json")));
         assertTrue(Files.exists(output.resolve("src/main/resources/assets/example/blockstates/generated.json")));
         assertFalse(Files.exists(output.resolve(
@@ -123,6 +125,12 @@ class ProjectMigrationServiceTest {
         assertTrue(plan.findings().stream().anyMatch(item ->
                 item.code().equals("RESOURCE_SCHEMA_MIGRATION_REQUIRED")
                         && item.symbol().startsWith("data/")));
+        assertFalse(plan.findings().stream().anyMatch(item ->
+                item.code().equals("RESOURCE_NOT_TRANSFORMED")
+                        && item.relativePath().contains("/data/")));
+        assertFalse(plan.findings().stream().anyMatch(item ->
+                item.code().equals("UNCLASSIFIED_MODULE_SOURCE")
+                        && item.relativePath().equals("buildSrc")));
         assertTrue(Files.exists(output.resolve("1N0F-MANUAL-INPUTS/build/common/build.gradle")));
         assertTrue(Files.exists(output.resolve("1N0F-MANUAL-INPUTS/build/neoforge/build.gradle")));
         assertTrue(Files.exists(output.resolve(
@@ -193,6 +201,7 @@ class ProjectMigrationServiceTest {
         Files.createDirectories(project);
         Files.writeString(project.resolve("build.gradle"), "plugins { id 'net.minecraftforge.gradle' }");
         Files.writeString(project.resolve("settings.gradle"), "rootProject.name = 'ReferenceForge'");
+        writeModule(project, "buildSrc", "plugins { id 'java' }");
         writeModule(project, "common", "plugins { id 'multiloader-common'; id 'net.neoforged.moddev' }");
         writeModule(project, "neoforge", "plugins { id 'multiloader-loader'; id 'net.neoforged.moddev' }");
         writeModule(project, "fabric", "plugins { id 'multiloader-loader'; id 'fabric-loom' }");
@@ -201,10 +210,13 @@ class ProjectMigrationServiceTest {
         Path neoJava = project.resolve("neoforge/src/main/java/example/NeoForgeAdapter.java");
         Path fabricJava = project.resolve("fabric/src/main/java/example/FabricOnly.java");
         Path referenceJava = project.resolve("src/main/java/example/ForgeReferenceOnly.java");
+        Path buildLogicJava = project.resolve("buildSrc/src/main/java/example/BuildLogic.java");
         Files.createDirectories(commonJava.getParent());
         Files.createDirectories(neoJava.getParent());
         Files.createDirectories(fabricJava.getParent());
         Files.createDirectories(referenceJava.getParent());
+        Files.createDirectories(buildLogicJava.getParent());
+        Files.writeString(buildLogicJava, "package example; final class BuildLogic {}");
         Files.writeString(commonJava, "package example; final class CommonContent {}");
         Files.writeString(neoJava,
                 "package example; import net.neoforged.fml.common.Mod; @Mod(\"test\") final class NeoForgeAdapter {}");

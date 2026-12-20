@@ -16,6 +16,7 @@
 ## 0.2 Build model
 
 - [x] Gradle module loader-role detection from explicit plugin IDs
+- [x] Separate Gradle `buildSrc` build logic from mod source modules
 - [x] Profile-driven source-module and source-set selection
 - [x] Collision-safe assembly of common plus selected loader source roots
 - [x] Preserve profile-declared schema-sensitive resource roots as manual inputs with strict-mode blockers
