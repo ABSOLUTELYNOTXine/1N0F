@@ -51,9 +51,19 @@ final class BlockPropertiesCopyRule {
         if (receiver == null) {
             return false;
         }
-        String name = receiver.toString();
-        return name.equals(PROPERTIES)
-                || hasBlockBehaviourImport && name.equals("BlockBehaviour.Properties");
+        boolean[] found = {false};
+        receiver.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(org.eclipse.jdt.core.dom.QualifiedName node) {
+                String name = node.getFullyQualifiedName();
+                if (name.equals(PROPERTIES)
+                        || hasBlockBehaviourImport && name.equals("BlockBehaviour.Properties")) {
+                    found[0] = true;
+                }
+                return !found[0];
+            }
+        });
+        return found[0];
     }
 
     private static boolean hasImport(CompilationUnit unit, String expected) {
