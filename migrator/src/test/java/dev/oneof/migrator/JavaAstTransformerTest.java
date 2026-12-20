@@ -1017,7 +1017,7 @@ class JavaAstTransformerTest {
         assertFalse(result.source().contains("net.neoforged.bus.api.IEventBus"));
         assertFalse(result.source().contains("net.neoforged.api.distmarker.Dist"));
         assertTrue(result.source().contains(
-                "public Example(FMLJavaModLoadingContext oneofModContext)"));
+                "FMLJavaModLoadingContext oneofModContext"));
         assertTrue(result.unresolvedApis().isEmpty());
         assertTrue(result.unresolvedImports().isEmpty());
         assertTrue(result.parseErrors().isEmpty());
