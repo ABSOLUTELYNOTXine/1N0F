@@ -33,7 +33,35 @@ class ProfileLoaderTest {
                 new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
     }
 
+    @Test
+    void acceptsNormalizedRelativeVersionCatalogPaths() {
+        String json = profile("shared/gradle.properties", "shared/gradle/libs.versions.toml");
+
+        assertDoesNotThrow(() -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void rejectsVersionCatalogPathsThatTraverseOutsideTheProject() {
+        String json = profile("gradle.properties", "../gradle/libs.versions.toml");
+
+        assertThrows(IllegalArgumentException.class, () -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
+    void rejectsPathsThatAreNotGradleVersionCatalogFiles() {
+        String json = profile("gradle.properties", "gradle/catalog.toml");
+
+        assertThrows(IllegalArgumentException.class, () -> new ProfileLoader().load(
+                new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))));
+    }
+
     private static String profile(String metadataPropertyPath) {
+        return profile(metadataPropertyPath, "");
+    }
+
+    private static String profile(String metadataPropertyPath, String dependencyCatalogPath) {
         return """
                 {
                   "id": "metadata-path-test",
@@ -58,9 +86,10 @@ class ProfileLoaderTest {
                     "forgeVersionRange": "[47,)",
                     "loaderVersionRange": "[47,)",
                     "dependencies": [],
-                    "metadataPropertyPaths": ["%s"]
+                    "metadataPropertyPaths": ["%s"],
+                    "dependencyCatalogPaths": ["%s"]
                   }
                 }
-                """.formatted(metadataPropertyPath);
+                """.formatted(metadataPropertyPath, dependencyCatalogPath);
     }
 }
