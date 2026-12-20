@@ -405,8 +405,8 @@ public final class ProjectMigrationService {
             report.append("ForgeGradle build files and target mods.toml were generated from the profile.\n");
             report.append("- Generated wrapper, settings.gradle, build.gradle, gradle.properties and META-INF/mods.toml.\n");
             if (selection.files().stream().anyMatch(
-                    item -> item.outputPath().startsWith("1N0F-MANUAL-INPUTS/build/root/"))) {
-                report.append("- Original source Gradle files and build logic are preserved under `1N0F-MANUAL-INPUTS/build/root/`.\n");
+                    item -> item.outputPath().startsWith("1N0F-MANUAL-INPUTS/build/"))) {
+                report.append("- Original source Gradle files and build logic are preserved under 1N0F-MANUAL-INPUTS/build/.\n");
             }
             report.append("- External source dependencies still require explicit target approval when listed as blockers.\n\n");
         }
