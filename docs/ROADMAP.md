@@ -37,7 +37,7 @@
 - [x] ColoredFallingBlock to SandBlock for the confirmed color/properties constructor
 - [x] BlockBehaviour.Properties.ofFullCopy to copy for confirmed receivers
 - [x] Remove the exact unsupported DiodeBlock MapCodec codec() override for the pinned 1.20.1 Forge target
-- [ ] Registries and deferred registers
+- [ ] Remaining registries and deferred-register APIs (generic `DeferredRegister.create(Registry, modId)` mappings for verified Forge registries and `GAME_EVENT` ResourceKey overload are implemented; specialized `Blocks`, `Items`, `Entities` and `DataComponents` APIs remain explicit blockers
 - [ ] Event lifecycle and sided setup
 - [ ] Networking and payload conversion
 - [ ] Data Components to target persistence/synchronization model
