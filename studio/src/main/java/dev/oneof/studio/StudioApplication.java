@@ -24,6 +24,7 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTable;
@@ -89,6 +90,7 @@ public final class StudioApplication extends JFrame {
     private final JPanel pageHost = new JPanel(pageLayout);
     private final JTextField projectPathField = new JTextField();
     private final JLabel statusLabel = new JLabel("READY");
+    private final JProgressBar progressBar = new JProgressBar();
     private final JLabel fileValue = metricValue();
     private final JLabel moduleValue = metricValue();
     private final JLabel javaValue = metricValue();
@@ -363,6 +365,14 @@ public final class StudioApplication extends JFrame {
         statusLabel.setFont(new Font("Segoe UI", Font.PLAIN, 10));
         statusLabel.setForeground(SECONDARY);
         footer.add(statusLabel, BorderLayout.WEST);
+
+        progressBar.setIndeterminate(true);
+        progressBar.setPreferredSize(new Dimension(112, 7));
+        progressBar.setBorderPainted(false);
+        progressBar.setForeground(ORANGE);
+        progressBar.setBackground(SURFACE_HIGH);
+        progressBar.setVisible(false);
+        footer.add(progressBar, BorderLayout.EAST);
         return footer;
     }
 
@@ -880,6 +890,7 @@ public final class StudioApplication extends JFrame {
         try {
             Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(value), null);
             statusLabel.setText(successMessage);
+            statusLabel.setForeground(GREEN);
         } catch (Exception exception) {
             showFailure("Could not copy to clipboard", exception);
         }
@@ -939,6 +950,7 @@ public final class StudioApplication extends JFrame {
                     statusLabel.setText(lastPlan.blockerCount() == 0
                             ? "ANALYSIS COMPLETE  ·  NO KNOWN STOPPING ISSUES"
                             : "ANALYSIS COMPLETE  ·  SOME ITEMS PREVENT A SAFE COPY");
+                    statusLabel.setForeground(lastPlan.blockerCount() == 0 ? GREEN : RED);
                 } catch (Exception exception) {
                     showFailure("Project analysis failed", exception);
                 } finally {
@@ -997,7 +1009,8 @@ public final class StudioApplication extends JFrame {
                 try {
                     MigrationResult result = get();
                     updateActivityForMigration(result);
-                    statusLabel.setText("TRANSFORMED  ·  BUILD AND RUNTIME VALIDATION NOT IMPLIED");
+                    statusLabel.setText("COPY CREATED  ·  BUILD AND RUNTIME VALIDATION NOT IMPLIED");
+                    statusLabel.setForeground(GREEN);
                     showPage("activity");
 
                 } catch (Exception exception) {
@@ -1245,6 +1258,8 @@ public final class StudioApplication extends JFrame {
         if (!message.isBlank()) {
             statusLabel.setText(message);
         }
+        progressBar.setVisible(value);
+        if (value) statusLabel.setForeground(ORANGE);
         setCursor(value
                 ? java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.WAIT_CURSOR)
                 : java.awt.Cursor.getDefaultCursor());
@@ -1268,6 +1283,7 @@ public final class StudioApplication extends JFrame {
         String message = cause.getMessage() == null ? cause.toString() : cause.getMessage();
         JOptionPane.showMessageDialog(this, message, title, JOptionPane.ERROR_MESSAGE);
         statusLabel.setText("ACTION FAILED  ·  SOURCE PROJECT UNCHANGED");
+        statusLabel.setForeground(RED);
     }
 
     private void showPage(String page) {
