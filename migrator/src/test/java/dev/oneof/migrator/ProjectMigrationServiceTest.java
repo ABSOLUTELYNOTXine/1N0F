@@ -117,6 +117,9 @@ class ProjectMigrationServiceTest {
         assertTrue(plan.findings().stream().anyMatch(item ->
                 item.code().equals("SOURCE_MOD_DEPENDENCY_REQUIRES_TARGET_MAPPING")
                         && item.symbol().contains("source-addon")));
+        assertFalse(plan.findings().stream().anyMatch(item ->
+                item.code().equals("SOURCE_DEPENDENCY_REQUIRES_TARGET_MAPPING")
+                        && item.symbol().contains("build-logic-only")));
 
         new ProjectMigrationService().migrate(source, output, profile, true);
 
@@ -148,6 +151,10 @@ class ProjectMigrationServiceTest {
         assertTrue(report.contains("Target Forge build model"));
         assertTrue(report.contains("SOURCE_MOD_DEPENDENCY_REQUIRES_TARGET_MAPPING"));
         assertTrue(Files.exists(output.resolve("1N0F-MANUAL-INPUTS/build/common/build.gradle")));
+        assertTrue(Files.exists(output.resolve("1N0F-MANUAL-INPUTS/build/buildSrc/build.gradle")));
+        assertTrue(Files.exists(output.resolve(
+                "1N0F-MANUAL-INPUTS/build/buildSrc/src/main/java/example/BuildLogic.java")));
+        assertFalse(Files.readString(output.resolve("1N0F-DEPENDENCIES.md")).contains("build-logic-only"));
         assertTrue(Files.readString(source.resolve("neoforge/build.gradle")).contains("net.neoforged.moddev"));
     }
 
@@ -315,6 +322,8 @@ class ProjectMigrationServiceTest {
         assertFalse(Files.exists(output.resolve("src/main/java/example/FabricOnly.java")));
         assertFalse(Files.exists(output.resolve("src/main/java/example/ForgeReferenceOnly.java")));
         assertFalse(Files.exists(output.resolve("src/main/java/example/BuildLogic.java")));
+        assertTrue(Files.exists(output.resolve(
+                "1N0F-MANUAL-INPUTS/build/buildSrc/src/main/java/example/BuildLogic.java")));
         assertTrue(Files.readString(output.resolve("1N0F-SOURCE-MANIFEST.md")).contains("buildSrc [BUILD_LOGIC]"));
         assertTrue(Files.exists(output.resolve("src/main/resources/assets/example/models/block/stone.json")));
         assertTrue(Files.exists(output.resolve("src/main/resources/assets/example/blockstates/generated.json")));
@@ -420,7 +429,8 @@ class ProjectMigrationServiceTest {
                 mod_authors=Test Author
                 mod_description=A test mod
                 """);
-        writeModule(project, "buildSrc", "plugins { id 'java' }");
+        writeModule(project, "buildSrc",
+                "plugins { id 'java' }\ndependencies { implementation 'org.example:build-logic-only:1.0' }");
         writeModule(project, "common", "plugins { id 'multiloader-common'; id 'net.neoforged.moddev' }");
         writeModule(project, "neoforge", "plugins { id 'multiloader-loader'; id 'net.neoforged.moddev' }");
         writeModule(project, "fabric", "plugins { id 'multiloader-loader'; id 'fabric-loom' }");
