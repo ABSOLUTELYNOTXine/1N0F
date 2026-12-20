@@ -123,8 +123,8 @@ class ProfileLoaderTest {
 
     private static String withMappings(String mappings) {
         return profile("gradle.properties").replace(
-                "\\"dependencyMappings\\": []",
-                "\\"dependencyMappings\\": " + mappings);
+                "\"dependencyMappings\": []",
+                "\"dependencyMappings\": " + mappings);
     }
 
     private static String profile(String metadataPropertyPath) {
