@@ -92,7 +92,7 @@ final class DataComponentUsageRule {
                 if (!builtInComponent && registrations != null
                         && Set.of("get", "getOrDefault", "set", "remove", "update").contains(operation)) {
                     CustomRegistrationMatch customMatch =
-                            findCustomRegistration(component, node, unit, registrations);
+                            findCustomRegistration(component, node, unit, registrations, unresolved);
                     if (customMatch.ambiguous()) {
                         addUnique(unresolved, "Ambiguous custom DataComponent reference " + component
                                 + " at line " + unit.getLineNumber(node.getStartPosition())
@@ -241,7 +241,8 @@ final class DataComponentUsageRule {
             Expression expression,
             ASTNode invocation,
             CompilationUnit unit,
-            List<DataComponentRegistrationRule.Registration> registrations
+            List<DataComponentRegistrationRule.Registration> registrations,
+            List<String> unresolved
     ) {
         Expression candidate = unwrap(expression);
         if (candidate instanceof MethodInvocation getter
@@ -255,11 +256,34 @@ final class DataComponentUsageRule {
             String symbol = name.getIdentifier();
             MethodDeclaration currentMethod = enclosingMethod(invocation);
             TypeDeclaration currentType = enclosingType(invocation);
+
             for (DataComponentRegistrationRule.Registration registration : registrations) {
-                if (!registration.fieldName().equals(symbol)) {
-                    continue;
+                if (!registration.field()
+                        && registration.fieldName().equals(symbol)
+                        && registration.scopeMethod() != null
+                        && registration.scopeMethod() == currentMethod
+                        && registration.line() < unit.getLineNumber(invocation.getStartPosition())) {
+                    matches.add(registration);
                 }
-                if (registration.field()) {
+            }
+            if (matches.isEmpty()) {
+                boolean couldReferToField = registrations.stream().anyMatch(registration ->
+                        registration.field()
+                                && registration.fieldName().equals(symbol)
+                                && ((registration.ownerType() != null && registration.ownerType() == currentType)
+                                || !registration.ownerTypeName().isBlank()
+                                && hasStaticImport(unit, registration.ownerTypeName() + "." + symbol)));
+                if (couldReferToField && isCustomFieldNameShadowed(symbol, invocation)) {
+                    addUnique(unresolved, "Custom DataComponent holder name " + symbol
+                            + " is shadowed by a method parameter or local variable at line "
+                            + unit.getLineNumber(invocation.getStartPosition())
+                            + "; qualify the registered holder before migration can link this access");
+                    return new CustomRegistrationMatch(null, false, List.of());
+                }
+                for (DataComponentRegistrationRule.Registration registration : registrations) {
+                    if (!registration.field() || !registration.fieldName().equals(symbol)) {
+                        continue;
+                    }
                     boolean sameOwner = registration.ownerType() != null
                             && registration.ownerType() == currentType;
                     boolean staticImport = !registration.ownerTypeName().isBlank()
@@ -267,10 +291,6 @@ final class DataComponentUsageRule {
                     if (sameOwner || staticImport) {
                         matches.add(registration);
                     }
-                } else if (registration.scopeMethod() != null
-                        && registration.scopeMethod() == currentMethod
-                        && registration.line() < unit.getLineNumber(invocation.getStartPosition())) {
-                    matches.add(registration);
                 }
             }
         } else {
@@ -315,6 +335,55 @@ final class DataComponentUsageRule {
                 false,
                 List.copyOf(matches)
         );
+    }
+
+    private static boolean isCustomFieldNameShadowed(String name, ASTNode invocation) {
+        MethodDeclaration method = enclosingMethod(invocation);
+        if (method == null) {
+            return false;
+        }
+        for (Object value : method.parameters()) {
+            SingleVariableDeclaration parameter = (SingleVariableDeclaration) value;
+            if (parameter.getName().getIdentifier().equals(name)) {
+                return true;
+            }
+        }
+        if (method.getBody() == null) {
+            return false;
+        }
+        boolean[] shadowed = {false};
+        method.getBody().accept(new ASTVisitor() {
+            @Override
+            public boolean visit(TypeDeclaration node) {
+                return false;
+            }
+
+            @Override
+            public boolean visit(AnonymousClassDeclaration node) {
+                return false;
+            }
+
+            @Override
+            public boolean visit(VariableDeclarationFragment node) {
+                if (node.getName().getIdentifier().equals(name)
+                        && node.getStartPosition() < invocation.getStartPosition()) {
+                    shadowed[0] = true;
+                    return false;
+                }
+                return !shadowed[0];
+            }
+
+            @Override
+            public boolean visit(SingleVariableDeclaration node) {
+                if (node.getName().getIdentifier().equals(name)
+                        && node.getStartPosition() < invocation.getStartPosition()) {
+                    shadowed[0] = true;
+                    return false;
+                }
+                return !shadowed[0];
+            }
+        });
+        return shadowed[0];
     }
 
     private static Expression unwrap(Expression expression) {
