@@ -26,6 +26,8 @@
 
 ## 0.3 Minecraft API rules
 
+- [x] DyeColor to MapColor for confirmed block-property mapColor calls
+- [x] DropExperienceBlock constructor argument order for the exact target-version signature
 - [ ] Registries and deferred registers
 - [ ] Event lifecycle and sided setup
 - [ ] Networking and payload conversion

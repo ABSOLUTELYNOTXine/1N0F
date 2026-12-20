@@ -25,7 +25,14 @@ Eclipse JDT parses Java source into a compilation unit. ASTRewrite edits exact i
 
 The transformer parses source using the profile's declared source Java level and performs a second syntax check using the target Java level. Syntax unavailable at the target level is a blocker tied to the source file and line. This is a syntax compatibility check, not a source downleveling transformation.
 
-The first profile only contains a small set of exact NeoForge/Forge import mappings. It does not transform Data Components, payload protocols, Gradle plugins, world generation, rendering APIs, mixins, access transformers, or arbitrary code.
+The first profile contains exact NeoForge/Forge import mappings and two narrow, version-gated API adaptations verified against Subterrous:
+
+- `DyeColorMapColorRule` changes only confirmed `BlockBehaviour.Properties.mapColor(DyeColor)` arguments to `getMapColor()`. It requires explicit type evidence from an import or fully-qualified enum constant, and ambiguous variable names are left unchanged.
+- `DropExperienceBlockConstructorRule` swaps the exact two-argument `DropExperienceBlock` form only when the first argument is `UniformInt.of(min, max)` and the second is a `BlockBehaviour.Properties` factory chain. Calls with comments inside the constructor are left untouched so their placement is preserved.
+
+Both rules are limited to Minecraft 1.21.1 NeoForge to Minecraft 1.20.1 Forge. They run through the same ASTRewrite transaction; constructor argument moves preserve nested edits. Unit tests cover positive cases, unsupported direction, ambiguous/unrecognized cases, comments and nested-rule interaction.
+
+These two adaptations do not transform Data Components, payload protocols, Gradle plugins, world generation, rendering APIs, mixins, access transformers, or arbitrary code.
 
 ## Migration output
 The source project is copied to a temporary sibling staging directory. Transformations run against that copy. The output directory must not already exist and cannot overlap the source. If a blocker or transform failure occurs in strict mode, no output is committed.
