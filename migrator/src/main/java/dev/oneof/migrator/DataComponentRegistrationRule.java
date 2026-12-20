@@ -60,7 +60,7 @@ final class DataComponentRegistrationRule {
                 Expression id = (Expression) arguments.get(0);
                 Expression builderExpression = (Expression) arguments.get(1);
                 BuilderDetails details = inspectBuilder(builderExpression);
-                RegistrationSymbol symbol = registrationSymbol(node);
+                RegistrationSymbol symbol = registrationSymbol(node, unit);
                 registrations.add(new Registration(
                         symbol.fieldName(),
                         symbol.ownerTypeName(),
@@ -86,7 +86,7 @@ final class DataComponentRegistrationRule {
         return new Result(unresolved, registrations);
     }
 
-    private static RegistrationSymbol registrationSymbol(MethodInvocation invocation) {
+    private static RegistrationSymbol registrationSymbol(MethodInvocation invocation, CompilationUnit unit) {
         ASTNode parent = invocation.getParent();
         if (parent instanceof VariableDeclarationFragment fragment) {
             ASTNode declaration = fragment.getParent();
@@ -94,7 +94,7 @@ final class DataComponentRegistrationRule {
             if (declaration instanceof FieldDeclaration) {
                 return new RegistrationSymbol(
                         fragment.getName().getIdentifier(),
-                        owner == null ? "" : owner.getName().getIdentifier(),
+                        qualifiedOwnerTypeName(unit, owner),
                         true,
                         owner,
                         null
@@ -112,6 +112,24 @@ final class DataComponentRegistrationRule {
             }
         }
         return new RegistrationSymbol(null, "", false, enclosingType(invocation), enclosingMethod(invocation));
+    }
+
+    private static String qualifiedOwnerTypeName(CompilationUnit unit, TypeDeclaration type) {
+        if (type == null) {
+            return "";
+        }
+        List<String> names = new ArrayList<>();
+        for (ASTNode current = type; current != null; current = current.getParent()) {
+            if (current instanceof TypeDeclaration owner) {
+                names.add(0, owner.getName().getIdentifier());
+            }
+        }
+        String packageName = unit.getPackage() == null
+                ? ""
+                : unit.getPackage().getName().getFullyQualifiedName();
+        return packageName.isBlank()
+                ? String.join(".", names)
+                : packageName + "." + String.join(".", names);
     }
 
     private static boolean isDataComponentRegisterReceiver(
