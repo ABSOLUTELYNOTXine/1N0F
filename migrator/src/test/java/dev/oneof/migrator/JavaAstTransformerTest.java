@@ -836,7 +836,7 @@ class JavaAstTransformerTest {
                     }
 
                     ResourceLocation unchanged(String id) {
-                        return ResourceLocation.parse(id);
+                        return ResourceLocation.tryParse(id);
                     }
                 }
                 """;
@@ -844,7 +844,7 @@ class JavaAstTransformerTest {
         var result = new JavaAstTransformer().transform(source, profile);
 
         assertTrue(result.source().contains("new ResourceLocation(namespace, path)"));
-        assertTrue(result.source().contains("ResourceLocation.parse(id)"));
+        assertTrue(result.source().contains("ResourceLocation.tryParse(id)"));
         assertEquals(1, result.appliedMappings().stream()
                 .filter(mapping -> mapping.contains("MC1211_FORGE1201_RESOURCE_LOCATION_FACTORY"))
                 .count());
