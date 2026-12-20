@@ -46,12 +46,15 @@ jobs:
       - name: Exercise Subterrous multi-module source assembly
         shell: pwsh
         run: |
-          $source = "integration/Subterrous-PORT"
-          $output = "build/integration/Subterrous-working-copy"
+          $workspace = (Get-Location).Path
+          $source = Join-Path $workspace "integration/Subterrous-PORT"
+          $output = Join-Path $workspace "build/integration/Subterrous-working-copy"
+          $profile = Join-Path $workspace "profiles/mc-1.21.1-neoforge-to-1.20.1-forge/profile.json"
           $originalFile = Join-Path $source "common/src/main/java/net/hecco/subterrous/Subterrous.java"
           $originalHash = (Get-FileHash $originalFile -Algorithm SHA256).Hash
+          $arguments = "migrate `"$source`" --profile `"$profile`" --output `"$output`" --allow-manual-gates"
 
-          .\gradlew.bat :cli:run --args="migrate $source --profile profiles/mc-1.21.1-neoforge-to-1.20.1-forge/profile.json --output $output --allow-manual-gates"
+          .\gradlew.bat :cli:run --args="$arguments"
           if ($LASTEXITCODE -ne 0) {
             throw "Subterrous source assembly command failed with exit code $LASTEXITCODE"
           }
