@@ -154,6 +154,41 @@ jobs:
             Pop-Location
           }
 
+      - name: Compile generated Data Component NBT helper against Forge 1.20.1
+        shell: pwsh
+        run: |
+          $workspace = (Get-Location).Path
+          $output = Join-Path $workspace "build/integration/Subterrous-working-copy"
+          $template = Join-Path $workspace "migrator/src/main/resources/dev/oneof/migrator/templates/DataComponentNbt.java"
+          $source = Join-Path $output "build/adapter-check/src/main/java/oneof/generated/DataComponentNbt.java"
+          $initScript = Join-Path $workspace "build/adapter-check.init.gradle"
+
+          New-Item -ItemType Directory -Force -Path (Split-Path $source) | Out-Null
+          Copy-Item $template $source -Force
+
+          @'
+          plugins.withId('java') {
+              tasks.register('compileDataComponentNbtAdapter', JavaCompile) {
+                  source files("$rootDir/build/adapter-check/src/main/java/oneof/generated/DataComponentNbt.java")
+                  classpath = sourceSets.main.compileClasspath
+                  destinationDirectory = layout.buildDirectory.dir("adapter-check/classes")
+                  options.release = 17
+                  options.encoding = 'UTF-8'
+              }
+          }
+          '@ | Set-Content -Path $initScript -Encoding UTF8
+
+          Push-Location $output
+          try {
+            .\gradlew.bat -I $initScript compileDataComponentNbtAdapter --no-daemon --stacktrace
+            if ($LASTEXITCODE -ne 0) {
+              throw "The generated Data Component NBT helper failed compilation against the Forge 1.20.1 target classpath."
+            }
+          }
+          finally {
+            Pop-Location
+          }
+
       - name: Publish Subterrous migration evidence
         if: always()
         uses: actions/upload-artifact@v4
