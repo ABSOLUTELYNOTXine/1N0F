@@ -47,6 +47,7 @@ final class DataComponentUsageRule {
         }
 
         List<String> unresolved = new ArrayList<>();
+        List<CustomAccess> customAccesses = new ArrayList<>();
         unit.accept(new ASTVisitor() {
             @Override
             public boolean visit(MethodInvocation node) {
@@ -109,6 +110,12 @@ final class DataComponentUsageRule {
 
                 String detail = relatedDetails(operation, arguments);
                 if (customRegistration != null) {
+                    customAccesses.add(new CustomAccess(
+                            customRegistration,
+                            operation,
+                            unit.getLineNumber(node.getStartPosition()),
+                            component.toString()
+                    ));
                     addUnique(unresolved, "Minecraft Custom DataComponent access at line "
                             + unit.getLineNumber(node.getStartPosition())
                             + ": operation=ItemStack." + operation
@@ -130,7 +137,7 @@ final class DataComponentUsageRule {
                 return true;
             }
         });
-        return new Result(unresolved);
+        return new Result(unresolved, customAccesses);
     }
 
     private static boolean isItemStackReceiver(MethodInvocation invocation, CompilationUnit unit) {
@@ -320,7 +327,7 @@ final class DataComponentUsageRule {
                 for (DataComponentRegistrationRule.Registration registration : registrations) {
                     if (registration.field()
                             && registration.fieldName().equals(fieldName)
-                            && ownerQualifierMatches(qualifier, registration.ownerTypeName())) {
+                            && ownerQualifierMatches(qualifier, registration.ownerTypeName(), unit)) {
                         matches.add(registration);
                     }
                 }
@@ -393,15 +400,57 @@ final class DataComponentUsageRule {
         return expression;
     }
 
-    private static boolean ownerQualifierMatches(String qualifier, String ownerTypeName) {
+    private static boolean ownerQualifierMatches(
+            String qualifier,
+            String ownerTypeName,
+            CompilationUnit unit
+    ) {
         if (ownerTypeName == null || ownerTypeName.isBlank()) {
             return false;
         }
-        String simpleOwner = ownerTypeName.substring(ownerTypeName.lastIndexOf('.') + 1);
-        return qualifier.equals(ownerTypeName)
-                || qualifier.equals(simpleOwner)
-                || qualifier.endsWith("." + ownerTypeName)
-                || qualifier.endsWith("." + simpleOwner);
+        if (qualifier.equals(ownerTypeName)) {
+            return true;
+        }
+
+        String currentPackage = unit.getPackage() == null
+                ? ""
+                : unit.getPackage().getName().getFullyQualifiedName();
+        if (!currentPackage.isBlank() && ownerTypeName.startsWith(currentPackage + ".")) {
+            String relativeOwner = ownerTypeName.substring(currentPackage.length() + 1);
+            if (qualifier.equals(relativeOwner)) {
+                return true;
+            }
+        }
+
+        for (Object value : unit.imports()) {
+            ImportDeclaration declaration = (ImportDeclaration) value;
+            if (declaration.isStatic()) {
+                continue;
+            }
+            String importedName = declaration.getName().getFullyQualifiedName();
+            if (!declaration.isOnDemand()) {
+                if (importedName.equals(ownerTypeName)
+                        && qualifier.equals(simpleName(importedName))) {
+                    return true;
+                }
+                if (ownerTypeName.startsWith(importedName + ".")) {
+                    String suffix = ownerTypeName.substring(importedName.length() + 1);
+                    String expectedQualifier = simpleName(importedName) + "." + suffix;
+                    if (qualifier.equals(expectedQualifier)) {
+                        return true;
+                    }
+                }
+            } else if (ownerTypeName.startsWith(importedName + ".")
+                    && qualifier.equals(ownerTypeName.substring(importedName.length() + 1))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String simpleName(String qualifiedName) {
+        int separator = qualifiedName.lastIndexOf('.');
+        return separator < 0 ? qualifiedName : qualifiedName.substring(separator + 1);
     }
 
     private record CustomRegistrationMatch(
@@ -587,9 +636,22 @@ final class DataComponentUsageRule {
         }
     }
 
-    record Result(List<String> unresolvedApis) {
+    record CustomAccess(
+            DataComponentRegistrationRule.Registration registration,
+            String operation,
+            int line,
+            String expression
+    ) {
+    }
+
+    record Result(List<String> unresolvedApis, List<CustomAccess> customAccesses) {
         Result {
             unresolvedApis = List.copyOf(unresolvedApis);
+            customAccesses = List.copyOf(customAccesses);
+        }
+
+        Result(List<String> unresolvedApis) {
+            this(unresolvedApis, List.of());
         }
     }
 }

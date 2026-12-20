@@ -75,6 +75,7 @@ public final class ProjectMigrationService {
         int candidateFiles = 0;
         int knownMappings = 0;
         int selectedJavaFiles = 0;
+        List<DataComponentProjectLinkRule.SourceFile> projectJavaSources = new ArrayList<>();
 
         for (ProjectLayoutSelector.SelectedFile selectedFile : selection.files()) {
             String outputPath = selectedFile.outputPath();
@@ -89,6 +90,7 @@ public final class ProjectMigrationService {
             if (file.kind() == FileKind.JAVA && selectedFile.transformJava()) {
                 selectedJavaFiles++;
                 String source = Files.readString(filePath, StandardCharsets.UTF_8);
+                projectJavaSources.add(new DataComponentProjectLinkRule.SourceFile(file.relativePath(), source));
                 JavaAstTransformer.TransformResult result = transformer.transform(source, profile);
                 if (!result.parseErrors().isEmpty()) {
                     result.parseErrors().forEach(error -> findings.add(new MigrationFinding(
@@ -203,6 +205,8 @@ public final class ProjectMigrationService {
                 }
             }
         }
+
+        findings.addAll(new DataComponentProjectLinkRule().analyze(projectJavaSources, profile));
 
         findings.sort(Comparator
                 .comparing((MigrationFinding finding) -> -finding.severity().ordinal())
