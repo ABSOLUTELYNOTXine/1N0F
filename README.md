@@ -86,7 +86,7 @@ Launch the CLI:
 
     .\cli\bin/cli.bat profiles
 
-Studio uses a compact project workspace: choose a project folder, run Analyze, inspect findings and files, then create a separate copy when the migration plan allows it. The main header stays free of loader-version clutter; compatibility details remain in the migration profile and technical report. Select a finding or file to inspect it. Search filters results as you type; double-click a file to open it, or copy its full path. Reports can be copied, and a generated migration report can be opened after a copy is created. Your original source folder is never modified. A compiled JAR is not a substitute for source code and is not a separate migration mode.
+Studio uses a macOS-inspired dark desktop workspace with a compact project row: Browse, Clear, Analyze, and Create copy. Choosing a folder or dropping one onto the application starts analysis automatically; Clear resets the path and all project results. The four tabs are Issues, Files, Compatibility, and Report. Select a finding or file to inspect it. Search filters results as you type; double-click a file to open it, or copy its full path. Reports can be copied, and a generated migration report can be opened after a copy is created. Rounded surfaces clip their contents, so tables and viewports do not leave square corners. Your original source folder is never modified. A compiled JAR is not a substitute for source code and is not a separate migration mode.
 
 ## First profile limits
 
@@ -96,4 +96,4 @@ See the standard, architecture, rule format, and validation policy in docs/.
 
 ## Brand
 
-The 1N0F mark is a geometric X using a restrained gradient based on IntelliJ IDEA syntax colors. Studio uses an Onyx interface with restrained iOS-style semantic colors for actions, warnings, blockers, and file categories; the logo gradient remains exclusive to the X mark. The repository's original XineMain.png is left untouched and is not used as an avatar or packaged application asset.
+The 1N0F mark is a geometric X using a restrained gradient based on IntelliJ IDEA syntax colors. Studio uses a macOS-inspired Onyx interface with restrained semantic colors for actions, warnings, blockers, and file categories; the logo gradient remains exclusive to the X mark. The repository's original XineMain.png is left untouched and is not used as an avatar or packaged application asset.

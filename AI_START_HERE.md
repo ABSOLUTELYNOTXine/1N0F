@@ -22,13 +22,15 @@ The exact Forge patch is selected per project profile. Do not invent version com
 9. A successful compilation is not proof of gameplay parity.
 10. Do not claim 100% automatic portability for arbitrary mods. The measurable objective is zero silent failures and complete, auditable accounting of supported and unsupported changes.
 11. Preserve the user's existing XineMain.png unchanged. Do not use it as a profile picture, logo, or packaged Studio asset.
-12. Keep Studio as one focused desktop workspace, not a dashboard or wizard. Use the Onyx graphite palette, clear typography, restrained semantic color, and modest rounded geometry. The only multicolor gradient is the standalone X logo, based on IntelliJ IDEA syntax colors. Avoid oversized decorative cards, onboarding strips, step counters, pill-shaped everything, neon accents, game-client styling, and chatbot/AI-dashboard patterns.
-13. Keep the main header compact: project folder field, Browse, Analyze, and Create copy. Do not display source/target version strings in the main application chrome. Explain an action only where the explanation prevents a real ambiguity.
-14. Every finding shown in Studio must explain what was found, why it matters, and the next concrete step. Make findings and file rows selectable, add live filtering, opening and copying actions, and never claim validation that was not performed.
-15. Empty states use a short heading, one sentence, and at most one relevant action. Do not turn empty states into large promotional cards.
-16. The source project is the primary migration input. Do not add a separate JAR workflow unless it materially advances source-project migration.
-17. Keep source formatting stable. AST rewriting should edit only the required syntax nodes.
-18. Tests must cover scanner exclusions, module/source-set detection, known Java mappings, unknown import blockers, strict-mode behavior, source immutability, and output reporting.
+12. Keep Studio as one focused desktop workspace, not a dashboard or wizard. Use a macOS-first visual language with FlatLaf's macOS dark theme, the Onyx graphite palette, clear typography, restrained semantic color, and consistent rounded surfaces. Rounded panels and scroll panes must clip their children to the same rounded shape. Keep the native window frame of the host operating system; do not draw fake macOS traffic lights on Windows.
+13. Keep the project row compact: project path, Browse, Clear, Analyze, and Create copy. Do not add a large Project heading, instructions, setup steps, or onboarding copy. Do not display source/target version strings in the main application chrome.
+14. Selecting a project folder through Browse starts analysis automatically. Dropping one project folder on the application also starts analysis; Enter in the path field analyzes the entered path. Analyze reruns analysis. Clear resets the path, findings, file inventory, metrics, report, and selected-project state. Disable project controls during background analysis.
+15. Keep four navigation destinations in the same layout positions: Issues, Files, Compatibility, Report. Issues shows findings, Files shows the inventory, Compatibility explains automatic conversions and manual conversions, and Report shows the current report. Do not use vague Rules labels for the compatibility page.
+16. Every finding shown in Studio must explain what was found, why it matters, and the next concrete step. Make findings and file rows selectable, add live filtering, opening and copying actions, and never claim validation that was not performed.
+17. Empty states must not become guides. Use only a quiet status such as No project selected, No issues found, or No report. No action buttons or step-by-step instructions in empty states.
+18. The source project is the primary migration input. Do not add a separate JAR workflow unless it materially advances source-project migration.
+19. Keep source formatting stable. AST rewriting should edit only the required syntax nodes.
+20. Tests must cover scanner exclusions, module/source-set detection, known Java mappings, unknown import blockers, strict-mode behavior, source immutability, output reporting, and rounded surface clipping.
 
 ## Current implementation map
 
@@ -36,7 +38,7 @@ The exact Forge patch is selected per project profile. Do not invent version com
 - scanner: filesystem inventory and Gradle module/source-set discovery
 - migrator: Eclipse JDT AST import/type/annotation rewriting and staged project output
 - cli: scan, plan, migrate, profiles
-- studio: Swing + FlatLaf desktop workbench
+- studio: Swing + FlatLaf macOS-style desktop workbench
 
 ## Definition of done for a migration
 

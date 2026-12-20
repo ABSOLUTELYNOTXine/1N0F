@@ -29,7 +29,7 @@ The first profile only contains a small set of exact NeoForge/Forge import mappi
 The source project is copied to a temporary sibling staging directory. Transformations run against that copy. The output directory must not already exist and cannot overlap the source. If a blocker or transform failure occurs in strict mode, no output is committed.
 
 ## Studio
-Studio is a local desktop client built on Swing and FlatLaf. It invokes the same scanner and profile model as the CLI. It never uploads project sources. The three destinations are Project, Rules, and Activity. The Project page combines inventory, findings, and the strict migration action.
+Studio is a local desktop client built on Swing and FlatLaf's macOS dark theme. It uses the same scanner and profile model as the CLI and never uploads project sources. The main project row provides Browse, Clear, Analyze, and Create copy. Browse and folder drag-and-drop begin analysis automatically; Clear resets the entire selected-project state. The four navigation destinations are Issues, Files, Compatibility, and Report. Rounded panels and scroll panes clip their children to the same rounded shape.
 
 ## Extension points
 Future engine work should add typed rule providers for:

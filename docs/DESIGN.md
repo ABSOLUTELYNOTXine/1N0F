@@ -2,48 +2,57 @@
 
 ## Product principle
 
-Studio is a focused desktop workbench for inspecting and migrating a project. It is not a setup wizard, dashboard, game client, or chat-style assistant. The interface should feel like a considered engineering application: quiet, precise, readable, and predictable.
+Studio is a focused desktop workbench for inspecting and migrating a project. It is not a setup wizard, dashboard, game client, or chat-style assistant. The interface should feel like a considered macOS desktop application: quiet, precise, readable, and predictable.
 
-The main workspace should make the project folder and the available actions obvious. Findings and rules must explain their actual meaning without hiding the technical details needed to act on them.
+The main workspace should make the selected project and its available actions obvious without teaching the user how to use the application.
 
 ## Visual direction
 
-Use the Onyx palette: near-black canvas, layered graphite surfaces, restrained separators, and clear typography. Use warm orange sparingly for the primary action and current selection; reserve semantic colors for actual status. Keep the geometric X logo as the only multicolor element.
+Use the Onyx palette: near-black canvas, layered graphite surfaces, restrained separators, and clear typography. The visual language is macOS-first, not iOS/mobile. Use FlatLaf's macOS dark look and feel, native-feeling control proportions, restrained semantic colors, and desktop spacing. On other operating systems, keep their native window frame while retaining the macOS-inspired component styling.
 
-Use a consistent desktop spacing grid and modest corner radii. Controls and content panels should be rounded, but not inflated into pills. Avoid oversized cards, nested cards, decorative badges, numbered step tiles, giant empty-state illustrations, gradients outside the logo, neon borders, and game-client styling.
+Use a consistent, moderate corner radius for controls and content surfaces. Rounded components must clip their children to the same rounded geometry. A rounded outline around a square viewport is not rounded: tables, viewports, and scroll content must not paint square corners over rounded surfaces. Use the same geometry for panels, scroll panes, text fields, buttons, and segmented navigation. Avoid pill-shaped everything, oversized cards, decorative badges, onboarding illustrations, neon borders, and gradients outside the logo.
 
-Do not imitate an AI dashboard or chatbot. No marketing slogans, fake conversational copy, or decorative onboarding.
+Keep the Onyx palette. Use warm orange sparingly for the primary action and current selection; reserve other semantic colors for actual status. The standalone geometric X logo is the only multicolor element.
 
 ## Main workspace
 
-The first screen has one compact project header:
-- a Project heading;
+The first screen has one compact project row:
 - a project-folder field;
-- Browse, Analyze, and Create copy actions on one baseline.
+- Browse;
+- Clear;
+- Analyze;
+- Create copy.
 
-Do not display source and target Minecraft version strings in the main application chrome. Version compatibility belongs to the migration profile and technical report, not the primary workspace header.
+Do not add a large Project heading, instructions, setup steps, or onboarding copy. The folder path is the project identity.
 
-Analyze is available only when the selected folder exists. Create copy stays unavailable until a completed analysis permits migration. The source folder is never modified.
+Selecting a folder through Browse starts analysis automatically. Dropping one project folder anywhere on the application also selects it and starts analysis. Pressing Enter in the path field analyzes that path. Analyze remains available to rerun analysis. Clear removes the selected path, findings, file inventory, metrics, and report, and returns the workspace to its empty state.
 
-After analysis, show a restrained metrics strip. Do not add a three-step workflow strip or make decorative panels clickable.
+Create copy stays unavailable until a completed analysis permits migration. The source folder is never modified. Project controls are disabled during background analysis so results cannot be associated with a different folder.
+
+After analysis, show the existing restrained metrics strip. Keep the current overall arrangement and split-view proportions; do not introduce a new dashboard layout.
 
 ## Navigation and workspace
 
-Keep one workspace with Analysis, Files, Rules, and Report.
+Keep the current four-position navigation with these names:
 
-- **Analysis** shows findings in a searchable table. Selecting a finding displays what was found, why it matters, and the next concrete action.
+- **Issues** shows the problems and review items found by analysis. Selecting one shows what was found, why it matters, and the next concrete action.
 - **Files** shows the project inventory with search, selectable rows, file metadata, path copying, and opening through the associated desktop application.
-- **Rules** shows exact symbol mappings and manual gates with their technical identifiers and explanations.
-- **Report** shows the generated report, with copy and open actions when available.
+- **Compatibility** shows automatic conversions supported by the selected profile and API families that still require manual conversion.
+- **Report** shows the analysis or migration report, with copy and open actions when available.
 
-Analysis and Files use a balanced split view: results on the left, contextual details on the right. Tables should use the available space without decorative framing.
+Do not use vague labels such as Rules when the page is about compatibility. Do not change the current navigation placement or the balanced split views used by Issues and Files.
 
 ## Empty states
 
-Empty states are plain and contextual. Use a short heading, one sentence explaining the state, and at most one relevant action. Do not use large promotional cards, a standalone logo illustration, status badges, or multi-step instructions.
+Empty states are plain. Show only a quiet status such as No project selected, No issues found, or No report. Do not add action buttons, onboarding instructions, multi-step guidance, logos, or promotional cards to empty states.
 
 ## Interaction contract
 
+- Selecting a folder in the file chooser starts analysis without another click.
+- One project folder can be dragged onto the application to start analysis.
+- Enter in the project path field starts analysis.
+- Clear resets the entire selected-project state, including the Report page.
+- Analyze can be used to rerun the scan.
 - Findings and file rows are selectable.
 - Double-clicking a source file opens it when supported by the operating system.
 - Search fields filter results as the user types.
