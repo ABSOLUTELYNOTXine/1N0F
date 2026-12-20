@@ -48,10 +48,11 @@ public final class JavaAstTransformer {
             }
         }
         if (!parseErrors.isEmpty()) {
-            return new TransformResult(source, List.of(), List.of(), List.of(), parseErrors);
+            return new TransformResult(source, List.of(), List.of(), List.of(), List.of(), parseErrors);
         }
 
         List<String> unresolvedImports = new ArrayList<>();
+        List<String> unresolvedApis = new ArrayList<>();
         List<String> appliedMappings = new ArrayList<>();
         Map<String, String> simpleNameMappings = new HashMap<>();
         Set<String> ambiguousSimpleNames = new HashSet<>();
@@ -62,6 +63,10 @@ public final class JavaAstTransformer {
         appliedMappings.addAll(new ColoredFallingBlockSandBlockRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new BlockPropertiesCopyRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new DiodeBlockCodecRule().apply(unit, rewrite, profile));
+        DeferredRegisterRegistryRule.Result registryResult =
+                new DeferredRegisterRegistryRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(registryResult.appliedMappings());
+        unresolvedApis.addAll(registryResult.unresolvedApis());
 
         for (Object value : unit.imports()) {
             ImportDeclaration declaration = (ImportDeclaration) value;
@@ -149,7 +154,7 @@ public final class JavaAstTransformer {
         }
 
         if (appliedMappings.isEmpty()) {
-            return new TransformResult(source, List.of(), unresolvedImports, gateMatches, List.of());
+            return new TransformResult(source, List.of(), unresolvedImports, unresolvedApis, gateMatches, List.of());
         }
 
         try {
@@ -157,12 +162,14 @@ public final class JavaAstTransformer {
             TextEdit edits = rewrite.rewriteAST(document, compilerOptions);
             edits.apply(document);
             String transformed = document.get();
-            return new TransformResult(transformed, appliedMappings, unresolvedImports, gateMatches, List.of());
+            return new TransformResult(
+                    transformed, appliedMappings, unresolvedImports, unresolvedApis, gateMatches, List.of());
         } catch (Exception exception) {
             return new TransformResult(
                     source,
                     List.of(),
                     unresolvedImports,
+                    unresolvedApis,
                     gateMatches,
                     List.of("AST rewrite failed: " + exception.getMessage())
             );
@@ -235,12 +242,14 @@ public final class JavaAstTransformer {
             String source,
             List<String> appliedMappings,
             List<String> unresolvedImports,
+            List<String> unresolvedApis,
             List<String> gateMatches,
             List<String> parseErrors
     ) {
         public TransformResult {
             appliedMappings = List.copyOf(appliedMappings);
             unresolvedImports = List.copyOf(unresolvedImports);
+            unresolvedApis = List.copyOf(unresolvedApis);
             gateMatches = List.copyOf(gateMatches);
             parseErrors = List.copyOf(parseErrors);
         }
