@@ -59,6 +59,7 @@ public final class ProjectMigrationService {
         if (!profile.projectLayout().roleBased() && profile.forgeBuild() != null) {
             selection = preserveSingleProjectBuildInputs(selection);
         }
+        selection = preserveDependencyCatalogInputs(snapshot, selection, profile);
         ForgeBuildGenerator.BuildPlan buildPlan = forgeBuildGenerator.plan(snapshot, selection, profile);
         return plan(snapshot, profile, selection, buildPlan);
     }
@@ -225,6 +226,7 @@ public final class ProjectMigrationService {
         if (!profile.projectLayout().roleBased() && profile.forgeBuild() != null) {
             selection = preserveSingleProjectBuildInputs(selection);
         }
+        selection = preserveDependencyCatalogInputs(snapshot, selection, profile);
         ForgeBuildGenerator.BuildPlan buildPlan = forgeBuildGenerator.plan(snapshot, selection, profile);
         MigrationPlan plan = plan(snapshot, profile, selection, buildPlan);
         if (!allowManualGates && plan.blockerCount() > 0) {
@@ -307,6 +309,57 @@ public final class ProjectMigrationService {
         if (Files.exists(output)) {
             throw new IOException("Output already exists: " + output);
         }
+    }
+
+    private static ProjectLayoutSelector.Selection preserveDependencyCatalogInputs(
+            ProjectSnapshot snapshot,
+            ProjectLayoutSelector.Selection selection,
+            MigrationProfile profile
+    ) {
+        if (profile.forgeBuild() == null || profile.forgeBuild().dependencyCatalogPaths().isEmpty()) {
+            return selection;
+        }
+        List<ProjectLayoutSelector.SelectedFile> files = new ArrayList<>(selection.files());
+        List<MigrationFinding> findings = new ArrayList<>(selection.findings());
+        for (String configuredPath : profile.forgeBuild().dependencyCatalogPaths()) {
+            String normalized = configuredPath.replace('\\', '/');
+            ProjectFile sourceFile = snapshot.files().stream()
+                    .filter(file -> file.relativePath().equals(normalized))
+                    .findFirst()
+                    .orElse(null);
+            if (sourceFile == null || sourceFile.kind() != FileKind.TOML) {
+                findings.add(new MigrationFinding(
+                        MigrationFinding.Severity.BLOCKER,
+                        "SOURCE_VERSION_CATALOG_INPUT_INVALID",
+                        "The profile-declared version catalog does not exist in the scanned project as a TOML file.",
+                        normalized,
+                        "gradle/libs.versions.toml"
+                ));
+                continue;
+            }
+
+            int existingIndex = -1;
+            for (int index = 0; index < files.size(); index++) {
+                if (files.get(index).sourceFile().relativePath().equals(normalized)) {
+                    existingIndex = index;
+                    break;
+                }
+            }
+            String outputPath = "1N0F-MANUAL-INPUTS/build/catalogs/" + normalized;
+            ProjectLayoutSelector.SelectedFile manualFile =
+                    new ProjectLayoutSelector.SelectedFile(sourceFile, outputPath, false);
+            if (existingIndex >= 0) {
+                files.set(existingIndex, manualFile);
+            } else {
+                files.add(manualFile);
+            }
+        }
+        return new ProjectLayoutSelector.Selection(
+                files,
+                selection.sourceModules(),
+                selection.omittedModules(),
+                findings
+        );
     }
 
     private static ProjectLayoutSelector.Selection preserveSingleProjectBuildInputs(
