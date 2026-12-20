@@ -245,8 +245,8 @@ public final class StudioApplication extends JFrame {
         brand.add(mark, BorderLayout.WEST);
         brand.add(label("1N0F", 19, TEXT, Font.BOLD), BorderLayout.CENTER);
         top.add(brand, BorderLayout.WEST);
-        profileLabel.setText(profile.source().loader() + " " + profile.source().minecraft()
-                + "  →  " + profile.target().loader() + " " + profile.target().minecraft());
+        profileLabel.setText("Minecraft " + profile.source().minecraft() + " " + profile.source().loader()
+                + "  →  Minecraft " + profile.target().minecraft() + " " + profile.target().loader());
         top.add(profileLabel, BorderLayout.EAST);
         return top;
     }
@@ -306,8 +306,10 @@ public final class StudioApplication extends JFrame {
         projectControls.setLayout(new BoxLayout(projectControls, BoxLayout.Y_AXIS));
         projectControls.add(row);
         projectControls.add(Box.createVerticalStrut(8));
-        outputHintLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-        projectControls.add(outputHintLabel);
+        JPanel hintRow = new JPanel(new BorderLayout());
+        hintRow.setOpaque(false);
+        hintRow.add(outputHintLabel, BorderLayout.WEST);
+        projectControls.add(hintRow);
         return projectControls;
     }
 
@@ -411,14 +413,24 @@ public final class StudioApplication extends JFrame {
         heading.add(findingTitleLabel);
         panel.add(heading, BorderLayout.NORTH);
 
-        JPanel details = new JPanel();
+        JPanel details = new JPanel(new GridBagLayout());
         details.setOpaque(false);
-        details.setLayout(new BoxLayout(details, BoxLayout.Y_AXIS));
-        details.add(detailSection("What was found", findingWhatArea));
-        details.add(Box.createVerticalStrut(10));
-        details.add(detailSection("Why it matters", findingWhyArea));
-        details.add(Box.createVerticalStrut(10));
-        details.add(detailSection("What to do next", findingNextArea));
+        GridBagConstraints detail = new GridBagConstraints();
+        detail.gridx = 0;
+        detail.weightx = 1;
+        detail.fill = GridBagConstraints.HORIZONTAL;
+        detail.anchor = GridBagConstraints.NORTHWEST;
+        detail.gridy = 0;
+        details.add(detailSection("What was found", findingWhatArea), detail);
+        detail.gridy++;
+        detail.insets = new Insets(9, 0, 0, 0);
+        details.add(detailSection("Why it matters", findingWhyArea), detail);
+        detail.gridy++;
+        details.add(detailSection("What to do next", findingNextArea), detail);
+        detail.gridy++;
+        detail.weighty = 1;
+        detail.fill = GridBagConstraints.BOTH;
+        details.add(Box.createGlue(), detail);
         panel.add(squareScrollPane(details), BorderLayout.CENTER);
 
         JPanel actions = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 7, 0));
@@ -955,6 +967,7 @@ public final class StudioApplication extends JFrame {
     private void setBusy(boolean value, String message) {
         busy = value;
         if (!message.isBlank()) setStatus(message, ORANGE);
+        portButton.setText(value ? "Porting…" : "Port to Forge");
         progressBar.setVisible(value);
         setCursor(value
                 ? java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.WAIT_CURSOR)
@@ -968,7 +981,10 @@ public final class StudioApplication extends JFrame {
         browseButton.setEnabled(!busy);
         clearButton.setVisible(hasPath);
         clearButton.setEnabled(!busy && hasPath);
-        portButton.setEnabled(!busy && hasPath);
+        boolean canPort = !busy && hasPath;
+        portButton.setEnabled(canPort);
+        portButton.setBackground(canPort ? ORANGE : SURFACE_HIGH);
+        portButton.setForeground(canPort ? new Color(27, 20, 10) : TERTIARY);
         clearButton.getParent().revalidate();
     }
 
