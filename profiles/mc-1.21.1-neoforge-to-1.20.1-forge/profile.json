@@ -89,6 +89,18 @@
       "target": "net.minecraftforge.fml.loading.FMLPaths",
       "classification": "CONSERVATIVE",
       "explanation": "Shared game/config path enum constants and get()/relative() accessors."
+    },
+    {
+      "source": "net.neoforged.fml.common.EventBusSubscriber",
+      "target": "net.minecraftforge.fml.common.Mod.EventBusSubscriber",
+      "classification": "CONSERVATIVE",
+      "explanation": "Moves the top-level NeoForge subscriber annotation to the nested Forge annotation; bus routing remains a manual compatibility gate."
+    },
+    {
+      "source": "net.neoforged.fml.common.EventBusSubscriber.Bus",
+      "target": "net.minecraftforge.fml.common.Mod.EventBusSubscriber.Bus",
+      "classification": "CONSERVATIVE",
+      "explanation": "Maps the nested subscriber bus enum type; GAME is separately rewritten to Forge's FORGE constant."
     }
   ],
   "manualGates": [
@@ -114,6 +126,15 @@
         "RegisterPayloadHandlersEvent"
       ],
       "explanation": "Payload registration, codecs, direction, execution thread, and packet semantics need a dedicated target-version adapter."
+    },
+    {
+      "id": "neoforge-event-bus-subscriber-routing",
+      "title": "NeoForge automatic event subscriber routing",
+      "classification": "BLOCKED",
+      "identifiers": [
+        "EventBusSubscriber"
+      ],
+      "explanation": "NeoForge 1.21.1 routes each @SubscribeEvent method by whether its event implements IModBusEvent, allowing one class to mix mod-bus and game-bus listeners. Forge 1.20.1 selects a single bus for the whole @Mod.EventBusSubscriber class. The annotation type and GAME enum can be converted for compilation, but handlers must be inspected and may need to be split into separate classes or assigned an explicit target bus."
     }
   ],
   "projectLayout": {
