@@ -10,6 +10,7 @@ import dev.oneof.core.model.ModuleRole;
 import dev.oneof.core.model.ProjectLayoutProfile;
 import dev.oneof.core.model.ForgeDependency;
 import dev.oneof.core.model.MigrationFinding;
+import dev.oneof.core.model.MigrationPlan;
 import dev.oneof.core.model.SymbolMapping;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
