@@ -167,6 +167,12 @@
       "target": "net.minecraft.world.level.block.HalfTransparentBlock",
       "classification": "CONSERVATIVE",
       "explanation": "Minecraft 1.20.1 provides HalfTransparentBlock with the same BlockBehaviour.Properties constructor role."
+    },
+    {
+      "source": "net.minecraft.core.dispenser.BlockSource",
+      "target": "net.minecraft.core.BlockSource",
+      "classification": "CONSERVATIVE",
+      "explanation": "Minecraft 1.21.1 places BlockSource in net.minecraft.core.dispenser; Forge 1.20.1 exposes the matching dispenser source interface in net.minecraft.core."
     }
   ],
   "manualGates": [
