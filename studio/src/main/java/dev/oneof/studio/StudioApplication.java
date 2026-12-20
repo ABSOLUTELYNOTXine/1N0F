@@ -658,10 +658,7 @@ public final class StudioApplication extends JFrame {
         showCompletedLayout();
         resultLayout.show(resultHost, "result");
 
-        boolean needsReview = result.findings().stream()
-                .anyMatch(finding -> finding.severity() != MigrationFinding.Severity.INFO);
-        setStatus(needsReview ? "Project ready · review listed items" : "Project ready",
-                needsReview ? AMBER : GREEN);
+        setStatus("Ready", GREEN);
     }
 
     private void updateFindings(List<MigrationFinding> findings) {
