@@ -32,8 +32,9 @@ class JavaAstTransformerTest {
         var result = new JavaAstTransformer().transform(source, profile);
 
         assertTrue(result.source().contains("obj instanceof Key"));
-        assertTrue(result.source().contains("Item item1 = ((Key) obj).item()"));
-        assertTrue(result.source().contains("CladdingMaterial material1 = ((Key) obj).material()"));
+        String normalized = result.source().replaceAll("\\s+", "");
+        assertTrue(normalized.contains("Itemitem1=((Key)obj).item()"));
+        assertTrue(normalized.contains("CladdingMaterialmaterial1=((Key)obj).material()"));
         assertTrue(result.appliedMappings().stream()
                 .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_JAVA21_RECORD_PATTERN")));
         assertTrue(result.unresolvedApis().isEmpty());
@@ -59,8 +60,9 @@ class JavaAstTransformerTest {
         var result = new JavaAstTransformer().transform(source, profile);
 
         assertTrue(result.source().contains("obj instanceof ItemCount"));
-        assertTrue(result.source().contains("((ItemCount) obj).stack()"));
-        assertTrue(result.source().contains("((ItemCount) obj).count()"));
+        String normalized = result.source().replaceAll("\\s+", "");
+        assertTrue(normalized.contains("((ItemCount)obj).stack()"));
+        assertTrue(normalized.contains("((ItemCount)obj).count()"));
         assertTrue(!result.source().contains("stack1"));
         assertTrue(!result.source().contains("count1"));
         assertTrue(result.appliedMappings().stream()
