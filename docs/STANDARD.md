@@ -25,6 +25,7 @@ A migration profile describes one source environment and one target environment.
 - Build metadata may use only selected source Gradle properties and profile-whitelisted property paths; conflicting values are blockers, never last-write-wins.
 - Maven dependency declarations may enter the target build only through an exact profile approval or an exact source-to-target mapping. Dynamic versions and unresolved aliases/coordinates are blockers; static inventory must not be described as a resolved transitive dependency graph.
 - External mod metadata dependencies require a separate exact mapping by source mod ID and source version range. Target mod ID, version range, mandatory status, ordering and side must be explicit; never derive these values from Maven artifact mappings or similar names.
+- Event subscriber annotation/import conversion is not proof of bus-semantic equivalence. If source and target choose event buses differently, retain a manual blocker until each handler's target bus is verified.
 
 ## 3. Project model
 
