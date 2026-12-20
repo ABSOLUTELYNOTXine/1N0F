@@ -77,6 +77,7 @@ The exact Forge patch is selected per project profile. Do not invent version com
 
 57. `ItemTooltipContextForgeRule` maps only `BulwarkItem.appendHoverText` with the exact four parameter signature and a single unchanged `super.appendHoverText` pass-through. It changes the source `TooltipContext` to Forge `Level`; any additional context use is a blocker.
 58. `CriterionGenericTypeForgeRule` strips only a single generic type argument from an explicitly imported Minecraft `Criterion<T>` for the 1.20.1 target. It does not alter other generic classes or guess on wildcard imports.
+59. The pinned 1.21.1 NeoForge → 1.20.1 Forge profile maps `net.minecraft.core.dispenser.BlockSource` to `net.minecraft.core.BlockSource`. Keep this as an exact profile mapping; do not generalize the `net.minecraft.core.dispenser` package relocation.
 
 ## Current implementation map
 
