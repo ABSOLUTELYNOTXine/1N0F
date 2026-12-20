@@ -339,6 +339,26 @@ public final class ProjectMigrationService {
                 ));
             }
 
+            if (hasAppliedMapping(transformations, NoExternalLibraryImportRule.NL_MATH_MAPPING)) {
+                writeGeneratedSupportFile(
+                        staging,
+                        NoExternalLibraryImportRule.NL_MATH_OUTPUT_PATH,
+                        NoExternalLibraryImportRule.nlMathSource(),
+                        NoExternalLibraryImportRule.NL_MATH_MAPPING,
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, NoExternalLibraryImportRule.NL_PARTICLE_RENDER_TYPES_MAPPING)) {
+                writeGeneratedSupportFile(
+                        staging,
+                        NoExternalLibraryImportRule.NL_PARTICLE_RENDER_TYPES_OUTPUT_PATH,
+                        NoExternalLibraryImportRule.nlParticleRenderTypesSource(),
+                        NoExternalLibraryImportRule.NL_PARTICLE_RENDER_TYPES_MAPPING,
+                        transformations
+                );
+            }
+
             if (buildPlan.configured() && buildPlan.metadataReady()) {
                 forgeBuildGenerator.generate(staging, profile, buildPlan);
             }
@@ -450,6 +470,35 @@ public final class ProjectMigrationService {
     }
 
     private record TransformationOutcome(TransformationRecord transformation, boolean generatedDataComponentHelper) {
+    }
+
+    private static boolean hasAppliedMapping(List<TransformationRecord> transformations, String mappingPrefix) {
+        return transformations.stream()
+                .flatMap(record -> record.appliedMappings().stream())
+                .anyMatch(mapping -> mapping.startsWith(mappingPrefix));
+    }
+
+    private static void writeGeneratedSupportFile(
+            Path staging,
+            String relativePath,
+            String source,
+            String mapping,
+            List<TransformationRecord> transformations
+    ) throws IOException {
+        Path helperPath = staging.resolve(relativePath);
+        if (Files.exists(helperPath)) {
+            throw new IOException("Generated no-library adapter would overwrite an existing source file: "
+                    + relativePath);
+        }
+        Files.createDirectories(helperPath.getParent());
+        Files.writeString(helperPath, source, StandardCharsets.UTF_8);
+        transformations.add(new TransformationRecord(
+                relativePath,
+                1,
+                List.of(mapping),
+                "",
+                sha256(helperPath)
+        ));
     }
 
     private static void validatePaths(Path source, Path output) throws IOException {
