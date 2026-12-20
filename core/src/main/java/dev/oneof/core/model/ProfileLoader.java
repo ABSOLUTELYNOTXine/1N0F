@@ -154,6 +154,9 @@ public final class ProfileLoader {
             requireToken(mapping.sourceVersionRange(), "Source mod dependency version range");
             requireToken(mapping.targetModId(), "Target mod dependency id");
             requireToken(mapping.targetVersionRange(), "Target mod dependency version range");
+            if (mapping.mandatory() == null) {
+                throw new IllegalArgumentException("Mod dependency mappings must explicitly declare mandatory");
+            }
             if (!mapping.sourceModId().matches("[a-z0-9_-]{1,64}")
                     || !mapping.targetModId().matches("[a-z0-9_]{1,64}")) {
                 throw new IllegalArgumentException("Mod dependency mapping contains an invalid mod id");
