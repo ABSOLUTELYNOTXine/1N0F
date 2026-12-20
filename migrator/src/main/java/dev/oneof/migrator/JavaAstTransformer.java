@@ -108,6 +108,10 @@ public final class JavaAstTransformer {
                 new ItemTooltipContextForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(tooltipContextResult.appliedMappings());
         unresolvedApis.addAll(tooltipContextResult.unresolvedApis());
+        BillowingPotionTooltipForgeRule.Result billowingPotionResult =
+                new BillowingPotionTooltipForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(billowingPotionResult.appliedMappings());
+        unresolvedApis.addAll(billowingPotionResult.unresolvedApis());
         appliedMappings.addAll(new DyeColorMapColorRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new DropExperienceBlockConstructorRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new ColoredFallingBlockSandBlockRule().apply(unit, rewrite, profile));
