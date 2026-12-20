@@ -12,6 +12,7 @@ import org.eclipse.jdt.core.dom.ImportDeclaration;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.MethodInvocation;
 import org.eclipse.jdt.core.dom.ParenthesizedExpression;
+import org.eclipse.jdt.core.dom.QualifiedName;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
 import org.eclipse.jdt.core.dom.ThisExpression;
@@ -33,6 +34,14 @@ final class DataComponentUsageRule {
     private static final Set<String> OPERATIONS = Set.of("get", "getOrDefault", "set", "remove", "has", "update");
 
     Result apply(CompilationUnit unit, MigrationProfile profile) {
+        return apply(unit, profile, List.of());
+    }
+
+    Result apply(
+            CompilationUnit unit,
+            MigrationProfile profile,
+            List<DataComponentRegistrationRule.Registration> registrations
+    ) {
         if (!MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile)) {
             return new Result(List.of());
         }
@@ -73,17 +82,51 @@ final class DataComponentUsageRule {
                     return true;
                 }
                 Expression component = (Expression) arguments.get(0);
-                if (!isDataComponentReference(component, node, unit, unresolved)) {
+                int findingsBeforeReferenceResolution = unresolved.size();
+                boolean builtInComponent = isDataComponentReference(component, node, unit, unresolved);
+                if (!builtInComponent && unresolved.size() > findingsBeforeReferenceResolution) {
+                    return true;
+                }
+
+                DataComponentRegistrationRule.Registration customRegistration = null;
+                if (!builtInComponent && registrations != null
+                        && Set.of("get", "getOrDefault", "set", "remove", "update").contains(operation)) {
+                    CustomRegistrationMatch customMatch =
+                            findCustomRegistration(component, node, unit, registrations);
+                    if (customMatch.ambiguous()) {
+                        addUnique(unresolved, "Ambiguous custom DataComponent reference " + component
+                                + " at line " + unit.getLineNumber(node.getStartPosition())
+                                + "; matching registrations=" + customMatch.candidates().stream()
+                                .map(DataComponentRegistrationRule.Registration::displayName).toList()
+                                + ". Qualify the registered holder or split the declarations before migration.");
+                        return true;
+                    }
+                    customRegistration = customMatch.registration();
+                }
+                if (!builtInComponent && customRegistration == null) {
                     return true;
                 }
 
                 String detail = relatedDetails(operation, arguments);
-                addUnique(unresolved, "Minecraft Data Component access at line "
-                        + unit.getLineNumber(node.getStartPosition())
-                        + ": operation=ItemStack." + operation
-                        + ", component=" + component
-                        + detail
-                        + ". Forge 1.20.1 has no DataComponentType equivalent; migrate this component to an explicit NBT key and codec/type check, preserving absence/default, copy and synchronization behavior. No generic method rename is safe.");
+                if (customRegistration != null) {
+                    addUnique(unresolved, "Minecraft Custom DataComponent access at line "
+                            + unit.getLineNumber(node.getStartPosition())
+                            + ": operation=ItemStack." + operation
+                            + ", component=" + customRegistration.displayName()
+                            + ", registrationId=" + customRegistration.id()
+                            + ", persistentCodec=" + customRegistration.persistentCodec()
+                            + ", networkCodec=" + customRegistration.networkCodec()
+                            + ", accessExpression=" + component
+                            + detail
+                            + ". Forge 1.20.1 has no DataComponentType equivalent; design an NBT key/type adapter linked to this registration and preserve default, absence, codec, copying and synchronization behavior.");
+                } else {
+                    addUnique(unresolved, "Minecraft Data Component access at line "
+                            + unit.getLineNumber(node.getStartPosition())
+                            + ": operation=ItemStack." + operation
+                            + ", component=" + component
+                            + detail
+                            + ". Forge 1.20.1 has no DataComponentType equivalent; migrate this component to an explicit NBT key and codec/type check, preserving absence/default, copy and synchronization behavior. No generic method rename is safe.");
+                }
                 return true;
             }
         });
@@ -192,6 +235,122 @@ final class DataComponentUsageRule {
         return name.equals(ITEM_STACK)
                 || name.equals("ItemStack")
                 && hasImportOrWildcard(unit, ITEM_STACK, ITEM_STACK_PACKAGE);
+    }
+
+    private static CustomRegistrationMatch findCustomRegistration(
+            Expression expression,
+            ASTNode invocation,
+            CompilationUnit unit,
+            List<DataComponentRegistrationRule.Registration> registrations
+    ) {
+        Expression candidate = unwrap(expression);
+        if (candidate instanceof MethodInvocation getter
+                && getter.getName().getIdentifier().equals("get")
+                && getter.arguments().isEmpty()) {
+            candidate = unwrap(getter.getExpression());
+        }
+
+        List<DataComponentRegistrationRule.Registration> matches = new ArrayList<>();
+        if (candidate instanceof SimpleName name) {
+            String symbol = name.getIdentifier();
+            MethodDeclaration currentMethod = enclosingMethod(invocation);
+            TypeDeclaration currentType = enclosingType(invocation);
+            for (DataComponentRegistrationRule.Registration registration : registrations) {
+                if (!registration.fieldName().equals(symbol)) {
+                    continue;
+                }
+                if (registration.field()) {
+                    boolean sameOwner = registration.ownerType() != null
+                            && registration.ownerType() == currentType;
+                    boolean staticImport = !registration.ownerTypeName().isBlank()
+                            && hasStaticImport(unit, registration.ownerTypeName() + "." + symbol);
+                    if (sameOwner || staticImport) {
+                        matches.add(registration);
+                    }
+                } else if (registration.scopeMethod() != null
+                        && registration.scopeMethod() == currentMethod
+                        && registration.line() < unit.getLineNumber(invocation.getStartPosition())) {
+                    matches.add(registration);
+                }
+            }
+        } else {
+            String fieldName = null;
+            String qualifier = null;
+            if (candidate instanceof FieldAccess fieldAccess) {
+                fieldName = fieldAccess.getName().getIdentifier();
+                if (fieldAccess.getExpression() instanceof ThisExpression) {
+                    TypeDeclaration currentType = enclosingType(invocation);
+                    for (DataComponentRegistrationRule.Registration registration : registrations) {
+                        if (registration.field()
+                                && registration.fieldName().equals(fieldName)
+                                && registration.ownerType() != null
+                                && registration.ownerType() == currentType) {
+                            matches.add(registration);
+                        }
+                    }
+                } else {
+                    qualifier = fieldAccess.getExpression().toString();
+                }
+            } else if (candidate instanceof QualifiedName qualifiedName) {
+                fieldName = qualifiedName.getName().getIdentifier();
+                qualifier = qualifiedName.getQualifier().getFullyQualifiedName();
+            }
+
+            if (fieldName != null && qualifier != null) {
+                for (DataComponentRegistrationRule.Registration registration : registrations) {
+                    if (registration.field()
+                            && registration.fieldName().equals(fieldName)
+                            && ownerQualifierMatches(qualifier, registration.ownerTypeName())) {
+                        matches.add(registration);
+                    }
+                }
+            }
+        }
+
+        if (matches.size() > 1) {
+            return new CustomRegistrationMatch(null, true, List.copyOf(matches));
+        }
+        return new CustomRegistrationMatch(
+                matches.isEmpty() ? null : matches.get(0),
+                false,
+                List.copyOf(matches)
+        );
+    }
+
+    private static Expression unwrap(Expression expression) {
+        while (expression instanceof ParenthesizedExpression parenthesized) {
+            expression = parenthesized.getExpression();
+        }
+        return expression;
+    }
+
+    private static boolean ownerQualifierMatches(String qualifier, String ownerTypeName) {
+        if (ownerTypeName == null || ownerTypeName.isBlank()) {
+            return false;
+        }
+        String simpleOwner = ownerTypeName.substring(ownerTypeName.lastIndexOf('.') + 1);
+        return qualifier.equals(ownerTypeName)
+                || qualifier.equals(simpleOwner)
+                || qualifier.endsWith("." + ownerTypeName)
+                || qualifier.endsWith("." + simpleOwner);
+    }
+
+    private static boolean hasStaticImport(CompilationUnit unit, String exactName) {
+        for (Object value : unit.imports()) {
+            ImportDeclaration declaration = (ImportDeclaration) value;
+            if (declaration.isStatic() && !declaration.isOnDemand()
+                    && declaration.getName().getFullyQualifiedName().equals(exactName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private record CustomRegistrationMatch(
+            DataComponentRegistrationRule.Registration registration,
+            boolean ambiguous,
+            List<DataComponentRegistrationRule.Registration> candidates
+    ) {
     }
 
     private static boolean isDataComponentReference(
