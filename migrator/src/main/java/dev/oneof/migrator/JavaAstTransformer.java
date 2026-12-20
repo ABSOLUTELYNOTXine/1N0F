@@ -53,11 +53,11 @@ public final class JavaAstTransformer {
 
         List<String> unresolvedImports = new ArrayList<>();
         List<String> appliedMappings = new ArrayList<>();
-        appliedMappings.addAll(new DyeColorMapColorRule().apply(unit, rewrite, profile));
         Map<String, String> simpleNameMappings = new HashMap<>();
         Set<String> ambiguousSimpleNames = new HashSet<>();
         AST ast = unit.getAST();
         ASTRewrite rewrite = ASTRewrite.create(ast);
+        appliedMappings.addAll(new DyeColorMapColorRule().apply(unit, rewrite, profile));
 
         for (Object value : unit.imports()) {
             ImportDeclaration declaration = (ImportDeclaration) value;
