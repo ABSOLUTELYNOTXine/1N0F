@@ -3538,4 +3538,66 @@ class JavaAstTransformerTest {
         assertTrue(result.parseErrors().isEmpty());
     }
 
+    @Test
+    void adaptsBillowingPotionTooltipToForge1201PotionUtils() {
+        String source = """
+                package example;
+                import net.minecraft.core.component.DataComponents;
+                import net.minecraft.network.chat.Component;
+                import net.minecraft.world.item.Item;
+                import net.minecraft.world.item.ItemStack;
+                import net.minecraft.world.item.TooltipFlag;
+                import net.minecraft.world.item.alchemy.Potion;
+                import net.minecraft.world.item.alchemy.PotionContents;
+                import java.util.List;
+                import java.util.Objects;
+                class BillowingPotionItem {
+                    public void appendHoverText(ItemStack stack, Item.TooltipContext context,
+                            List<Component> tooltipComponents, TooltipFlag tooltipFlag) {
+                        PotionContents potioncontents =
+                                stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY);
+                        Objects.requireNonNull(tooltipComponents);
+                        potioncontents.addPotionTooltip(tooltipComponents::add, 0.5F, context.tickRate());
+                    }
+                    public Component getName(ItemStack stack) {
+                        return Component.literal(Potion.getName(
+                                (stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY)).potion(), ""));
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, java21To17Profile());
+
+        assertTrue(result.source().contains("import net.minecraft.world.item.alchemy.PotionUtils;"), result.source());
+        assertFalse(result.source().contains("PotionContents"));
+        assertFalse(result.source().contains("DataComponents"));
+        assertTrue(result.source().contains("appendHoverText(ItemStack stack, Level level"), result.source());
+        assertTrue(result.source().contains("PotionUtils.addPotionTooltip(stack, tooltipComponents, 0.5F)"), result.source());
+        assertTrue(result.source().contains("Potion.getName(PotionUtils.getPotion(stack), \"\")"), result.source());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_BILLOWING_POTION_TOOLTIP")));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void leavesNonMatchingBillowingPotionTooltipImplementationAsBlocker() {
+        String source = """
+                package example;
+                class BillowingPotionItem {
+                    void appendHoverText(Object stack, Object context, Object tooltipComponents, Object tooltipFlag) {
+                        context.tickRate();
+                    }
+                    Object getName(Object stack) { return null; }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, java21To17Profile());
+
+        assertEquals(source, result.source());
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("BillowingPotionItem PotionContents API needs manual review")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
 }
