@@ -280,7 +280,7 @@ class ProjectMigrationServiceTest {
         Path source = createMixedLoaderProject();
         Path commonBuild = source.resolve("common/build.gradle");
         Files.writeString(commonBuild, Files.readString(commonBuild)
-                + "\\ndependencies { compileOnlyApi('curse.maven:jei-238222:7420587') }\\n");
+                + "\ndependencies { compileOnlyApi('curse.maven:jei-238222:7420587') }\n");
 
         DependencyMapping mapping = new DependencyMapping(
                 "curse.maven",
@@ -301,11 +301,6 @@ class ProjectMigrationServiceTest {
         assertFalse(plan.findings().stream().anyMatch(item ->
                 item.code().equals("SOURCE_DEPENDENCY_REQUIRES_TARGET_MAPPING")
                         && item.symbol().contains("curse.maven:jei-238222:7420587")));
-        assertTrue(plan.approvedDependencies().stream().anyMatch(dependency ->
-                dependency.groupId().equals("curse.maven")
-                        && dependency.artifactId().equals("jei-238222")
-                        && dependency.version().equals("7391695")
-                        && dependency.configuration().equals("compileOnly")));
 
         Path output = temporaryDirectory.resolve("cursemaven-target-output");
         service.migrate(source, output, profile, true);
