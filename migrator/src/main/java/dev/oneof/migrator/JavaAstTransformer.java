@@ -152,7 +152,9 @@ public final class JavaAstTransformer {
                 List.copyOf(registrationsByKey.values());
 
         DataComponentUsageRule.Result dataComponentInventory =
-                new DataComponentUsageRule().apply(unit, profile, registrationsForUsage);
+                new DataComponentUsageRule().apply(
+                        unit, profile, registrationsForUsage,
+                        billowingPotionResult.handledComponentAccessPositions());
         List<DataComponentUsageRule.CustomAccess> linkedOwnerAccesses =
                 projectComponents.accessesByOwnerSource().get(relativePath);
         if (linkedOwnerAccesses == null || linkedOwnerAccesses.isEmpty()) {
@@ -184,7 +186,8 @@ public final class JavaAstTransformer {
         convertedRegistrationKeys.addAll(dataComponentNbtResult.convertedRegistrationKeys());
         DataComponentUsageRule.Result dataComponentResult =
                 new DataComponentUsageRule().apply(
-                        unit, profile, registrationsForUsage, rewrite, convertedRegistrationKeys);
+                        unit, profile, registrationsForUsage, rewrite, convertedRegistrationKeys,
+                        billowingPotionResult.handledComponentAccessPositions());
         if (dataComponentResult.convertedAccesses() > 0) {
             appliedMappings.add(DataComponentNbtSupport.MAPPING_PREFIX
                     + " ItemStack access sites=" + dataComponentResult.convertedAccesses());
@@ -307,6 +310,8 @@ public final class JavaAstTransformer {
                 return true;
             }
         });
+        boolean billowingPotionComponentsCovered =
+                !billowingPotionResult.handledComponentAccessPositions().isEmpty();
         boolean customDataComponentGateCovered = dataComponentNbtResult.specializedApisHandled()
                 && dataComponentRegistrationResult.unresolvedApis().isEmpty()
                 && dataComponentInventory.unresolvedApis().isEmpty()
@@ -314,7 +319,7 @@ public final class JavaAstTransformer {
                 && dataComponentResult.unresolvedApis().isEmpty();
         for (ManualGate gate : profile.manualGates()) {
             for (String identifier : gate.identifiers()) {
-                if (customDataComponentGateCovered
+                if ((customDataComponentGateCovered || billowingPotionComponentsCovered)
                         && gate.id().equals("minecraft-data-components")
                         && (identifier.equals("DataComponentType") || identifier.equals("DataComponents"))) {
                     continue;
