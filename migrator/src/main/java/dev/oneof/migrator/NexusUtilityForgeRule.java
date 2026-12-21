@@ -233,11 +233,15 @@ final class NexusUtilityForgeRule {
     }
 
     private static boolean hasImport(CompilationUnit unit, String importedName) {
-        return unit.imports().stream()
-                .map(value -> (ImportDeclaration) value)
-                .anyMatch(declaration -> !declaration.isStatic()
-                        && !declaration.isOnDemand()
-                        && declaration.getName().getFullyQualifiedName().equals(importedName));
+        for (Object value : unit.imports()) {
+            ImportDeclaration declaration = (ImportDeclaration) value;
+            if (!declaration.isStatic()
+                    && !declaration.isOnDemand()
+                    && declaration.getName().getFullyQualifiedName().equals(importedName)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean removeImportWhenUnused(
