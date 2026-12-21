@@ -51,6 +51,15 @@ final class DataComponentUsageRule {
             CompilationUnit unit,
             MigrationProfile profile,
             List<DataComponentRegistrationRule.Registration> registrations,
+            Set<Integer> ignoredComponentAccessPositions
+    ) {
+        return apply(unit, profile, registrations, null, Set.of(), ignoredComponentAccessPositions);
+    }
+
+    Result apply(
+            CompilationUnit unit,
+            MigrationProfile profile,
+            List<DataComponentRegistrationRule.Registration> registrations,
             ASTRewrite rewrite
     ) {
         return apply(unit, profile, registrations, rewrite, Set.of());
@@ -63,6 +72,17 @@ final class DataComponentUsageRule {
             ASTRewrite rewrite,
             Set<String> convertedRegistrationKeys
     ) {
+        return apply(unit, profile, registrations, rewrite, convertedRegistrationKeys, Set.of());
+    }
+
+    Result apply(
+            CompilationUnit unit,
+            MigrationProfile profile,
+            List<DataComponentRegistrationRule.Registration> registrations,
+            ASTRewrite rewrite,
+            Set<String> convertedRegistrationKeys,
+            Set<Integer> ignoredComponentAccessPositions
+    ) {
         if (!MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile)) {
             return new Result(List.of());
         }
@@ -74,6 +94,9 @@ final class DataComponentUsageRule {
         unit.accept(new ASTVisitor() {
             @Override
             public boolean visit(MethodInvocation node) {
+                if (ignoredComponentAccessPositions.contains(node.getStartPosition())) {
+                    return true;
+                }
                 String operation = node.getName().getIdentifier();
                 if (!isItemStackReceiver(node, unit)) {
                     return true;
