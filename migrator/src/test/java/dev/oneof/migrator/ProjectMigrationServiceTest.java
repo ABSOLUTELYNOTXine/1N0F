@@ -816,12 +816,12 @@ class ProjectMigrationServiceTest {
     }
 
     @Test
-    void migratesVerifiedOneTwentyOneTagDirectoriesToOneTwentyTargetPaths() throws Exception {
+    void migratesVerifiedBlockTagDirectoriesAndLeavesItemTagsManual() throws Exception {
         Path source = createMixedLoaderProject();
         Path blockTag = source.resolve(
-                "src/main/generated/data/example/tags/block/ores.json");
+                "common/src/main/generated/data/example/tags/block/ores.json");
         Path itemTag = source.resolve(
-                "src/main/resources/data/example/tags/item/optional_items.json");
+                "common/src/main/resources/data/example/tags/item/optional_items.json");
         Files.createDirectories(blockTag.getParent());
         Files.createDirectories(itemTag.getParent());
         Files.writeString(blockTag, """
@@ -840,7 +840,7 @@ class ProjectMigrationServiceTest {
         Files.writeString(itemTag, """
                 {
                   "values": [
-                    "example:stone_item"
+                    "example:item"
                   ]
                 }
                 """);
@@ -849,37 +849,36 @@ class ProjectMigrationServiceTest {
         MigrationPlan plan = service.plan(source, multiModuleProfile());
         assertFalse(plan.findings().stream().anyMatch(item ->
                 item.code().equals("RESOURCE_SCHEMA_MIGRATION_REQUIRED")
-                        && (item.relativePath().equals(
-                                "common/src/main/generated/data/example/tags/block/ores.json")
-                        || item.relativePath().equals(
-                                "common/src/main/resources/data/example/tags/item/optional_items.json"))));
+                        && item.relativePath().equals("src/main/generated/data/example/tags/block/ores.json")));
+        assertTrue(plan.findings().stream().anyMatch(item ->
+                item.code().equals("RESOURCE_SCHEMA_MIGRATION_REQUIRED")
+                        && item.relativePath().equals("src/main/resources/data/example/tags/item/optional_items.json")));
 
         Path output = temporaryDirectory.resolve("tag-directory-migration");
         service.migrate(source, output, multiModuleProfile(), true);
 
         assertTrue(Files.exists(output.resolve("src/main/resources/data/example/tags/blocks/ores.json")));
+        assertFalse(Files.exists(output.resolve("src/main/resources/data/example/tags/blocks/optional_items.json")));
         assertTrue(Files.exists(output.resolve(
-                "src/main/resources/data/example/tags/items/optional_items.json")));
-        assertFalse(Files.exists(output.resolve(
-                "1N0F-MANUAL-INPUTS/resources/common/common/src/main/generated/data/example/tags/block/ores.json")));
+                "1N0F-MANUAL-INPUTS/resources/common/src/main/resources/data/example/tags/item/optional_items.json")));
         assertTrue(Files.exists(output.resolve(
                 "1N0F-MANUAL-INPUTS/resources/common/src/main/resources/data/example/worldgen/configured_feature/test.json")));
     }
 
     @Test
-    void preservesMalformedOrUnverifiedTagFilesAsManualInputs() throws Exception {
+    void preservesMalformedAndUnsupportedBlockTagFilesAsManualInputs() throws Exception {
         Path source = createMixedLoaderProject();
         Path malformedTag = source.resolve(
-                "src/main/generated/data/example/tags/item/broken.json");
+                "common/src/main/generated/data/example/tags/block/broken.json");
         Path unsupportedTag = source.resolve(
-                "src/main/generated/data/example/tags/block/unsupported.json");
+                "common/src/main/generated/data/example/tags/block/unsupported.json");
         Files.createDirectories(malformedTag.getParent());
         Files.createDirectories(unsupportedTag.getParent());
         Files.writeString(malformedTag, """
                 {
                   "values": [
                     {
-                      "id": "example:optional_item",
+                      "id": "example:optional_block",
                       "required": "sometimes"
                     }
                   ]
@@ -896,10 +895,8 @@ class ProjectMigrationServiceTest {
         MigrationPlan plan = service.plan(source, multiModuleProfile());
         List<MigrationFinding> findings = plan.findings().stream()
                 .filter(item -> item.code().equals("RESOURCE_SCHEMA_MIGRATION_REQUIRED")
-                        && (item.relativePath().equals(
-                                "common/src/main/generated/data/example/tags/item/broken.json")
-                        || item.relativePath().equals(
-                                "common/src/main/generated/data/example/tags/block/unsupported.json")))
+                        && (item.relativePath().equals("src/main/generated/data/example/tags/block/broken.json")
+                        || item.relativePath().equals("src/main/generated/data/example/tags/block/unsupported.json")))
                 .toList();
         assertEquals(2, findings.size());
         assertTrue(findings.stream().anyMatch(item -> item.message().contains("required")));
@@ -909,10 +906,10 @@ class ProjectMigrationServiceTest {
         service.migrate(source, output, multiModuleProfile(), true);
 
         assertTrue(Files.exists(output.resolve(
-                "1N0F-MANUAL-INPUTS/resources/common/src/main/generated/data/example/tags/item/broken.json")));
+                "1N0F-MANUAL-INPUTS/resources/common/src/main/generated/data/example/tags/block/broken.json")));
         assertTrue(Files.exists(output.resolve(
                 "1N0F-MANUAL-INPUTS/resources/common/src/main/generated/data/example/tags/block/unsupported.json")));
-        assertFalse(Files.exists(output.resolve("src/main/resources/data/example/tags/items/broken.json")));
+        assertFalse(Files.exists(output.resolve("src/main/resources/data/example/tags/blocks/broken.json")));
         assertFalse(Files.exists(output.resolve("src/main/resources/data/example/tags/blocks/unsupported.json")));
     }
 

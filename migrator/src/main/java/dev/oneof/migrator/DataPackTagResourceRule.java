@@ -17,12 +17,7 @@ final class DataPackTagResourceRule {
     private static final Pattern NAMESPACE = Pattern.compile("[a-z0-9_.-]+");
     private static final Pattern LOCATION = Pattern.compile("#?(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+");
     private static final Map<String, String> TARGET_TAG_DIRECTORIES = Map.of(
-            "block", "blocks",
-            "item", "items",
-            "entity_type", "entity_types",
-            "fluid", "fluids",
-            "game_event", "game_events",
-            "function", "functions"
+            "block", "blocks"
     );
 
     private DataPackTagResourceRule() {
