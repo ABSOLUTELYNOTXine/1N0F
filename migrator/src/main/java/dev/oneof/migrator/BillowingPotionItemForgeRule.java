@@ -114,6 +114,7 @@ final class BillowingPotionItemForgeRule {
                 null
         );
         ensureImport(unit, rewrite, "net.minecraft.world.item.alchemy.PotionUtils");
+        ensureImport(unit, rewrite, "net.minecraft.world.level.Level");
         removeImport(unit, rewrite, "net.minecraft.core.component.DataComponents");
         removeImport(unit, rewrite, "net.minecraft.world.item.alchemy.PotionContents");
 
@@ -166,7 +167,7 @@ final class BillowingPotionItemForgeRule {
         }
         VariableDeclarationFragment fragment = (VariableDeclarationFragment) local.fragments().getFirst();
         if (!fragment.getName().getIdentifier().equals("potioncontents")
-                || !fragment.getType().toString().equals("PotionContents")
+                || !local.getType().toString().equals("PotionContents")
                 || !fragment.getInitializer().toString().equals(
                         stackName + ".getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY)")) {
             return "the PotionContents local initializer is not the exact supported ItemStack component lookup";
@@ -229,8 +230,7 @@ final class BillowingPotionItemForgeRule {
                 if (!identifier.equals("DataComponents") && !identifier.equals("PotionContents")) {
                     return true;
                 }
-                ASTNode parent = node.getParent();
-                if (parent instanceof ImportDeclaration) {
+                if (isInImport(node)) {
                     return true;
                 }
                 boolean inSupportedMethod = isWithin(node, tooltip) || isWithin(node, name);
@@ -243,6 +243,13 @@ final class BillowingPotionItemForgeRule {
         return unsupported[0]
                 ? "DataComponents or PotionContents is also used outside the supported tooltip and name methods"
                 : null;
+    }
+
+    private static boolean isInImport(ASTNode node) {
+        for (ASTNode current = node; current != null; current = current.getParent()) {
+            if (current instanceof ImportDeclaration) return true;
+        }
+        return false;
     }
 
     private static boolean isWithin(ASTNode node, ASTNode ancestor) {
