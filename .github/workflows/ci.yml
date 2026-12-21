@@ -96,13 +96,25 @@ jobs:
           if ($selectedSourceFiles.Count -ne 410) {
             throw "Expected 410 selected original Java files after excluding the optional JEI and Sodium integrations, found $($selectedSourceFiles.Count)."
           }
-          if ($generatedNoLibraryFiles.Count -ne 2) {
-            throw "Expected exactly two generated no-library support sources, found $($generatedNoLibraryFiles.Count)."
-          }
-          foreach ($relative in @(
+          $requiredGeneratedNoLibraryFiles = @(
             "src/main/java/dev/oneof/generated/compat/nexuslib/NLMath.java",
-            "src/main/java/dev/oneof/generated/compat/nexuslib/NLParticleRenderTypes.java"
-          )) {
+            "src/main/java/dev/oneof/generated/compat/nexuslib/NLParticleRenderTypes.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/GeneratedNexusRegistry.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/GeneratedNexusClient.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/GeneratedNexusPlatform.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/BlockFamilyCreator.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/Mineables.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/MinMiningToolTier.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/ItemGroupAddition.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/ItemGroupAdditionType.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/NLRegistryHelper.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/publicBlocks/PublicDoorBlock.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/publicBlocks/PublicStairBlock.java"
+          )
+          if ($generatedNoLibraryFiles.Count -ne $requiredGeneratedNoLibraryFiles.Count) {
+            throw "Expected $($requiredGeneratedNoLibraryFiles.Count) generated no-library support sources, found $($generatedNoLibraryFiles.Count)."
+          }
+          foreach ($relative in $requiredGeneratedNoLibraryFiles) {
             if (!(Test-Path (Join-Path $output $relative))) {
               throw "A required generated no-library adapter is missing: $relative"
             }
