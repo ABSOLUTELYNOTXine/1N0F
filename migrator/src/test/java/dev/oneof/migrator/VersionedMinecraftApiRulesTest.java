@@ -159,6 +159,78 @@ class VersionedMinecraftApiRulesTest {
                 .noneMatch(value -> value.contains("MC1211_FORGE1201_RECIPE_OUTPUT_CONSUMER")));
     }
 
+    @Test
+    void adaptsTooltipContextForEveryExactPassThroughItemOverride() {
+        String source = """
+                package example;
+                import java.util.List;
+                import net.minecraft.network.chat.Component;
+                import net.minecraft.world.item.Item;
+                import net.minecraft.world.item.ItemStack;
+                import net.minecraft.world.item.TooltipFlag;
+
+                final class AxeLike extends Item {
+                    AxeLike(Properties properties) { super(properties); }
+                    @Override
+                    public void appendHoverText(ItemStack stack, TooltipContext context,
+                                                List<Component> tooltip, TooltipFlag flag) {
+                        super.appendHoverText(stack, context, tooltip, flag);
+                    }
+                }
+
+                final class StopwatchLike extends Item {
+                    StopwatchLike(Properties properties) { super(properties); }
+                    @Override
+                    public void appendHoverText(ItemStack stack, TooltipContext context,
+                                                List<Component> tooltip, TooltipFlag flag) {
+                        tooltip.add(Component.literal("timing"));
+                        super.appendHoverText(stack, context, tooltip, flag);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile());
+
+        assertEquals(2, result.appliedMappings().stream()
+                .filter(value -> value.contains("MC1211_FORGE1201_ITEM_TOOLTIP_CONTEXT"))
+                .count());
+        assertTrue(result.source().contains("appendHoverText(ItemStack stack, Level context"));
+        assertTrue(result.source().contains("super.appendHoverText(stack, context, tooltip, flag)"));
+        assertTrue(result.source().contains("import net.minecraft.world.level.Level;"));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void blocksTooltipContextWhenItIsUsedBeyondTheSuperPassThrough() {
+        String source = """
+                package example;
+                import java.util.List;
+                import net.minecraft.network.chat.Component;
+                import net.minecraft.world.item.Item;
+                import net.minecraft.world.item.ItemStack;
+                import net.minecraft.world.item.TooltipFlag;
+
+                final class ContextUsingItem extends Item {
+                    ContextUsingItem(Properties properties) { super(properties); }
+                    @Override
+                    public void appendHoverText(ItemStack stack, TooltipContext context,
+                                                List<Component> tooltip, TooltipFlag flag) {
+                        tooltip.add(Component.literal(context.tickRate()));
+                        super.appendHoverText(stack, context, tooltip, flag);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile());
+
+        assertTrue(result.source().contains("TooltipContext context"));
+        assertTrue(result.unresolvedApis().stream().anyMatch(value ->
+                value.contains("TooltipContext API")));
+        assertTrue(result.appliedMappings().stream().noneMatch(value ->
+                value.contains("MC1211_FORGE1201_ITEM_TOOLTIP_CONTEXT")));
+    }
+
     private static MigrationProfile profile() {
         return new MigrationProfile(
                 "mc-1.21.1-neoforge-to-1.20.1-forge",

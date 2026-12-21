@@ -31,77 +31,49 @@ final class ItemTooltipContextForgeRule {
             return new Result(List.of(), List.of());
         }
 
-        List<TypeDeclaration> owners = new ArrayList<>();
+        List<MethodDeclaration> candidates = new ArrayList<>();
         unit.accept(new ASTVisitor() {
             @Override
             public boolean visit(TypeDeclaration node) {
-                if (node.getName().getIdentifier().equals("BulwarkItem")) {
-                    owners.add(node);
+                for (MethodDeclaration method : node.getMethods()) {
+                    if (method.getName().getIdentifier().equals("appendHoverText")
+                            && method.parameters().size() == 4
+                            && ((SingleVariableDeclaration) method.parameters().get(1))
+                            .getType().toString().equals("TooltipContext")) {
+                        candidates.add(method);
+                    }
                 }
                 return true;
             }
         });
-        if (owners.isEmpty()) {
+        if (candidates.isEmpty()) {
             return new Result(List.of(), List.of());
         }
-        if (owners.size() != 1) {
-            return new Result(List.of(), List.of(
-                    "TooltipContext API needs manual review: multiple BulwarkItem declarations were found."
-            ));
-        }
 
-        List<MethodDeclaration> methods = new ArrayList<>();
-        for (MethodDeclaration method : owners.getFirst().getMethods()) {
-            if (method.getName().getIdentifier().equals("appendHoverText")) {
-                methods.add(method);
+        List<String> applied = new ArrayList<>();
+        List<String> unresolved = new ArrayList<>();
+        for (MethodDeclaration method : candidates) {
+            String problem = validate(method);
+            if (problem != null) {
+                unresolved.add("TooltipContext API at line " + unit.getLineNumber(method.getStartPosition())
+                        + " needs manual review: " + problem);
+                continue;
             }
-        }
-        if (methods.isEmpty()) {
-            return new Result(List.of(), List.of());
-        }
-        if (methods.size() != 1) {
-            return new Result(List.of(), List.of(
-                    "TooltipContext API needs manual review: BulwarkItem has overloaded appendHoverText methods."
-            ));
-        }
 
-        MethodDeclaration method = methods.getFirst();
-        String problem = validate(method);
-        if (problem != null) {
-            return new Result(List.of(), List.of(
-                    "TooltipContext API at line " + unit.getLineNumber(method.getStartPosition())
-                            + " needs manual review: " + problem
-            ));
+            SingleVariableDeclaration contextParameter =
+                    (SingleVariableDeclaration) method.parameters().get(1);
+            rewrite.set(
+                    contextParameter,
+                    SingleVariableDeclaration.TYPE_PROPERTY,
+                    unit.getAST().newSimpleType(unit.getAST().newSimpleName("Level")),
+                    null
+            );
+            ensureLevelImport(unit, rewrite);
+            applied.add(ID + " at line " + unit.getLineNumber(method.getStartPosition())
+                    + ": converted the unused Item.TooltipContext pass-through parameter to Forge 1.20.1 Level");
         }
 
-        SingleVariableDeclaration contextParameter =
-                (SingleVariableDeclaration) method.parameters().get(1);
-        String contextName = contextParameter.getName().getIdentifier();
-        SuperMethodInvocation superCall = findSuperCall(method);
-        String levelName = "level";
-
-        rewrite.set(
-                contextParameter,
-                SingleVariableDeclaration.TYPE_PROPERTY,
-                unit.getAST().newSimpleType(unit.getAST().newSimpleName("Level")),
-                null
-        );
-        rewrite.set(
-                contextParameter,
-                SingleVariableDeclaration.NAME_PROPERTY,
-                unit.getAST().newSimpleName(levelName),
-                null
-        );
-        rewrite.getListRewrite(superCall, SuperMethodInvocation.ARGUMENTS_PROPERTY)
-                .replace((org.eclipse.jdt.core.dom.ASTNode) superCall.arguments().get(1),
-                        unit.getAST().newSimpleName(levelName), null);
-        ensureLevelImport(unit, rewrite);
-
-        return new Result(
-                List.of(ID + " at line " + unit.getLineNumber(method.getStartPosition())
-                        + ": converted the unused Item.TooltipContext override parameter to the Forge 1.20.1 Level parameter"),
-                List.of()
-        );
+        return new Result(applied, unresolved);
     }
 
     private static String validate(MethodDeclaration method) {
