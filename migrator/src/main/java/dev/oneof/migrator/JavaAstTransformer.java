@@ -104,6 +104,14 @@ public final class JavaAstTransformer {
                 new CriterionGenericTypeForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(criterionResult.appliedMappings());
         unresolvedApis.addAll(criterionResult.unresolvedApis());
+        BillowingPotionItemForgeRule.Result billowingPotionResult =
+                new BillowingPotionItemForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(billowingPotionResult.appliedMappings());
+        unresolvedApis.addAll(billowingPotionResult.unresolvedApis());
+        RecipeOutputForgeRule.Result recipeOutputResult =
+                new RecipeOutputForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(recipeOutputResult.appliedMappings());
+        unresolvedApis.addAll(recipeOutputResult.unresolvedApis());
         ItemTooltipContextForgeRule.Result tooltipContextResult =
                 new ItemTooltipContextForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(tooltipContextResult.appliedMappings());
