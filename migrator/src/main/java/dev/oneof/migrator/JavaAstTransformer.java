@@ -192,6 +192,10 @@ public final class JavaAstTransformer {
             appliedMappings.add(DataComponentNbtSupport.MAPPING_PREFIX
                     + " ItemStack access sites=" + dataComponentResult.convertedAccesses());
         }
+        if (dataComponentResult.convertedBuiltInAccesses() > 0) {
+            appliedMappings.add("MC1211_FORGE1201_BUILTIN_CUSTOM_NAME"
+                    + " ItemStack access sites=" + dataComponentResult.convertedBuiltInAccesses());
+        }
         unresolvedApis.addAll(dataComponentResult.unresolvedApis());
         ModConstructorContextRule.Result constructorResult =
                 new ModConstructorContextRule().apply(unit, rewrite, profile);
@@ -317,6 +321,10 @@ public final class JavaAstTransformer {
         });
         boolean billowingPotionComponentsCovered =
                 !billowingPotionResult.handledComponentAccessPositions().isEmpty();
+        boolean customNameComponentsCovered =
+                dataComponentResult.convertedBuiltInAccesses() > 0
+                        && dataComponentResult.allCustomNameReferencesHandled()
+                        && dataComponentResult.unresolvedApis().isEmpty();
         boolean customDataComponentGateCovered = dataComponentNbtResult.specializedApisHandled()
                 && dataComponentRegistrationResult.unresolvedApis().isEmpty()
                 && dataComponentInventory.unresolvedApis().isEmpty()
@@ -324,10 +332,16 @@ public final class JavaAstTransformer {
                 && dataComponentResult.unresolvedApis().isEmpty();
         for (ManualGate gate : profile.manualGates()) {
             for (String identifier : gate.identifiers()) {
-                if ((customDataComponentGateCovered || billowingPotionComponentsCovered)
-                        && gate.id().equals("minecraft-data-components")
-                        && (identifier.equals("DataComponentType") || identifier.equals("DataComponents"))) {
-                    continue;
+                if (gate.id().equals("minecraft-data-components")) {
+                    if (identifier.equals("DataComponentType") && customDataComponentGateCovered) {
+                        continue;
+                    }
+                    if (identifier.equals("DataComponents")
+                            && (customDataComponentGateCovered
+                            || billowingPotionComponentsCovered
+                            || customNameComponentsCovered)) {
+                        continue;
+                    }
                 }
                 if (identifiers.contains(identifier)) {
                     gateMatches.add(gate.id() + ": " + gate.title() + " (" + identifier + ")");

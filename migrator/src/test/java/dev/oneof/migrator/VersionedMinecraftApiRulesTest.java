@@ -231,6 +231,67 @@ class VersionedMinecraftApiRulesTest {
                 value.contains("MC1211_FORGE1201_ITEM_TOOLTIP_CONTEXT")));
     }
 
+    @Test
+    void adaptsCustomNameOperationsToForge1201HoverNameMethods() {
+        String source = """
+                package example;
+                import net.minecraft.core.component.DataComponents;
+                import net.minecraft.network.chat.Component;
+                import net.minecraft.world.item.ItemStack;
+
+                final class CustomNames {
+                    void update(ItemStack stack, Component name) {
+                        Component nullableName = stack.get(DataComponents.CUSTOM_NAME);
+                        Component fallbackName = stack.getOrDefault(DataComponents.CUSTOM_NAME, Component.empty());
+                        boolean custom = stack.has(DataComponents.CUSTOM_NAME);
+                        stack.set(DataComponents.CUSTOM_NAME, name);
+                        stack.remove(DataComponents.CUSTOM_NAME);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile());
+
+        assertTrue(result.source().contains("stack.hasCustomHoverName() ? stack.getHoverName() : null"));
+        assertTrue(result.source().contains(
+                "stack.hasCustomHoverName() ? stack.getHoverName() : Component.empty()"));
+        assertTrue(result.source().contains("stack.hasCustomHoverName()"));
+        assertTrue(result.source().contains("stack.setHoverName(name)"));
+        assertTrue(result.source().contains("stack.resetHoverName()"));
+        assertFalse(result.source().contains("DataComponents"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(value -> value.startsWith("MC1211_FORGE1201_BUILTIN_CUSTOM_NAME")));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void preservesUnresolvedComponentsWhenCustomNameIsAlsoAdapted() {
+        String source = """
+                package example;
+                import net.minecraft.core.component.DataComponents;
+                import net.minecraft.world.item.ItemStack;
+
+                final class MixedComponents {
+                    void inspect(ItemStack stack) {
+                        boolean custom = stack.has(DataComponents.CUSTOM_NAME);
+                        boolean dyed = stack.has(DataComponents.DYED_COLOR);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile());
+
+        assertTrue(result.source().contains("stack.hasCustomHoverName()"));
+        assertTrue(result.source().contains("stack.has(DataComponents.DYED_COLOR)"));
+        assertTrue(result.source().contains("import net.minecraft.core.component.DataComponents;"));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(value -> value.contains("DataComponents.DYED_COLOR")));
+        assertFalse(result.appliedMappings().stream()
+                .anyMatch(value -> value.contains("MC1211_FORGE1201_BUILTIN_CUSTOM_NAME")));
+    }
+
     private static MigrationProfile profile() {
         return new MigrationProfile(
                 "mc-1.21.1-neoforge-to-1.20.1-forge",

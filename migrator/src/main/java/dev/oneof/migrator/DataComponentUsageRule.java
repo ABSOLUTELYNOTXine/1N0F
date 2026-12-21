@@ -7,12 +7,15 @@ import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 import org.eclipse.jdt.core.dom.ASTVisitor;
 import org.eclipse.jdt.core.dom.AnonymousClassDeclaration;
 import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.ConditionalExpression;
 import org.eclipse.jdt.core.dom.Expression;
+import org.eclipse.jdt.core.dom.ExpressionStatement;
 import org.eclipse.jdt.core.dom.FieldAccess;
 import org.eclipse.jdt.core.dom.FieldDeclaration;
 import org.eclipse.jdt.core.dom.ImportDeclaration;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.MethodInvocation;
+import org.eclipse.jdt.core.dom.NullLiteral;
 import org.eclipse.jdt.core.dom.ParenthesizedExpression;
 import org.eclipse.jdt.core.dom.QualifiedName;
 import org.eclipse.jdt.core.dom.SimpleName;
@@ -25,6 +28,7 @@ import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
 import org.eclipse.jdt.core.dom.VariableDeclarationStatement;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -89,7 +93,10 @@ final class DataComponentUsageRule {
 
         List<String> unresolved = new ArrayList<>();
         List<CustomAccess> customAccesses = new ArrayList<>();
+        Set<ASTNode> handledBuiltInComponentAccesses = new HashSet<>();
         int[] convertedAccesses = {0};
+        int[] convertedBuiltInAccesses = {0};
+        int[] customNameAccesses = {0};
         AST ast = unit.getAST();
         unit.accept(new ASTVisitor() {
             @Override
@@ -132,6 +139,17 @@ final class DataComponentUsageRule {
                 int findingsBeforeReferenceResolution = unresolved.size();
                 boolean builtInComponent = isDataComponentReference(component, node, unit, unresolved);
                 if (!builtInComponent && unresolved.size() > findingsBeforeReferenceResolution) {
+                    return true;
+                }
+
+                if (builtInComponent && isCustomNameComponent(component, node, unit)) {
+                    if (migrateCustomNameAccess(node, operation, arguments, rewrite, ast, unresolved, unit)) {
+                        handledBuiltInComponentAccesses.add(node);
+                        customNameAccesses[0]++;
+                        if (rewrite != null) {
+                            convertedBuiltInAccesses[0]++;
+                        }
+                    }
                     return true;
                 }
 
@@ -195,7 +213,170 @@ final class DataComponentUsageRule {
                 return true;
             }
         });
-        return new Result(unresolved, customAccesses, convertedAccesses[0]);
+
+        boolean allCustomNameReferencesHandled = customNameAccesses[0] > 0
+                && allDataComponentReferencesHandled(unit, handledBuiltInComponentAccesses);
+        if (rewrite != null && allCustomNameReferencesHandled) {
+            removeHandledDataComponentsImports(unit, rewrite, unresolved);
+        }
+        return new Result(
+                unresolved,
+                customAccesses,
+                convertedAccesses[0],
+                convertedBuiltInAccesses[0],
+                allCustomNameReferencesHandled
+        );
+    }
+
+    private static boolean isCustomNameComponent(
+            Expression expression,
+            ASTNode invocation,
+            CompilationUnit unit
+    ) {
+        String value = expression.toString();
+        return value.equals("DataComponents.CUSTOM_NAME")
+                || value.equals(DATA_COMPONENTS + ".CUSTOM_NAME")
+                || value.equals("CUSTOM_NAME")
+                && hasStaticImport(unit, DATA_COMPONENTS + ".CUSTOM_NAME");
+    }
+
+    private static boolean migrateCustomNameAccess(
+            MethodInvocation node,
+            String operation,
+            List<?> arguments,
+            ASTRewrite rewrite,
+            AST ast,
+            List<String> unresolved,
+            CompilationUnit unit
+    ) {
+        boolean supported = switch (operation) {
+            case "get", "has" -> arguments.size() == 1;
+            case "getOrDefault", "set" -> arguments.size() == 2;
+            case "remove" -> arguments.size() == 1
+                    && node.getParent() instanceof ExpressionStatement statement
+                    && statement.getExpression() == node;
+            default -> false;
+        };
+        if (!supported) {
+            addUnique(unresolved, "Minecraft built-in CUSTOM_NAME access at line "
+                    + unit.getLineNumber(node.getStartPosition())
+                    + ": operation=ItemStack." + operation
+                    + ", argumentCount=" + arguments.size()
+                    + ". Forge 1.20.1 exposes hasCustomHoverName/getHoverName/setHoverName/resetHoverName; "
+                    + "this access shape does not preserve the original value or statement semantics.");
+            return false;
+        }
+
+        if (rewrite == null) {
+            return true;
+        }
+
+        Expression receiver = (Expression) node.getExpression();
+        MethodInvocation replacement;
+        switch (operation) {
+            case "has" -> {
+                replacement = itemStackCall(ast, receiver, "hasCustomHoverName");
+            }
+            case "get" -> {
+                ConditionalExpression value = ast.newConditionalExpression();
+                value.setExpression(itemStackCall(ast, receiver, "hasCustomHoverName"));
+                value.setThenExpression(itemStackCall(ast, receiver, "getHoverName"));
+                value.setElseExpression(ast.newNullLiteral());
+                rewrite.replace(node, value, null);
+                return true;
+            }
+            case "getOrDefault" -> {
+                ConditionalExpression value = ast.newConditionalExpression();
+                value.setExpression(itemStackCall(ast, receiver, "hasCustomHoverName"));
+                value.setThenExpression(itemStackCall(ast, receiver, "getHoverName"));
+                value.setElseExpression((Expression) ASTNode.copySubtree(ast, (ASTNode) arguments.get(1)));
+                rewrite.replace(node, value, null);
+                return true;
+            }
+            case "set" -> {
+                replacement = itemStackCall(ast, receiver, "setHoverName");
+                replacement.arguments().add(ASTNode.copySubtree(ast, (ASTNode) arguments.get(1)));
+            }
+            case "remove" -> {
+                replacement = itemStackCall(ast, receiver, "resetHoverName");
+            }
+            default -> throw new IllegalStateException("Unexpected supported CUSTOM_NAME operation: " + operation);
+        }
+        rewrite.replace(node, replacement, null);
+        return true;
+    }
+
+    private static MethodInvocation itemStackCall(AST ast, Expression receiver, String methodName) {
+        MethodInvocation call = ast.newMethodInvocation();
+        call.setExpression((Expression) ASTNode.copySubtree(ast, receiver));
+        call.setName(ast.newSimpleName(methodName));
+        return call;
+    }
+
+    private static boolean allDataComponentReferencesHandled(
+            CompilationUnit unit,
+            Set<ASTNode> handledAccesses
+    ) {
+        boolean[] unhandled = {false};
+        unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(SimpleName node) {
+                String name = node.getIdentifier();
+                if (!name.equals("DataComponents") && !name.equals("CUSTOM_NAME")) {
+                    return true;
+                }
+                if (isInsideImport(node) || isInsideHandledAccess(node, handledAccesses)) {
+                    return true;
+                }
+                unhandled[0] = true;
+                return false;
+            }
+        });
+        return !unhandled[0];
+    }
+
+    private static boolean isInsideHandledAccess(ASTNode node, Set<ASTNode> handledAccesses) {
+        for (ASTNode current = node; current != null; current = current.getParent()) {
+            if (handledAccesses.contains(current)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isInsideImport(ASTNode node) {
+        for (ASTNode current = node; current != null; current = current.getParent()) {
+            if (current instanceof ImportDeclaration) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void removeHandledDataComponentsImports(
+            CompilationUnit unit,
+            ASTRewrite rewrite,
+            List<String> unresolved
+    ) {
+        org.eclipse.jdt.core.dom.rewrite.ListRewrite imports =
+                rewrite.getListRewrite(unit, CompilationUnit.IMPORTS_PROPERTY);
+        for (Object value : unit.imports()) {
+            ImportDeclaration declaration = (ImportDeclaration) value;
+            String importedName = declaration.getName().getFullyQualifiedName();
+            if (!declaration.isStatic() && !declaration.isOnDemand()
+                    && importedName.equals(DATA_COMPONENTS)) {
+                imports.remove(declaration, null);
+            } else if (declaration.isStatic() && !declaration.isOnDemand()
+                    && importedName.equals(DATA_COMPONENTS + ".CUSTOM_NAME")) {
+                imports.remove(declaration, null);
+            } else if (declaration.isOnDemand()
+                    && (importedName.equals(DATA_COMPONENTS_PACKAGE)
+                    || declaration.isStatic() && importedName.equals(DATA_COMPONENTS))) {
+                addUnique(unresolved, "Minecraft Data Components wildcard import at "
+                        + unit.getLineNumber(declaration.getStartPosition())
+                        + " remains unresolved; only explicit CUSTOM_NAME references are supported.");
+            }
+        }
     }
 
     private static boolean supportedAccessShape(String operation, int argumentCount) {
@@ -713,14 +894,20 @@ final class DataComponentUsageRule {
     ) {
     }
 
-    record Result(List<String> unresolvedApis, List<CustomAccess> customAccesses, int convertedAccesses) {
+    record Result(
+            List<String> unresolvedApis,
+            List<CustomAccess> customAccesses,
+            int convertedAccesses,
+            int convertedBuiltInAccesses,
+            boolean allCustomNameReferencesHandled
+    ) {
         Result {
             unresolvedApis = List.copyOf(unresolvedApis);
             customAccesses = List.copyOf(customAccesses);
         }
 
         Result(List<String> unresolvedApis) {
-            this(unresolvedApis, List.of(), 0);
+            this(unresolvedApis, List.of(), 0, 0, false);
         }
     }
 }
