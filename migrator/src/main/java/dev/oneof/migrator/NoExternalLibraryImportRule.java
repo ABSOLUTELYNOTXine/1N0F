@@ -26,6 +26,10 @@ final class NoExternalLibraryImportRule {
             "dev.oneof.generated.compat.nexuslib.NLParticleRenderTypes";
     private static final String NL_SERVICES_IMPORT = "net.hecco.nexuslib.platform.NLServices";
     private static final String SERVICES_TARGET = "net.hecco.subterrous.platform.Services";
+    private static final String GENERATED_REGISTRY_TARGET = "dev.oneof.generated.compat.nexuslib.GeneratedNexusRegistry";
+    private static final String GENERATED_CLIENT_TARGET = "dev.oneof.generated.compat.nexuslib.GeneratedNexusClient";
+    private static final String GENERATED_PLATFORM_TARGET = "dev.oneof.generated.compat.nexuslib.GeneratedNexusPlatform";
+    private static final String GENERATED_NEXUS_PACKAGE = "dev.oneof.generated.compat.nexuslib.";
 
     static final String NL_MATH_MAPPING =
             "NO_LIB_NEXUSLIB_NLMATH_BERP";
@@ -35,6 +39,12 @@ final class NoExternalLibraryImportRule {
             "NO_LIB_NEXUSLIB_PLATFORM_IS_MOD_LOADED";
     static final String NL_PLATFORM_IS_DEVELOPMENT_ENVIRONMENT_MAPPING =
             "NO_LIB_NEXUSLIB_PLATFORM_IS_DEVELOPMENT_ENVIRONMENT";
+    static final String NL_REGISTRY_MAPPING = "NO_LIB_NEXUSLIB_REGISTRY_DEFERRED_API";
+    static final String NL_CLIENT_MAPPING = "NO_LIB_NEXUSLIB_CLIENT_HELPERS";
+    static final String NL_PLATFORM_CLIENT_MAPPING = "NO_LIB_NEXUSLIB_PLATFORM_IS_CLIENT_SIDE";
+    static final String BLOCK_FAMILY_MAPPING = "NO_LIB_NEXUSLIB_BLOCK_FAMILY";
+    static final String ITEM_GROUP_MAPPING = "NO_LIB_NEXUSLIB_ITEM_GROUP_ADDITION";
+    static final String REGISTRY_HELPER_TYPE_MAPPING = "NO_LIB_NEXUSLIB_REGISTRY_HELPER_TYPE";
     static final String NL_MATH_OUTPUT_PATH =
             "src/main/java/dev/oneof/generated/compat/nexuslib/NLMath.java";
     static final String NL_PARTICLE_RENDER_TYPES_OUTPUT_PATH =
@@ -117,11 +127,47 @@ final class NoExternalLibraryImportRule {
                 continue;
             }
 
+            String localTarget = generatedTypeTarget(importedName);
+            if (localTarget != null) {
+                rewrite.set(declaration, ImportDeclaration.NAME_PROPERTY, ast.newName(localTarget), null);
+                if (importedName.startsWith("net.hecco.nexuslib.lib.blockFamilyCreator.")) {
+                    addUnique(applied, BLOCK_FAMILY_MAPPING + " -> generated Forge block-family implementation");
+                } else if (importedName.startsWith("net.hecco.nexuslib.lib.util.ItemGroupAddition")) {
+                    addUnique(applied, ITEM_GROUP_MAPPING + " -> local creative tab addition value types");
+                } else if (importedName.equals("net.hecco.nexuslib.platform.services.NLRegistryHelper")) {
+                    addUnique(applied, REGISTRY_HELPER_TYPE_MAPPING + " -> local block-entity supplier interface");
+                } else {
+                    addUnique(applied, "NO_LIB_NEXUSLIB_TYPE_" + simpleName(importedName).toUpperCase()
+                            + " -> " + localTarget);
+                }
+                handled.add(importedName);
+                continue;
+            }
+
             addUnique(unresolved, importedName
                     + " has no verified no-library replacement in the selected migration profile.");
         }
 
         return new Result(unresolved, applied, handled);
+    }
+
+    private static String generatedTypeTarget(String importedName) {
+        return switch (importedName) {
+            case "net.hecco.nexuslib.lib.blockFamilyCreator.BlockFamilyCreator" -> GENERATED_NEXUS_PACKAGE + "BlockFamilyCreator";
+            case "net.hecco.nexuslib.lib.blockFamilyCreator.Mineables" -> GENERATED_NEXUS_PACKAGE + "Mineables";
+            case "net.hecco.nexuslib.lib.blockFamilyCreator.MinMiningToolTier" -> GENERATED_NEXUS_PACKAGE + "MinMiningToolTier";
+            case "net.hecco.nexuslib.lib.publicBlocks.PublicDoorBlock" -> GENERATED_NEXUS_PACKAGE + "publicBlocks.PublicDoorBlock";
+            case "net.hecco.nexuslib.lib.publicBlocks.PublicStairBlock" -> GENERATED_NEXUS_PACKAGE + "publicBlocks.PublicStairBlock";
+            case "net.hecco.nexuslib.lib.util.ItemGroupAddition" -> GENERATED_NEXUS_PACKAGE + "ItemGroupAddition";
+            case "net.hecco.nexuslib.lib.util.ItemGroupAdditionType" -> GENERATED_NEXUS_PACKAGE + "ItemGroupAdditionType";
+            case "net.hecco.nexuslib.platform.services.NLRegistryHelper" -> GENERATED_NEXUS_PACKAGE + "NLRegistryHelper";
+            default -> null;
+        };
+    }
+
+    private static String simpleName(String name) {
+        int separator = name.lastIndexOf('.');
+        return separator < 0 ? name : name.substring(separator + 1);
     }
 
     static String nlMathSource() {
@@ -192,33 +238,46 @@ final class NoExternalLibraryImportRule {
             List<String> unresolved,
             List<String> handled
     ) {
-        List<MethodInvocation> supportedCalls = new ArrayList<>();
-        List<SimpleName> serviceReferences = new ArrayList<>();
+        List<MethodInvocation> registryCalls = new ArrayList<>();
+        List<MethodInvocation> platformCalls = new ArrayList<>();
+        List<MethodInvocation> clientCalls = new ArrayList<>();
         List<String> unsupportedCalls = new ArrayList<>();
-        List<String> otherServiceCalls = new ArrayList<>();
+        List<SimpleName> serviceReferences = new ArrayList<>();
 
         unit.accept(new ASTVisitor() {
             @Override
             public boolean visit(MethodInvocation node) {
-                if (node.getExpression() == null) {
+                String receiver = node.getExpression() == null ? "" : node.getExpression().toString();
+                if (receiver.equals("NLServices.REGISTRY")) {
+                    if (isSupportedRegistryCall(node)) registryCalls.add(node);
+                    else addUnique(unsupportedCalls, "NLServices.REGISTRY." + node.getName().getIdentifier()
+                            + " at line " + unit.getLineNumber(node.getStartPosition()));
                     return true;
                 }
-                String receiver = node.getExpression().toString();
-                if (!receiver.equals("NLServices.PLATFORM")) {
-                    if (receiver.startsWith("NLServices.")) {
-                        addUnique(otherServiceCalls, receiver + "." + node.getName().getIdentifier()
+                if (receiver.equals("NLServices.PLATFORM")) {
+                    String method = node.getName().getIdentifier();
+                    if ((method.equals("isModLoaded") && node.arguments().size() == 1)
+                            || (method.equals("isDevelopmentEnvironment") && node.arguments().isEmpty())
+                            || (method.equals("isClientSide") && node.arguments().isEmpty())) {
+                        platformCalls.add(node);
+                    } else {
+                        addUnique(unsupportedCalls, "NLServices.PLATFORM." + method
                                 + " at line " + unit.getLineNumber(node.getStartPosition()));
                     }
                     return true;
                 }
-                String method = node.getName().getIdentifier();
-                if (method.equals("isModLoaded") && node.arguments().size() == 1) {
-                    supportedCalls.add(node);
-                } else if (method.equals("isDevelopmentEnvironment") && node.arguments().isEmpty()) {
-                    supportedCalls.add(node);
-                } else {
-                    addUnique(unsupportedCalls, "NLServices.PLATFORM." + method + " at line "
-                            + unit.getLineNumber(node.getStartPosition()));
+                if (node.getExpression() instanceof MethodInvocation client
+                        && client.getName().getIdentifier().equals("client")
+                        && client.getExpression() != null
+                        && client.getExpression().toString().equals("NLServices")
+                        && client.arguments().isEmpty()
+                        && isSupportedClientCall(node)) {
+                    clientCalls.add(node);
+                    return true;
+                }
+                if (receiver.startsWith("NLServices.")) {
+                    addUnique(unsupportedCalls, receiver + "." + node.getName().getIdentifier()
+                            + " at line " + unit.getLineNumber(node.getStartPosition()));
                 }
                 return true;
             }
@@ -232,56 +291,79 @@ final class NoExternalLibraryImportRule {
             }
         });
 
-        for (MethodInvocation call : supportedCalls) {
+        for (MethodInvocation call : registryCalls) {
+            rewrite.set(call, MethodInvocation.EXPRESSION_PROPERTY, ast.newName("GeneratedNexusRegistry"), null);
+        }
+        if (!registryCalls.isEmpty()) {
+            addUnique(applied, NL_REGISTRY_MAPPING + " -> Forge DeferredRegister adapters for "
+                    + registryCalls.stream().map(call -> call.getName().getIdentifier()).distinct().sorted().toList());
+            ensureImport(unit, rewrite, ast, GENERATED_REGISTRY_TARGET);
+        }
+
+        for (MethodInvocation call : platformCalls) {
             String method = call.getName().getIdentifier();
-            rewrite.set(
-                    call,
-                    MethodInvocation.EXPRESSION_PROPERTY,
-                    ast.newName("Services.PLATFORM"),
-                    null
-            );
-            if (method.equals("isModLoaded")) {
-                addUnique(applied, NL_PLATFORM_IS_MOD_LOADED_MAPPING
-                        + " -> Services.PLATFORM.isModLoaded(String)");
+            if (method.equals("isModLoaded") || method.equals("isDevelopmentEnvironment")) {
+                rewrite.set(call, MethodInvocation.EXPRESSION_PROPERTY, ast.newName("Services.PLATFORM"), null);
+                addUnique(applied, method.equals("isModLoaded")
+                        ? NL_PLATFORM_IS_MOD_LOADED_MAPPING + " -> Services.PLATFORM.isModLoaded(String)"
+                        : NL_PLATFORM_IS_DEVELOPMENT_ENVIRONMENT_MAPPING + " -> Services.PLATFORM.isDevelopmentEnvironment()");
+                ensureImport(unit, rewrite, ast, SERVICES_TARGET);
             } else {
-                addUnique(applied, NL_PLATFORM_IS_DEVELOPMENT_ENVIRONMENT_MAPPING
-                        + " -> Services.PLATFORM.isDevelopmentEnvironment()");
+                rewrite.set(call, MethodInvocation.EXPRESSION_PROPERTY, ast.newName("GeneratedNexusPlatform"), null);
+                addUnique(applied, NL_PLATFORM_CLIENT_MAPPING + " -> Forge FMLEnvironment.dist client-side check");
+                ensureImport(unit, rewrite, ast, GENERATED_PLATFORM_TARGET);
             }
         }
 
-        int unhandledReferences = serviceReferences.size() - supportedCalls.size();
-        if (unhandledReferences < 0) {
-            unhandledReferences = serviceReferences.size();
+        for (MethodInvocation call : clientCalls) {
+            rewrite.set(call, MethodInvocation.EXPRESSION_PROPERTY, ast.newName("GeneratedNexusClient"), null);
         }
+        if (!clientCalls.isEmpty()) {
+            addUnique(applied, NL_CLIENT_MAPPING + " -> Forge render-layer, model-predicate and particle-provider hooks");
+            ensureImport(unit, rewrite, ast, GENERATED_CLIENT_TARGET);
+        }
+
+        int handledCount = registryCalls.size() + platformCalls.size() + clientCalls.size();
+        int unhandledReferences = Math.max(0, serviceReferences.size() - handledCount);
         if (unhandledReferences == 0) {
-            boolean targetImportAlreadyExists = hasImport(unit, SERVICES_TARGET);
-            if (supportedCalls.isEmpty() || targetImportAlreadyExists) {
-                rewrite.remove(declaration, null);
-            } else {
-                rewrite.set(
-                        declaration,
-                        ImportDeclaration.NAME_PROPERTY,
-                        ast.newName(SERVICES_TARGET),
-                        null
-                );
-            }
+            rewrite.remove(declaration, null);
         } else {
-            if (!supportedCalls.isEmpty()) {
-                ensurePlatformImport(unit, rewrite, ast);
-            }
-            List<String> reasons = new ArrayList<>(unsupportedCalls);
-            reasons.addAll(otherServiceCalls);
-            int detailedReferences = unsupportedCalls.size() + otherServiceCalls.size();
-            if (unhandledReferences > detailedReferences) {
-                reasons.add("other NLServices fields or methods (" + (unhandledReferences - detailedReferences)
-                        + " unclassified references)");
-            }
             addUnique(unresolved, NL_SERVICES_IMPORT
-                    + " is only partially supported. Replaced calls: " + supportedCalls.size()
-                    + "; unsupported references: " + String.join(", ", reasons)
-                    + ". NLServices.REGISTRY, NETWORK, client(), datagen and other platform methods need dedicated adapters.");
+                    + " is only partially supported. Adapted calls: " + handledCount
+                    + "; unsupported references: " + String.join(", ", unsupportedCalls)
+                    + ". NETWORK payload migration, registerForHolder, Data Component registration and datagen remain separate adapters.");
         }
         handled.add(NL_SERVICES_IMPORT);
+    }
+
+    private static boolean isSupportedRegistryCall(MethodInvocation call) {
+        String name = call.getName().getIdentifier();
+        int args = call.arguments().size();
+        return switch (name) {
+            case "register" -> args == 4;
+            case "registerBlock" -> args == 3 || args == 4;
+            case "registerBlockNoItem", "registerItem", "registerEntityType" -> args == 3;
+            case "registerBlockEntityType" -> args == 3;
+            case "createBlockEntity" -> args == 2;
+            case "registerPoiType" -> args == 5;
+            case "registerCriterionTriggerType" -> args == 3;
+            case "registerCommandArgumentType" -> args == 4;
+            case "registerDefaultAttributes" -> args == 2;
+            case "registerParticleType" -> args == 2;
+            case "registerRecipeSerializer" -> args == 3;
+            case "registerStructureType", "registerStructurePiece" -> args == 3;
+            case "addItemsToItemGroup" -> args == 2;
+            default -> false;
+        };
+    }
+
+    private static boolean isSupportedClientCall(MethodInvocation call) {
+        return switch (call.getName().getIdentifier()) {
+            case "setBlockRenderType" -> call.arguments().size() == 2;
+            case "registerItemModelPredicate" -> call.arguments().size() == 3;
+            case "registerParticle" -> call.arguments().size() == 2;
+            default -> false;
+        };
     }
 
     private static boolean hasImport(CompilationUnit unit, String name) {
@@ -296,12 +378,14 @@ final class NoExternalLibraryImportRule {
     }
 
     private static void ensurePlatformImport(CompilationUnit unit, ASTRewrite rewrite, AST ast) {
-        if (hasImport(unit, SERVICES_TARGET)) {
-            return;
-        }
-        ImportDeclaration declaration = ast.newImportDeclaration();
-        declaration.setName(ast.newName(SERVICES_TARGET));
-        rewrite.getListRewrite(unit, CompilationUnit.IMPORTS_PROPERTY).insertLast(declaration, null);
+        ensureImport(unit, rewrite, ast, SERVICES_TARGET);
+    }
+
+    private static void ensureImport(CompilationUnit unit, ASTRewrite rewrite, AST ast, String importName) {
+        if (hasImport(unit, importName)) return;
+        ImportDeclaration added = ast.newImportDeclaration();
+        added.setName(ast.newName(importName));
+        rewrite.getListRewrite(unit, CompilationUnit.IMPORTS_PROPERTY).insertLast(added, null);
     }
 
     private static String validateNlMathUsage(CompilationUnit unit) {

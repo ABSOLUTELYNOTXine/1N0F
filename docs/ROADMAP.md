@@ -139,6 +139,8 @@
 
 - [x] Exact no-library `NLServices.PLATFORM.isModLoaded` and `isDevelopmentEnvironment` calls mapped to selected common `Services.PLATFORM`; remaining NLServices services remain blockers until separately adapted
 - [x] Exact `NeoForgePlatformHelper` adaptation for the ModList package and FMLLoader production check; full-project compile remains blocked by unrelated APIs
+- [ ] No-library Forge `DeferredRegister` adapter for the verified NexusLib registry method subset and generated block-family/item-group support, pending full target compile
+- [ ] No-library Forge client service adapter for render-layer, item predicate and particle-provider registrations, pending full target compile
 - [x] Generate the no-external-libraries target profile and optional integration exclusions
 - [x] Keep unreplaced NexusLib API calls as explicit blockers
 - [x] Add a CI stage that runs Gradle clean build and validates the reobfuscated mod archive

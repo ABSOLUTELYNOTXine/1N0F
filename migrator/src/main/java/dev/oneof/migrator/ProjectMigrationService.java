@@ -359,6 +359,116 @@ public final class ProjectMigrationService {
                 );
             }
 
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_REGISTRY_DEFERRED_API")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/GeneratedNexusRegistry.java",
+                        readSupportSource("/compat/nexuslib/GeneratedNexusRegistry.java"),
+                        "NO_LIB_NEXUSLIB_REGISTRY_DEFERRED_API",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_CLIENT_HELPERS")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/GeneratedNexusClient.java",
+                        readSupportSource("/compat/nexuslib/GeneratedNexusClient.java"),
+                        "NO_LIB_NEXUSLIB_CLIENT_HELPERS",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_PLATFORM_IS_CLIENT_SIDE")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/GeneratedNexusPlatform.java",
+                        readSupportSource("/compat/nexuslib/GeneratedNexusPlatform.java"),
+                        "NO_LIB_NEXUSLIB_PLATFORM_IS_CLIENT_SIDE",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_BLOCK_FAMILY")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/BlockFamilyCreator.java",
+                        readSupportSource("/compat/nexuslib/BlockFamilyCreator.java"),
+                        "NO_LIB_NEXUSLIB_BLOCK_FAMILY",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_BLOCK_FAMILY")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/Mineables.java",
+                        readSupportSource("/compat/nexuslib/Mineables.java"),
+                        "NO_LIB_NEXUSLIB_BLOCK_FAMILY",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_BLOCK_FAMILY")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/MinMiningToolTier.java",
+                        readSupportSource("/compat/nexuslib/MinMiningToolTier.java"),
+                        "NO_LIB_NEXUSLIB_BLOCK_FAMILY",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_ITEM_GROUP_ADDITION")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/ItemGroupAddition.java",
+                        readSupportSource("/compat/nexuslib/ItemGroupAddition.java"),
+                        "NO_LIB_NEXUSLIB_ITEM_GROUP_ADDITION",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_ITEM_GROUP_ADDITION")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/ItemGroupAdditionType.java",
+                        readSupportSource("/compat/nexuslib/ItemGroupAdditionType.java"),
+                        "NO_LIB_NEXUSLIB_ITEM_GROUP_ADDITION",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_REGISTRY_HELPER_TYPE")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/NLRegistryHelper.java",
+                        readSupportSource("/compat/nexuslib/NLRegistryHelper.java"),
+                        "NO_LIB_NEXUSLIB_REGISTRY_HELPER_TYPE",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_TYPE_PUBLICDOORBLOCK")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/publicBlocks/PublicDoorBlock.java",
+                        readSupportSource("/compat/nexuslib/publicBlocks/PublicDoorBlock.java"),
+                        "NO_LIB_NEXUSLIB_TYPE_PUBLICDOORBLOCK",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_TYPE_PUBLICSTAIRBLOCK")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/publicBlocks/PublicStairBlock.java",
+                        readSupportSource("/compat/nexuslib/publicBlocks/PublicStairBlock.java"),
+                        "NO_LIB_NEXUSLIB_TYPE_PUBLICSTAIRBLOCK",
+                        transformations
+                );
+            }
+
             if (buildPlan.configured() && buildPlan.metadataReady()) {
                 forgeBuildGenerator.generate(staging, profile, buildPlan);
             }
@@ -476,6 +586,13 @@ public final class ProjectMigrationService {
         return transformations.stream()
                 .flatMap(record -> record.mappings().stream())
                 .anyMatch(mapping -> mapping.startsWith(mappingPrefix));
+    }
+
+    private static String readSupportSource(String resourcePath) throws IOException {
+        try (var stream = ProjectMigrationService.class.getResourceAsStream(resourcePath)) {
+            if (stream == null) throw new IOException("Missing bundled support source: " + resourcePath);
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 
     private static void writeGeneratedSupportFile(

@@ -171,7 +171,11 @@ jobs:
             "MC1211_FORGE1201_REMOVE_UNSUPPORTED_DIODE_BLOCK_CODEC_OVERRIDE",
             "MC1211_FORGE1201_BILLOWING_POTION_TOOLTIP",
             "MC1211_FORGE1201_NEOFORGE_PLATFORM_HELPER",
-            "NO_LIB_NEXUSLIB_PLATFORM_IS_MOD_LOADED"
+            "NO_LIB_NEXUSLIB_PLATFORM_IS_MOD_LOADED",
+            "NO_LIB_NEXUSLIB_REGISTRY_DEFERRED_API",
+            "NO_LIB_NEXUSLIB_BLOCK_FAMILY",
+            "NO_LIB_NEXUSLIB_ITEM_GROUP_ADDITION",
+            "NO_LIB_NEXUSLIB_CLIENT_HELPERS"
           )
           foreach ($rule in $requiredRules) {
             if (!$report.Contains($rule)) { throw "Subterrous migration did not apply expected rule: $rule" }

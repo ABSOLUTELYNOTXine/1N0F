@@ -3589,6 +3589,81 @@ class JavaAstTransformerTest {
         assertTrue(result.parseErrors().isEmpty());
     }
 
+
+    @Test
+    void adaptsNexusRegistryCallsAndBlockFamilyTypesToLocalForgeSupport() {
+        String source = """
+                package example;
+                import net.hecco.nexuslib.platform.NLServices;
+                import net.hecco.nexuslib.lib.blockFamilyCreator.BlockFamilyCreator;
+                import net.hecco.nexuslib.lib.blockFamilyCreator.Mineables;
+                import net.hecco.nexuslib.lib.blockFamilyCreator.MinMiningToolTier;
+                import net.minecraft.world.level.block.Block;
+                import net.minecraft.world.level.block.state.BlockBehaviour;
+                import java.util.function.Supplier;
+                final class Example {
+                    Supplier<Block> register() {
+                        return NLServices.REGISTRY.registerBlock("example", "sample",
+                                () -> new Block(BlockBehaviour.Properties.of()));
+                    }
+                    BlockFamilyCreator family() {
+                        return new BlockFamilyCreator("example", "family",
+                                () -> BlockBehaviour.Properties.of())
+                                .block("", "", "family", Mineables.PICKAXE,
+                                        MinMiningToolTier.IRON, true)
+                                .stairs().slab();
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, noExternalLibrariesProfile());
+
+        assertTrue(result.source().contains(
+                "import dev.oneof.generated.compat.nexuslib.GeneratedNexusRegistry;"), result.source());
+        assertTrue(result.source().contains(
+                "import dev.oneof.generated.compat.nexuslib.BlockFamilyCreator;"), result.source());
+        assertTrue(result.source().contains("GeneratedNexusRegistry.registerBlock("), result.source());
+        assertTrue(result.source().contains("new BlockFamilyCreator("), result.source());
+        assertFalse(result.source().contains("net.hecco.nexuslib"));
+        assertTrue(result.appliedMappings().stream().anyMatch(mapping ->
+                mapping.contains("NO_LIB_NEXUSLIB_REGISTRY_DEFERRED_API")));
+        assertTrue(result.appliedMappings().stream().anyMatch(mapping ->
+                mapping.contains("NO_LIB_NEXUSLIB_BLOCK_FAMILY")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void adaptsNexusClientHelpersButKeepsNetworkAsAnExplicitBlocker() {
+        String source = """
+                package example;
+                import net.hecco.nexuslib.platform.NLServices;
+                import net.minecraft.world.level.block.Block;
+                import net.minecraft.client.renderer.RenderType;
+                final class Example {
+                    void client(Block block) {
+                        NLServices.client().setBlockRenderType(block, RenderType.cutout());
+                    }
+                    void network(Object payload) {
+                        NLServices.NETWORK.sendToServer(payload);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, noExternalLibrariesProfile());
+
+        assertTrue(result.source().contains(
+                "import dev.oneof.generated.compat.nexuslib.GeneratedNexusClient;"), result.source());
+        assertTrue(result.source().contains(
+                "GeneratedNexusClient.setBlockRenderType(block, RenderType.cutout())"), result.source());
+        assertTrue(result.source().contains("NLServices.NETWORK.sendToServer(payload)"), result.source());
+        assertTrue(result.appliedMappings().stream().anyMatch(mapping ->
+                mapping.contains("NO_LIB_NEXUSLIB_CLIENT_HELPERS")));
+        assertTrue(result.unresolvedImports().stream().anyMatch(item ->
+                item.contains("NLServices") && item.contains("NETWORK.sendToServer")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
     private static MigrationProfile noExternalLibrariesProfile() {
         MigrationProfile base = java21To17Profile();
         ForgeBuildProfile build = new ForgeBuildProfile(
