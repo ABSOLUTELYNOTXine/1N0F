@@ -377,7 +377,7 @@ public final class ProjectMigrationService {
         }
     }
 
-    private boolean transformJavaFilesInParallel(
+    private Set<String> transformJavaFilesInParallel(
             Path sourceRoot,
             Path staging,
             ProjectLayoutSelector.Selection selection,
