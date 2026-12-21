@@ -108,6 +108,15 @@ public final class JavaAstTransformer {
                 new ItemTooltipContextForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(tooltipContextResult.appliedMappings());
         unresolvedApis.addAll(tooltipContextResult.unresolvedApis());
+        BillowingPotionTooltipForgeRule.Result billowingPotionResult =
+                new BillowingPotionTooltipForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(billowingPotionResult.appliedMappings());
+        unresolvedApis.addAll(billowingPotionResult.unresolvedApis());
+        NeoForgePlatformHelperForgeRule.Result platformHelperResult =
+                new NeoForgePlatformHelperForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(platformHelperResult.appliedMappings());
+        unresolvedApis.addAll(platformHelperResult.unresolvedApis());
+        handledSourceNames.addAll(platformHelperResult.handledImports());
         appliedMappings.addAll(new DyeColorMapColorRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new DropExperienceBlockConstructorRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new ColoredFallingBlockSandBlockRule().apply(unit, rewrite, profile));
@@ -144,7 +153,9 @@ public final class JavaAstTransformer {
                 List.copyOf(registrationsByKey.values());
 
         DataComponentUsageRule.Result dataComponentInventory =
-                new DataComponentUsageRule().apply(unit, profile, registrationsForUsage);
+                new DataComponentUsageRule().apply(
+                        unit, profile, registrationsForUsage, null, Set.of(),
+                        billowingPotionResult.handledDataComponentCalls());
         List<DataComponentUsageRule.CustomAccess> linkedOwnerAccesses =
                 projectComponents.accessesByOwnerSource().get(relativePath);
         if (linkedOwnerAccesses == null || linkedOwnerAccesses.isEmpty()) {
@@ -176,7 +187,8 @@ public final class JavaAstTransformer {
         convertedRegistrationKeys.addAll(dataComponentNbtResult.convertedRegistrationKeys());
         DataComponentUsageRule.Result dataComponentResult =
                 new DataComponentUsageRule().apply(
-                        unit, profile, registrationsForUsage, rewrite, convertedRegistrationKeys);
+                        unit, profile, registrationsForUsage, rewrite, convertedRegistrationKeys,
+                        billowingPotionResult.handledDataComponentCalls());
         if (dataComponentResult.convertedAccesses() > 0) {
             appliedMappings.add(DataComponentNbtSupport.MAPPING_PREFIX
                     + " ItemStack access sites=" + dataComponentResult.convertedAccesses());
@@ -283,7 +295,9 @@ public final class JavaAstTransformer {
         });
 
         NoExternalLibraryImportRule.Result noExternalLibraryResult =
-                new NoExternalLibraryImportRule().apply(unit, profile);
+                new NoExternalLibraryImportRule().apply(unit, profile, rewrite);
+        appliedMappings.addAll(noExternalLibraryResult.appliedMappings());
+        handledSourceNames.addAll(noExternalLibraryResult.handledImports());
         for (String unresolvedImport : noExternalLibraryResult.unresolvedImports()) {
             if (!unresolvedImports.contains(unresolvedImport)) {
                 unresolvedImports.add(unresolvedImport);

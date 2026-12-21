@@ -1,6 +1,7 @@
 package dev.oneof.migrator;
 
 import dev.oneof.core.model.EnvironmentDescriptor;
+import dev.oneof.core.model.ForgeBuildProfile;
 import dev.oneof.core.model.ManualGate;
 import dev.oneof.core.model.MigrationProfile;
 import dev.oneof.core.model.SymbolMapping;
@@ -3412,4 +3413,499 @@ class JavaAstTransformerTest {
         assertEquals(List.of("net.neoforged.unknown.Api"), result.unresolvedImports());
         assertTrue(result.appliedMappings().isEmpty());
     }
+    @Test
+    void replacesSupportedNexusLibUtilityImportsWithGeneratedLocalAdaptersInNoLibraryMode() {
+        String source = """
+                package example;
+                import net.hecco.nexuslib.lib.util.NLMath;
+                import net.hecco.nexuslib.lib.util.NLParticleRenderTypes;
+                class Example {
+                    double smooth(float delta) {
+                        return NLMath.berp(delta, 0.0F, 0.1F, 5.0F);
+                    }
+                    Object cloudRenderType() {
+                        return NLParticleRenderTypes.PARTICLE_SHEET_CLOUD;
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, noExternalLibrariesProfile());
+
+        assertTrue(result.source().contains(
+                "import dev.oneof.generated.compat.nexuslib.NLMath;"), result.source());
+        assertTrue(result.source().contains(
+                "import dev.oneof.generated.compat.nexuslib.NLParticleRenderTypes;"), result.source());
+        assertFalse(result.source().contains("net.hecco.nexuslib"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("NO_LIB_NEXUSLIB_NLMATH_BERP")));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("NO_LIB_NEXUSLIB_PARTICLE_SHEET_CLOUD")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void keepsUnknownNexusLibUtilityCallsAsNoLibraryBlockers() {
+        String source = """
+                package example;
+                import net.hecco.nexuslib.lib.util.NLMath;
+                class Example {
+                    double unsupported(float value) {
+                        return NLMath.ease(value);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, noExternalLibrariesProfile());
+
+        assertEquals(source, result.source());
+        assertTrue(result.unresolvedImports().stream()
+                .anyMatch(item -> item.contains("NLMath")
+                        && item.contains("exact four-argument NLMath.berp")));
+        assertTrue(result.appliedMappings().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+
+    @Test
+    void replacesSupportedNexusLibPlatformCallsWithLocalForgePlatform() {
+        String source = """
+                package example;
+                import net.hecco.nexuslib.platform.NLServices;
+                class Example {
+                    boolean loaded(String modId) {
+                        return NLServices.PLATFORM.isModLoaded(modId);
+                    }
+                    boolean development() {
+                        return NLServices.PLATFORM.isDevelopmentEnvironment();
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, noExternalLibrariesProfile());
+
+        assertTrue(result.source().contains(
+                "import net.hecco.subterrous.platform.Services;"), result.source());
+        assertFalse(result.source().contains("NLServices"), result.source());
+        assertTrue(result.source().contains("Services.PLATFORM.isModLoaded(modId)"), result.source());
+        assertTrue(result.source().contains("Services.PLATFORM.isDevelopmentEnvironment()"), result.source());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("NO_LIB_NEXUSLIB_PLATFORM_IS_MOD_LOADED")));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains(
+                        "NO_LIB_NEXUSLIB_PLATFORM_IS_DEVELOPMENT_ENVIRONMENT")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void adaptsNexusLibDatagenPlatformCallAndKeepsSupportedRegistryCalls() {
+        String source = """
+                package example;
+                import net.hecco.nexuslib.platform.NLServices;
+                final class Example {
+                    boolean loaded(String modId) {
+                        return NLServices.PLATFORM.isModLoaded(modId);
+                    }
+                    boolean datagen() {
+                        return NLServices.PLATFORM.isDatagen();
+                    }
+                    Object registry() {
+                        return NLServices.REGISTRY.registerItem("subterrous", "example", () -> null);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, noExternalLibrariesProfile());
+
+        assertFalse(result.source().contains("net.hecco.nexuslib"), result.source());
+        assertTrue(result.source().contains("import net.hecco.subterrous.platform.Services;"), result.source());
+        assertTrue(result.source().contains("Services.PLATFORM.isModLoaded(modId)"), result.source());
+        assertTrue(result.source().contains("GeneratedNexusPlatform.isDatagen()"), result.source());
+        assertTrue(result.source().contains(
+                "GeneratedNexusRegistry.registerItem(\"subterrous\", \"example\""), result.source());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("NO_LIB_NEXUSLIB_PLATFORM_IS_MOD_LOADED")));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("NO_LIB_NEXUSLIB_PLATFORM_IS_DATAGEN")));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("NO_LIB_NEXUSLIB_REGISTRY_DEFERRED_API")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void adaptsNeoForgePlatformHelperProductionCheckToForgeEnvironment() {
+        MigrationProfile base = noExternalLibrariesProfile();
+        MigrationProfile profile = new MigrationProfile(
+                base.id(),
+                base.name(),
+                base.source(),
+                base.target(),
+                base.javaSource(),
+                base.javaTarget(),
+                List.of(new SymbolMapping(
+                        "net.neoforged.fml.ModList",
+                        "net.minecraftforge.fml.ModList",
+                        "CONSERVATIVE",
+                        "Both pinned loader APIs expose ModList.get().isLoaded(String)."
+                )),
+                base.manualGates(),
+                base.projectLayout(),
+                base.forgeBuild()
+        );
+        String source = """
+                package net.hecco.subterrous.platform;
+                import net.neoforged.fml.ModList;
+                import net.neoforged.fml.loading.FMLLoader;
+                public class NeoForgePlatformHelper {
+                    public String getPlatformName() {
+                        return "NeoForge";
+                    }
+                    public boolean isModLoaded(String modId) {
+                        return ModList.get().isLoaded(modId);
+                    }
+                    public boolean isDevelopmentEnvironment() {
+                        return !FMLLoader.isProduction();
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("import net.minecraftforge.fml.ModList;"), result.source());
+        assertTrue(result.source().contains(
+                "import net.minecraftforge.fml.loading.FMLEnvironment;"), result.source());
+        assertFalse(result.source().contains("FMLLoader"), result.source());
+        assertTrue(result.source().contains("ModList.get().isLoaded(modId)"), result.source());
+        assertTrue(result.source().contains("return \"Forge\";"), result.source());
+        assertTrue(result.source().contains("return !FMLEnvironment.production;"), result.source());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_NEOFORGE_PLATFORM_HELPER")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+
+    @Test
+    void adaptsNexusRegistryCallsAndBlockFamilyTypesToLocalForgeSupport() {
+        String source = """
+                package example;
+                import net.hecco.nexuslib.platform.NLServices;
+                import net.hecco.nexuslib.lib.blockFamilyCreator.BlockFamilyCreator;
+                import net.hecco.nexuslib.lib.blockFamilyCreator.Mineables;
+                import net.hecco.nexuslib.lib.blockFamilyCreator.MinMiningToolTier;
+                import net.minecraft.world.level.block.Block;
+                import net.minecraft.world.level.block.state.BlockBehaviour;
+                import java.util.function.Supplier;
+                final class Example {
+                    Supplier<Block> register() {
+                        return NLServices.REGISTRY.registerBlock("example", "sample",
+                                () -> new Block(BlockBehaviour.Properties.of()));
+                    }
+                    BlockFamilyCreator family() {
+                        return new BlockFamilyCreator("example", "family",
+                                () -> BlockBehaviour.Properties.of())
+                                .block("", "", "family", Mineables.PICKAXE,
+                                        MinMiningToolTier.IRON, true)
+                                .stairs().slab();
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, noExternalLibrariesProfile());
+
+        assertTrue(result.source().contains(
+                "import dev.oneof.generated.compat.nexuslib.GeneratedNexusRegistry;"), result.source());
+        assertTrue(result.source().contains(
+                "import dev.oneof.generated.compat.nexuslib.BlockFamilyCreator;"), result.source());
+        assertTrue(result.source().contains("GeneratedNexusRegistry.registerBlock("), result.source());
+        assertTrue(result.source().contains("new BlockFamilyCreator("), result.source());
+        assertFalse(result.source().contains("net.hecco.nexuslib"));
+        assertTrue(result.appliedMappings().stream().anyMatch(mapping ->
+                mapping.contains("NO_LIB_NEXUSLIB_REGISTRY_DEFERRED_API")));
+        assertTrue(result.appliedMappings().stream().anyMatch(mapping ->
+                mapping.contains("NO_LIB_NEXUSLIB_BLOCK_FAMILY")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void adaptsNexusClientHelpersButKeepsNetworkAsAnExplicitBlocker() {
+        String source = """
+                package example;
+                import net.hecco.nexuslib.platform.NLServices;
+                import net.minecraft.world.level.block.Block;
+                import net.minecraft.client.renderer.RenderType;
+                final class Example {
+                    void client(Block block) {
+                        NLServices.client().setBlockRenderType(block, RenderType.cutout());
+                    }
+                    void network(Object payload) {
+                        NLServices.NETWORK.sendToServer(payload);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, noExternalLibrariesProfile());
+
+        assertTrue(result.source().contains(
+                "import dev.oneof.generated.compat.nexuslib.GeneratedNexusClient;"), result.source());
+        assertTrue(result.source().contains(
+                "GeneratedNexusClient.setBlockRenderType(block, RenderType.cutout())"), result.source());
+        assertTrue(result.source().contains("NLServices.NETWORK.sendToServer(payload)"), result.source());
+        assertTrue(result.appliedMappings().stream().anyMatch(mapping ->
+                mapping.contains("NO_LIB_NEXUSLIB_CLIENT_HELPERS")));
+        assertTrue(result.unresolvedImports().stream().anyMatch(item ->
+                item.contains("NLServices") && item.contains("NETWORK.sendToServer")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+
+    @Test
+    void adaptsNexusCompatLifecycleAndPlatformRegistryServices() {
+        String source = """
+                package example;
+                import net.hecco.nexuslib.lib.compat.CompatManager;
+                import net.hecco.nexuslib.lib.compat.ModIntegration;
+                import net.hecco.nexuslib.lib.compat.NLCompatAPI;
+                import net.hecco.nexuslib.lib.featureReplacementRegistry.NLFeatureReplacementRegistry;
+                import net.hecco.nexuslib.lib.paletteTemplateMatrixSpriteSource.PTMEvents;
+                import net.hecco.nexuslib.lib.selectedItemNametagRegistry.NLSelectedItemNametagRegistry;
+                import net.hecco.nexuslib.platform.NLServices;
+                import net.minecraft.core.registries.BuiltInRegistries;
+                import net.minecraft.resources.ResourceLocation;
+                import java.util.function.BooleanSupplier;
+                final class Example {
+                    static final CompatManager MANAGER = NLCompatAPI.createCompatManager("example");
+                    static void setup() {
+                        if (NLServices.PLATFORM.isDatagen()) {
+                            NLServices.REGISTRY.registerForHolder(
+                                    "example", "effect", BuiltInRegistries.MOB_EFFECT, () -> null);
+                        }
+                        NLFeatureReplacementRegistry.registerConfiguredFeatureReplacement(
+                                ResourceLocation.withDefaultNamespace("a"), () -> true,
+                                ResourceLocation.withDefaultNamespace("b"));
+                        PTMEvents.registerTemplateDiscoveryCondition((a, b, c, json) -> true);
+                        NLSelectedItemNametagRegistry.getValues();
+                    }
+                    static void add(ModIntegration integration) {
+                        MANAGER.addIntegration(integration);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, noExternalLibrariesProfile());
+
+        assertFalse(result.source().contains("net.hecco.nexuslib"), result.source());
+        assertTrue(result.source().contains("GeneratedNexusPlatform.isDatagen()"), result.source());
+        assertTrue(result.source().contains("GeneratedNexusRegistry.registerForHolder("), result.source());
+        assertTrue(result.appliedMappings().stream().anyMatch(x -> x.contains("NO_LIB_NEXUSLIB_COMPAT_MANAGER")));
+        assertTrue(result.appliedMappings().stream().anyMatch(x -> x.contains("NO_LIB_NEXUSLIB_FEATURE_REPLACEMENT")));
+        assertTrue(result.appliedMappings().stream().anyMatch(x -> x.contains("NO_LIB_NEXUSLIB_PTM_EVENTS")));
+        assertTrue(result.appliedMappings().stream().anyMatch(x -> x.contains("NO_LIB_NEXUSLIB_SELECTED_ITEM_NAMETAGS")));
+        assertTrue(result.appliedMappings().stream().anyMatch(x -> x.contains("NO_LIB_NEXUSLIB_PLATFORM_IS_DATAGEN")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void mapsRecipeOutputToForge1201ConsumerSignature() {
+        String source = """
+                package example;
+                import net.minecraft.data.recipes.RecipeOutput;
+                final class Example {
+                    void generate(RecipeOutput output) {
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, noExternalLibrariesProfile());
+
+        assertTrue(result.source().contains("Consumer<FinishedRecipe>"), result.source());
+        assertTrue(result.source().contains("import java.util.function.Consumer;"), result.source());
+        assertTrue(result.source().contains("import net.minecraft.data.recipes.FinishedRecipe;"), result.source());
+        assertFalse(result.source().contains("RecipeOutput"), result.source());
+        assertTrue(result.appliedMappings().stream().anyMatch(x ->
+                x.contains("MC1211_FORGE1201_RECIPE_OUTPUT_CONSUMER")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    private static MigrationProfile noExternalLibrariesProfile() {
+        MigrationProfile base = java21To17Profile();
+        ForgeBuildProfile build = new ForgeBuildProfile(
+                "8.10",
+                "[6.0,6.2)",
+                "47.4.28",
+                "official",
+                "1.20.1",
+                "[1.20.1,1.21)",
+                "[47,)",
+                "[47,)",
+                "1.0.0-forge-1.20.1",
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                true,
+                List.of()
+        );
+        return new MigrationProfile(
+                base.id(),
+                base.name(),
+                base.source(),
+                base.target(),
+                base.javaSource(),
+                base.javaTarget(),
+                base.symbolMappings(),
+                base.manualGates(),
+                base.projectLayout(),
+                build
+        );
+    }
+
+    @Test
+    void mapsNeoForge1211BlockSourceToForge1201Package() {
+        MigrationProfile profile = new MigrationProfile(
+                "block-source-package-test",
+                "BlockSource package compatibility",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(new SymbolMapping(
+                        "net.minecraft.core.dispenser.BlockSource",
+                        "net.minecraft.core.BlockSource",
+                        "CONSERVATIVE",
+                        "Forge 1.20.1 exposes BlockSource from net.minecraft.core."
+                )),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.core.dispenser.BlockSource;
+                final class Example {
+                    private BlockSource source;
+                    BlockSource source() { return source; }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("import net.minecraft.core.BlockSource;"), result.source());
+        assertFalse(result.source().contains("net.minecraft.core.dispenser.BlockSource"));
+        assertTrue(result.source().contains("private BlockSource source;"), result.source());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("net.minecraft.core.dispenser.BlockSource")
+                        && mapping.contains("net.minecraft.core.BlockSource")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+
+    @Test
+    void mapsMinecraft1211BootstrapContextTo1201BootstapContext() {
+        MigrationProfile profile = new MigrationProfile(
+                "bootstrap-context-package-test",
+                "BootstrapContext type-name compatibility",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(new SymbolMapping(
+                        "net.minecraft.data.worldgen.BootstrapContext",
+                        "net.minecraft.data.worldgen.BootstapContext",
+                        "CONSERVATIVE",
+                        "Minecraft 1.20.1 names the matching registry bootstrap interface BootstapContext."
+                )),
+                List.of()
+        );
+        String source = """
+                package example;
+                import net.minecraft.data.worldgen.BootstrapContext;
+                final class Example {
+                    private BootstrapContext<String> context;
+                    BootstrapContext<String> context() { return context; }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains(
+                "import net.minecraft.data.worldgen.BootstapContext;"), result.source());
+        assertFalse(result.source().contains("net.minecraft.data.worldgen.BootstrapContext"));
+        assertTrue(result.source().contains("private BootstapContext<String> context;"), result.source());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("net.minecraft.data.worldgen.BootstrapContext")
+                        && mapping.contains("net.minecraft.data.worldgen.BootstapContext")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void adaptsBillowingPotionTooltipToForge1201PotionUtils() {
+        String source = """
+                package example;
+                import net.minecraft.core.component.DataComponents;
+                import net.minecraft.network.chat.Component;
+                import net.minecraft.world.item.Item;
+                import net.minecraft.world.item.ItemStack;
+                import net.minecraft.world.item.TooltipFlag;
+                import net.minecraft.world.item.alchemy.Potion;
+                import net.minecraft.world.item.alchemy.PotionContents;
+                import java.util.List;
+                import java.util.Objects;
+                class BillowingPotionItem {
+                    public void appendHoverText(ItemStack stack, Item.TooltipContext context,
+                            List<Component> tooltipComponents, TooltipFlag tooltipFlag) {
+                        PotionContents potioncontents =
+                                stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY);
+                        Objects.requireNonNull(tooltipComponents);
+                        potioncontents.addPotionTooltip(tooltipComponents::add, 0.5F, context.tickRate());
+                    }
+                    public Component getName(ItemStack stack) {
+                        return Component.literal(Potion.getName(
+                                (stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY)).potion(), ""));
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, java21To17Profile());
+
+        assertTrue(result.source().contains("import net.minecraft.world.item.alchemy.PotionUtils;"), result.source());
+        assertFalse(result.source().contains("PotionContents"));
+        assertFalse(result.source().contains("DataComponents"));
+        assertTrue(result.source().contains("appendHoverText(ItemStack stack, Level level"), result.source());
+        assertTrue(result.source().contains("PotionUtils.addPotionTooltip(stack, tooltipComponents, 0.5F)"), result.source());
+        String normalized = result.source().replaceAll("\\s+", "");
+        assertTrue(normalized.contains("Potion.getName(PotionUtils.getPotion(stack),\"\")"), result.source());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("MC1211_FORGE1201_BILLOWING_POTION_TOOLTIP")));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void leavesNonMatchingBillowingPotionTooltipImplementationAsBlocker() {
+        String source = """
+                package example;
+                class BillowingPotionItem {
+                    void appendHoverText(Object stack, Object context, Object tooltipComponents, Object tooltipFlag) {
+                        context.tickRate();
+                    }
+                    Object getName(Object stack) { return null; }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, java21To17Profile());
+
+        assertEquals(source, result.source());
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("BillowingPotionItem PotionContents API needs manual review")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
 }

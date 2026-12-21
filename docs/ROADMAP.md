@@ -41,6 +41,7 @@
 ## 0.3 Minecraft API rules
 
 - [x] DyeColor to MapColor for confirmed block-property mapColor calls
+- [x] Exact Minecraft 1.21.1 `BootstrapContext` to 1.20.1 `BootstapContext` type-name mapping; other worldgen API compatibility remains separate
 - [x] DropExperienceBlock constructor argument order for the exact target-version signature
 - [x] ColoredFallingBlock to SandBlock for the confirmed color/properties constructor
 - [x] BlockBehaviour.Properties.ofFullCopy to copy for confirmed receivers
@@ -117,6 +118,7 @@
 
 ## 0.7.3 ForgeGradle external dependencies
 
+- [x] Exact 1.21.1 NeoForge `BlockSource` to Forge 1.20.1 `net.minecraft.core.BlockSource` package mapping
 - [x] Generate exact profile-approved Curse Maven coordinates through ForgeGradle fg.deobf
 - [x] Pin the Subterrous JEI target dependency to a Minecraft 1.20.1 Forge artifact, not the source 1.21.1 file ID
 - [ ] Verify JEI 1.20.1 API compatibility of the migrated plugin source
@@ -135,6 +137,10 @@
 
 ## 0.9 Target JAR as the migration output
 
+- [x] Exact no-library `NLServices.PLATFORM.isModLoaded` and `isDevelopmentEnvironment` calls mapped to selected common `Services.PLATFORM`; remaining NLServices services remain blockers until separately adapted
+- [x] Exact `NeoForgePlatformHelper` adaptation for the ModList package and FMLLoader production check; full-project compile remains blocked by unrelated APIs
+- [ ] No-library Forge `DeferredRegister` adapter for the verified NexusLib registry method subset and generated block-family/item-group support, pending full target compile
+- [ ] No-library Forge client service adapter for render-layer, item predicate and particle-provider registrations, pending full target compile
 - [x] Generate the no-external-libraries target profile and optional integration exclusions
 - [x] Keep unreplaced NexusLib API calls as explicit blockers
 - [x] Add a CI stage that runs Gradle clean build and validates the reobfuscated mod archive
@@ -158,3 +164,7 @@ A profile is release-ready only when its documented feature coverage is backed b
 - [ ] Run client/server and project-specific parity checks before claiming runtime or gameplay completion
 
 The reference is a partial port. Passing its current build is not a complete-port acceptance result.
+
+- [ ] Verify local no-library optional compat manager, feature replacement, PTM and selected-item nametag hooks against runtime behavior
+- [ ] Verify `registerForHolder` and optional datapack integration on Forge 1.20.1
+- [ ] Complete source-wide `RecipeOutput` to `Consumer<FinishedRecipe>` migration with full compile coverage

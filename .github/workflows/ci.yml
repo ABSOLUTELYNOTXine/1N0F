@@ -87,8 +87,43 @@ jobs:
 
 
           $javaFiles = @(Get-ChildItem (Join-Path $output "src/main/java") -Recurse -File -Filter "*.java")
-          if ($javaFiles.Count -ne 410) {
-            throw "Expected 410 selected Java files after excluding the optional JEI and Sodium integrations, found $($javaFiles.Count)."
+          $generatedNoLibraryFiles = @($javaFiles | Where-Object {
+            $_.FullName -match '[\\/]dev[\\/]oneof[\\/]generated[\\/]compat[\\/]nexuslib[\\/]'
+          })
+          $selectedSourceFiles = @($javaFiles | Where-Object {
+            $_.FullName -notmatch '[\\/]dev[\\/]oneof[\\/]generated[\\/]compat[\\/]nexuslib[\\/]'
+          })
+          if ($selectedSourceFiles.Count -ne 410) {
+            throw "Expected 410 selected original Java files after excluding the optional JEI and Sodium integrations, found $($selectedSourceFiles.Count)."
+          }
+          $requiredGeneratedNoLibraryFiles = @(
+            "src/main/java/dev/oneof/generated/compat/nexuslib/NLMath.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/NLParticleRenderTypes.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/GeneratedNexusRegistry.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/GeneratedNexusClient.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/GeneratedNexusPlatform.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/BlockFamilyCreator.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/Mineables.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/MinMiningToolTier.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/ItemGroupAddition.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/ItemGroupAdditionType.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/NLRegistryHelper.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/publicBlocks/PublicDoorBlock.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/publicBlocks/PublicStairBlock.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/compat/CompatManager.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/compat/ModIntegration.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/compat/NLCompatAPI.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/features/NLFeatureReplacementRegistry.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/ptm/PTMEvents.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/nametag/NLSelectedItemNametagRegistry.java"
+          )
+          if ($generatedNoLibraryFiles.Count -ne $requiredGeneratedNoLibraryFiles.Count) {
+            throw "Expected $($requiredGeneratedNoLibraryFiles.Count) generated no-library support sources, found $($generatedNoLibraryFiles.Count)."
+          }
+          foreach ($relative in $requiredGeneratedNoLibraryFiles) {
+            if (!(Test-Path (Join-Path $output $relative))) {
+              throw "A required generated no-library adapter is missing: $relative"
+            }
           }
 
           $requiredFiles = @(
@@ -151,10 +186,35 @@ jobs:
             "MC1211_FORGE1201_DROP_EXPERIENCE_BLOCK_CTOR_ORDER",
             "MC1211_FORGE1201_COLORED_FALLING_BLOCK_TO_SAND_BLOCK",
             "MC1211_FORGE1201_BLOCK_PROPERTIES_COPY_FACTORY",
-            "MC1211_FORGE1201_REMOVE_UNSUPPORTED_DIODE_BLOCK_CODEC_OVERRIDE"
+            "MC1211_FORGE1201_REMOVE_UNSUPPORTED_DIODE_BLOCK_CODEC_OVERRIDE",
+            "MC1211_FORGE1201_BILLOWING_POTION_TOOLTIP",
+            "MC1211_FORGE1201_NEOFORGE_PLATFORM_HELPER",
+            "NO_LIB_NEXUSLIB_PLATFORM_IS_MOD_LOADED",
+            "NO_LIB_NEXUSLIB_REGISTRY_DEFERRED_API",
+            "NO_LIB_NEXUSLIB_BLOCK_FAMILY",
+            "NO_LIB_NEXUSLIB_ITEM_GROUP_ADDITION",
+            "NO_LIB_NEXUSLIB_CLIENT_HELPERS",
+            "NO_LIB_NEXUSLIB_COMPAT_MANAGER",
+            "NO_LIB_NEXUSLIB_FEATURE_REPLACEMENT",
+            "NO_LIB_NEXUSLIB_PTM_EVENTS",
+            "NO_LIB_NEXUSLIB_SELECTED_ITEM_NAMETAGS",
+            "NO_LIB_NEXUSLIB_PLATFORM_IS_DATAGEN",
+            "MC1211_FORGE1201_RECIPE_OUTPUT_CONSUMER"
           )
           foreach ($rule in $requiredRules) {
             if (!$report.Contains($rule)) { throw "Subterrous migration did not apply expected rule: $rule" }
+          }
+
+          if (!$report.Contains("net.minecraft.core.dispenser.BlockSource -> net.minecraft.core.BlockSource")) {
+            throw "Subterrous migration did not map the Forge 1.20.1 BlockSource package."
+          }
+
+          if (!$report.Contains("net.minecraft.data.worldgen.BootstrapContext -> net.minecraft.data.worldgen.BootstapContext")) {
+            throw "Subterrous migration did not map the 1.21.1 BootstrapContext type to the 1.20.1 BootstapContext type."
+          }
+
+          if (!$report.Contains("net.neoforged.fml.ModList -> net.minecraftforge.fml.ModList")) {
+            throw "Subterrous migration did not map NeoForge ModList to the Forge 1.20.1 package."
           }
 
           if (!$report.Contains("RESOURCE_SCHEMA_MIGRATION_REQUIRED")) {
@@ -259,9 +319,20 @@ jobs:
           $status = Join-Path $workspace "build/integration/subterrous-generated-compile-status.md"
 
           New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
+          $initScript = Join-Path $workspace "build/integration/compiler-diagnostics.init.gradle"
+          @'
+          gradle.projectsEvaluated {
+              gradle.rootProject.allprojects { project ->
+                  project.tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
+                      options.compilerArgs.addAll(["-Xmaxerrs", "10000"])
+                  }
+              }
+          }
+          '@ | Set-Content -Path $initScript -Encoding UTF8
+
           Push-Location $output
           try {
-            & .\gradlew.bat compileJava --no-daemon --stacktrace *> $log
+            & .\gradlew.bat -I $initScript compileJava --no-daemon --stacktrace *> $log
             $compileExitCode = $LASTEXITCODE
           }
           finally {
@@ -274,14 +345,14 @@ jobs:
               "",
               "Result: **PASSED**",
               "",
-              'Command: gradlew.bat compileJava --no-daemon --stacktrace',
+              'Command: gradlew.bat -I compiler-diagnostics.init.gradle compileJava --no-daemon --stacktrace',
               "Environment: Windows, Java 17, Forge 47.4.28 target profile."
             ) | Set-Content -Path $status -Encoding UTF8
             Write-Host "Generated Subterrous Java sources compiled against the Forge 1.20.1 target."
           }
           else {
             $diagnostics = @(Select-String -Path $log -Pattern "error:|cannot find symbol|package .* does not exist|Could not resolve|Could not find .*" |
-              Select-Object -First 80 | ForEach-Object { $_.Line })
+              Select-Object -First 400 | ForEach-Object { $_.Line })
             @(
               "# Generated Subterrous source compilation",
               "",
@@ -304,7 +375,8 @@ jobs:
           }
 
       - name: Build generated Subterrous Forge mod JAR
-        if: always()
+        id: generated-subterrous-jar-build
+        if: steps.generated-subterrous-compile.outcome == 'success'
         shell: pwsh
         run: |
           $workspace = (Get-Location).Path
@@ -313,15 +385,7 @@ jobs:
           $status = Join-Path $workspace "build/integration/subterrous-forge-jar-build-status.md"
 
           if (!(Test-Path (Join-Path $output "gradlew.bat"))) {
-            @(
-              "# Forge JAR build",
-              "",
-              "Result: **SKIPPED**",
-              "",
-              "No generated Forge project was available because the earlier source migration step did not complete."
-            ) | Set-Content -Path $status -Encoding UTF8
-            Write-Host "JAR build skipped because no generated Forge project exists."
-            return
+            throw "The generated Forge project is missing after a successful Java compilation."
           }
 
           Push-Location $output
@@ -376,16 +440,28 @@ jobs:
             "The artifact contains META-INF/mods.toml and compiled classes."
           ) | Set-Content -Path $status -Encoding UTF8
 
-      - name: Publish generated Forge mod JAR and build log
-        if: always()
+      - name: Publish verified generated Forge mod JAR
+        if: steps.generated-subterrous-compile.outcome == 'success' && steps.generated-subterrous-jar-build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: subterrous-forge-mod-jar
+          path: build/integration/Subterrous-working-copy/build/libs/*.jar
+          if-no-files-found: error
+
+      - name: Publish generated Forge build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: subterrous-forge-build-diagnostics
           path: |
-            build/integration/Subterrous-working-copy/build/libs/*.jar
+            build/integration/subterrous-generated-compile.log
+            build/integration/subterrous-generated-compile-status.md
             build/integration/subterrous-forge-jar-build.log
             build/integration/subterrous-forge-jar-build-status.md
+            build/integration/Subterrous-working-copy/1N0F-BUILD.log
+            build/integration/Subterrous-working-copy/1N0F-BUILD-REPORT.md
           if-no-files-found: warn
+
       - name: Publish Subterrous migration evidence
         if: always()
         uses: actions/upload-artifact@v4

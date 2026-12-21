@@ -339,6 +339,197 @@ public final class ProjectMigrationService {
                 ));
             }
 
+            if (hasAppliedMapping(transformations, NoExternalLibraryImportRule.NL_MATH_MAPPING)) {
+                writeGeneratedSupportFile(
+                        staging,
+                        NoExternalLibraryImportRule.NL_MATH_OUTPUT_PATH,
+                        NoExternalLibraryImportRule.nlMathSource(),
+                        NoExternalLibraryImportRule.NL_MATH_MAPPING,
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, NoExternalLibraryImportRule.NL_PARTICLE_RENDER_TYPES_MAPPING)) {
+                writeGeneratedSupportFile(
+                        staging,
+                        NoExternalLibraryImportRule.NL_PARTICLE_RENDER_TYPES_OUTPUT_PATH,
+                        NoExternalLibraryImportRule.nlParticleRenderTypesSource(),
+                        NoExternalLibraryImportRule.NL_PARTICLE_RENDER_TYPES_MAPPING,
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_REGISTRY_DEFERRED_API")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/GeneratedNexusRegistry.java",
+                        readSupportSource("/compat/nexuslib/GeneratedNexusRegistry.java"),
+                        "NO_LIB_NEXUSLIB_REGISTRY_DEFERRED_API",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_CLIENT_HELPERS")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/GeneratedNexusClient.java",
+                        readSupportSource("/compat/nexuslib/GeneratedNexusClient.java"),
+                        "NO_LIB_NEXUSLIB_CLIENT_HELPERS",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_PLATFORM_IS_CLIENT_SIDE")
+                    || hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_PLATFORM_IS_DATAGEN")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/GeneratedNexusPlatform.java",
+                        readSupportSource("/compat/nexuslib/GeneratedNexusPlatform.java"),
+                        "NO_LIB_NEXUSLIB_PLATFORM_SUPPORT",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_BLOCK_FAMILY")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/BlockFamilyCreator.java",
+                        readSupportSource("/compat/nexuslib/BlockFamilyCreator.java"),
+                        "NO_LIB_NEXUSLIB_BLOCK_FAMILY",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_BLOCK_FAMILY")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/Mineables.java",
+                        readSupportSource("/compat/nexuslib/Mineables.java"),
+                        "NO_LIB_NEXUSLIB_BLOCK_FAMILY",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_BLOCK_FAMILY")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/MinMiningToolTier.java",
+                        readSupportSource("/compat/nexuslib/MinMiningToolTier.java"),
+                        "NO_LIB_NEXUSLIB_BLOCK_FAMILY",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_ITEM_GROUP_ADDITION")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/ItemGroupAddition.java",
+                        readSupportSource("/compat/nexuslib/ItemGroupAddition.java"),
+                        "NO_LIB_NEXUSLIB_ITEM_GROUP_ADDITION",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_ITEM_GROUP_ADDITION")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/ItemGroupAdditionType.java",
+                        readSupportSource("/compat/nexuslib/ItemGroupAdditionType.java"),
+                        "NO_LIB_NEXUSLIB_ITEM_GROUP_ADDITION",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_REGISTRY_HELPER_TYPE")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/NLRegistryHelper.java",
+                        readSupportSource("/compat/nexuslib/NLRegistryHelper.java"),
+                        "NO_LIB_NEXUSLIB_REGISTRY_HELPER_TYPE",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_TYPE_PUBLICDOORBLOCK")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/publicBlocks/PublicDoorBlock.java",
+                        readSupportSource("/compat/nexuslib/publicBlocks/PublicDoorBlock.java"),
+                        "NO_LIB_NEXUSLIB_TYPE_PUBLICDOORBLOCK",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_TYPE_PUBLICSTAIRBLOCK")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/publicBlocks/PublicStairBlock.java",
+                        readSupportSource("/compat/nexuslib/publicBlocks/PublicStairBlock.java"),
+                        "NO_LIB_NEXUSLIB_TYPE_PUBLICSTAIRBLOCK",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_COMPAT_MANAGER")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/compat/CompatManager.java",
+                        readSupportSource("/compat/nexuslib/compat/CompatManager.java"),
+                        "NO_LIB_NEXUSLIB_COMPAT_MANAGER",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_COMPAT_MANAGER")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/compat/ModIntegration.java",
+                        readSupportSource("/compat/nexuslib/compat/ModIntegration.java"),
+                        "NO_LIB_NEXUSLIB_COMPAT_MANAGER",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_COMPAT_MANAGER")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/compat/NLCompatAPI.java",
+                        readSupportSource("/compat/nexuslib/compat/NLCompatAPI.java"),
+                        "NO_LIB_NEXUSLIB_COMPAT_MANAGER",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_FEATURE_REPLACEMENT")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/features/NLFeatureReplacementRegistry.java",
+                        readSupportSource("/compat/nexuslib/features/NLFeatureReplacementRegistry.java"),
+                        "NO_LIB_NEXUSLIB_FEATURE_REPLACEMENT",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_PTM_EVENTS")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/ptm/PTMEvents.java",
+                        readSupportSource("/compat/nexuslib/ptm/PTMEvents.java"),
+                        "NO_LIB_NEXUSLIB_PTM_EVENTS",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_SELECTED_ITEM_NAMETAGS")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/nametag/NLSelectedItemNametagRegistry.java",
+                        readSupportSource("/compat/nexuslib/nametag/NLSelectedItemNametagRegistry.java"),
+                        "NO_LIB_NEXUSLIB_SELECTED_ITEM_NAMETAGS",
+                        transformations
+                );
+            }
+
             if (buildPlan.configured() && buildPlan.metadataReady()) {
                 forgeBuildGenerator.generate(staging, profile, buildPlan);
             }
@@ -450,6 +641,42 @@ public final class ProjectMigrationService {
     }
 
     private record TransformationOutcome(TransformationRecord transformation, boolean generatedDataComponentHelper) {
+    }
+
+    private static boolean hasAppliedMapping(List<TransformationRecord> transformations, String mappingPrefix) {
+        return transformations.stream()
+                .flatMap(record -> record.mappings().stream())
+                .anyMatch(mapping -> mapping.startsWith(mappingPrefix));
+    }
+
+    private static String readSupportSource(String resourcePath) throws IOException {
+        try (var stream = ProjectMigrationService.class.getResourceAsStream(resourcePath)) {
+            if (stream == null) throw new IOException("Missing bundled support source: " + resourcePath);
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static void writeGeneratedSupportFile(
+            Path staging,
+            String relativePath,
+            String source,
+            String mapping,
+            List<TransformationRecord> transformations
+    ) throws IOException {
+        Path helperPath = staging.resolve(relativePath);
+        if (Files.exists(helperPath)) {
+            throw new IOException("Generated no-library adapter would overwrite an existing source file: "
+                    + relativePath);
+        }
+        Files.createDirectories(helperPath.getParent());
+        Files.writeString(helperPath, source, StandardCharsets.UTF_8);
+        transformations.add(new TransformationRecord(
+                relativePath,
+                1,
+                List.of(mapping),
+                "",
+                sha256(helperPath)
+        ));
     }
 
     private static void validatePaths(Path source, Path output) throws IOException {

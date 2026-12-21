@@ -167,6 +167,24 @@
       "target": "net.minecraft.world.level.block.HalfTransparentBlock",
       "classification": "CONSERVATIVE",
       "explanation": "Minecraft 1.20.1 provides HalfTransparentBlock with the same BlockBehaviour.Properties constructor role."
+    },
+    {
+      "source": "net.minecraft.core.dispenser.BlockSource",
+      "target": "net.minecraft.core.BlockSource",
+      "classification": "CONSERVATIVE",
+      "explanation": "Minecraft 1.21.1 places BlockSource in net.minecraft.core.dispenser; Forge 1.20.1 exposes the matching dispenser source interface in net.minecraft.core."
+    },
+    {
+      "source": "net.minecraft.data.worldgen.BootstrapContext",
+      "target": "net.minecraft.data.worldgen.BootstapContext",
+      "classification": "CONSERVATIVE",
+      "explanation": "Minecraft 1.21.1 renamed the target-version BootstapContext type to BootstrapContext; the 1.20.1 interface exposes the matching registry lookup and registration operations."
+    },
+    {
+      "source": "net.neoforged.fml.ModList",
+      "target": "net.minecraftforge.fml.ModList",
+      "classification": "CONSERVATIVE",
+      "explanation": "Both pinned loader APIs expose ModList.get().isLoaded(String); the exact type package differs."
     }
   ],
   "manualGates": [
