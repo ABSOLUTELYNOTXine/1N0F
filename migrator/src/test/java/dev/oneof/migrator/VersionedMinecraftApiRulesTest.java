@@ -47,8 +47,7 @@ class VersionedMinecraftApiRulesTest {
         var result = new JavaAstTransformer().transform(source, profile());
 
         assertTrue(result.source().contains("PotionUtils.addPotionTooltip(stack, tooltipComponents, 0.5F)"));
-        assertTrue(result.source().contains("Potion.getName(PotionUtils.getPotion(stack), \"\" )")
-                || result.source().contains("Potion.getName(PotionUtils.getPotion(stack), \"\")"));
+        assertTrue(result.source().contains("PotionUtils.getPotion(stack).getName(\"\")"));
         assertTrue(result.source().contains("appendHoverText(ItemStack stack, Level context"));
         assertTrue(result.source().contains("import net.minecraft.world.item.alchemy.PotionUtils;"));
         assertFalse(result.source().contains("PotionContents"));
