@@ -6,6 +6,7 @@ import net.minecraft.advancements.CriterionTrigger;
 import net.minecraft.commands.synchronization.ArgumentTypeInfo;
 import net.minecraft.commands.synchronization.ArgumentTypeInfos;
 import net.minecraft.core.Registry;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.world.entity.EntityType;
@@ -94,20 +95,15 @@ public final class GeneratedNexusRegistry {
 
     @SafeVarargs
     public static <T extends BlockEntity> BlockEntityType<T> createBlockEntity(
-            BlockEntitySupplier<T> factory, Supplier<Block>... validBlocks) {
+            NLRegistryHelper.BlockEntitySupplier<T> factory, Supplier<Block>... validBlocks) {
         Block[] blocks = java.util.Arrays.stream(validBlocks).map(Supplier::get).toArray(Block[]::new);
         return BlockEntityType.Builder.of(factory::create, blocks).build(null);
     }
 
     public static <T extends BlockEntity> BlockEntityType<T> createBlockEntity(
-            BlockEntitySupplier<T> factory, List<Supplier<Block>> validBlocks) {
+            NLRegistryHelper.BlockEntitySupplier<T> factory, List<Supplier<Block>> validBlocks) {
         Block[] blocks = validBlocks.stream().map(Supplier::get).toArray(Block[]::new);
         return BlockEntityType.Builder.of(factory::create, blocks).build(null);
-    }
-
-    @FunctionalInterface
-    public interface BlockEntitySupplier<T extends BlockEntity> {
-        T create(net.minecraft.core.BlockPos pos, BlockState state);
     }
 
     public static Supplier<PoiType> registerPoiType(
