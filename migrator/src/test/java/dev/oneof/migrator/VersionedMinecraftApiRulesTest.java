@@ -48,7 +48,7 @@ class VersionedMinecraftApiRulesTest {
 
         assertTrue(result.source().contains("PotionUtils.addPotionTooltip(stack, tooltipComponents, 0.5F)"));
         assertTrue(result.source().contains("PotionUtils.getPotion(stack).getName(\"\")"));
-        assertTrue(result.source().contains("appendHoverText(ItemStack stack, Level level"));
+        assertTrue(result.source().contains("appendHoverText(ItemStack stack, Level context"));
         assertTrue(result.source().contains("import net.minecraft.world.item.alchemy.PotionUtils;"));
         assertFalse(result.source().contains("PotionContents"));
         assertFalse(result.source().contains("DataComponents"));
@@ -194,7 +194,7 @@ class VersionedMinecraftApiRulesTest {
         assertEquals(2, result.appliedMappings().stream()
                 .filter(value -> value.contains("MC1211_FORGE1201_ITEM_TOOLTIP_CONTEXT"))
                 .count());
-        assertTrue(result.source().contains("appendHoverText(ItemStack stack, Level context"));
+        assertTrue(result.source().contains("appendHoverText(ItemStack stack, Level level"));
         assertTrue(result.source().contains("super.appendHoverText(stack, level, tooltip, flag)"));
         assertTrue(result.source().contains("import net.minecraft.world.level.Level;"));
         assertTrue(result.unresolvedApis().isEmpty());
