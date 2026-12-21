@@ -53,12 +53,6 @@ final class NoExternalLibraryImportRule {
     static final String PTM_EVENTS_MAPPING = "NO_LIB_NEXUSLIB_PTM_EVENTS";
     static final String SELECTED_ITEM_NAMETAGS_MAPPING = "NO_LIB_NEXUSLIB_SELECTED_ITEM_NAMETAGS";
     static final String RECIPE_OUTPUT_MAPPING = "MC1211_FORGE1201_RECIPE_OUTPUT_CONSUMER";
-    static final String NL_REGISTRY_MAPPING = "NO_LIB_NEXUSLIB_REGISTRY_DEFERRED_API";
-    static final String NL_CLIENT_MAPPING = "NO_LIB_NEXUSLIB_CLIENT_HELPERS";
-    static final String NL_PLATFORM_CLIENT_MAPPING = "NO_LIB_NEXUSLIB_PLATFORM_IS_CLIENT_SIDE";
-    static final String BLOCK_FAMILY_MAPPING = "NO_LIB_NEXUSLIB_BLOCK_FAMILY";
-    static final String ITEM_GROUP_MAPPING = "NO_LIB_NEXUSLIB_ITEM_GROUP_ADDITION";
-    static final String REGISTRY_HELPER_TYPE_MAPPING = "NO_LIB_NEXUSLIB_REGISTRY_HELPER_TYPE";
     static final String NL_MATH_OUTPUT_PATH =
             "src/main/java/dev/oneof/generated/compat/nexuslib/NLMath.java";
     static final String NL_PARTICLE_RENDER_TYPES_OUTPUT_PATH =
