@@ -2679,29 +2679,40 @@ class JavaAstTransformerTest {
 
         var result = new JavaAstTransformer().transform(source, profile);
 
-        assertEquals(source, result.source());
-        assertEquals(11, result.unresolvedApis().size());
-        assertTrue(result.unresolvedApis().stream()
-                .anyMatch(api -> api.contains("operation=ItemStack.get")
-                        && api.contains("component=DataComponents.CUSTOM_NAME")));
+        String expected = source
+                .replace("stack.get(DataComponents.CUSTOM_NAME);",
+                        "stack.hasCustomHoverName() ? stack.getHoverName() : null;")
+                .replace("stack.has(DataComponents.CUSTOM_NAME);", "stack.hasCustomHoverName();")
+                .replace("stack.set(DataComponents.CUSTOM_NAME, null);", "stack.setHoverName(null);")
+                .replace("stack.remove(DataComponents.CUSTOM_NAME);", "stack.resetHoverName();")
+                .replace("stack.get(CUSTOM_NAME);",
+                        "stack.hasCustomHoverName() ? stack.getHoverName() : null;");
+        assertEquals(expected, result.source());
+        assertEquals(6, result.unresolvedApis().size());
         assertTrue(result.unresolvedApis().stream()
                 .anyMatch(api -> api.contains("operation=ItemStack.getOrDefault")
                         && api.contains("component=DataComponents.ENCHANTMENTS")
                         && api.contains("defaultValue=null")));
         assertTrue(result.unresolvedApis().stream()
-                .anyMatch(api -> api.contains("operation=ItemStack.has")));
-        assertTrue(result.unresolvedApis().stream()
-                .anyMatch(api -> api.contains("operation=ItemStack.set")
-                        && api.contains("value=null")));
-        assertTrue(result.unresolvedApis().stream()
-                .anyMatch(api -> api.contains("operation=ItemStack.remove")));
-        assertTrue(result.unresolvedApis().stream()
-                .anyMatch(api -> api.contains("component=CUSTOM_NAME")));
-        assertTrue(result.unresolvedApis().stream()
                 .anyMatch(api -> api.contains("operation=ItemStack.update")
                         && api.contains("component=DataComponents.CUSTOM_NAME")
                         && api.contains("defaultValue=null")
                         && api.contains("updater=value -> value")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.update")
+                        && api.contains("component=DataComponents.ENCHANTMENTS")
+                        && api.contains("defaultValue=null")
+                        && api.contains("updateValue=null")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.applyComponents")
+                        && api.contains("argument=patch")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.applyComponents")
+                        && api.contains("argument=components")));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(api -> api.contains("operation=ItemStack.applyComponentsAndValidate")));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(value -> value.startsWith("MC1211_FORGE1201_BUILTIN_CUSTOM_NAME")));
         assertTrue(result.unresolvedApis().stream()
                 .anyMatch(api -> api.contains("operation=ItemStack.update")
                         && api.contains("component=DataComponents.ENCHANTMENTS")
@@ -2742,15 +2753,27 @@ class JavaAstTransformerTest {
 
         var result = new JavaAstTransformer().transform(source, profile);
 
-        assertEquals(source, result.source());
-        assertEquals(2, result.unresolvedApis().size());
-        assertTrue(result.unresolvedApis().stream()
-                .anyMatch(api -> api.contains("operation=ItemStack.get")
-                        && api.contains("DataComponents.CUSTOM_NAME")));
-        assertTrue(result.unresolvedApis().stream()
-                .anyMatch(api -> api.contains("operation=ItemStack.set")
-                        && api.contains("DataComponents.CUSTOM_NAME")
-                        && api.contains("value=null")));
+        String expected = """
+                package example;
+
+                final class Example {
+                    private final net.minecraft.world.item.ItemStack stored = null;
+
+                    void inspectField() {
+                        this.stored.hasCustomHoverName() ? this.stored.getHoverName() : null;
+                    }
+
+                    void inspectLocal() {
+                        net.minecraft.world.item.ItemStack local = null;
+                        local.setHoverName(null);
+                    }
+                }
+                """;
+
+        assertEquals(expected, result.source());
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(value -> value.startsWith("MC1211_FORGE1201_BUILTIN_CUSTOM_NAME")));
         assertTrue(result.parseErrors().isEmpty());
     }
 
@@ -2771,10 +2794,16 @@ class JavaAstTransformerTest {
 
         var result = new JavaAstTransformer().transform(source, profile);
 
-        assertEquals(source, result.source());
+        String expected = source.replace(
+                "stack.get(CUSTOM_NAME);",
+                "stack.hasCustomHoverName() ? stack.getHoverName() : null;"
+        );
+
+        assertEquals(expected, result.source());
         assertEquals(1, result.unresolvedApis().size());
-        assertTrue(result.unresolvedApis().get(0).contains("operation=ItemStack.get"));
-        assertTrue(result.unresolvedApis().get(0).contains("component=CUSTOM_NAME"));
+        assertTrue(result.unresolvedApis().get(0).contains("wildcard import"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(value -> value.startsWith("MC1211_FORGE1201_BUILTIN_CUSTOM_NAME")));
         assertTrue(result.parseErrors().isEmpty());
     }
 

@@ -215,16 +215,22 @@ final class DataComponentUsageRule {
         });
 
         boolean allCustomNameReferencesHandled = customNameAccesses[0] > 0
+                && allCustomNameReferencesHandled(unit, handledBuiltInComponentAccesses);
+        boolean allDataComponentReferencesHandled = allCustomNameReferencesHandled
                 && allDataComponentReferencesHandled(unit, handledBuiltInComponentAccesses);
-        if (rewrite != null && allCustomNameReferencesHandled) {
-            removeHandledDataComponentsImports(unit, rewrite, unresolved);
+        if (rewrite != null && customNameAccesses[0] > 0) {
+            removeHandledDataComponentsImports(
+                    unit, rewrite, unresolved,
+                    allDataComponentReferencesHandled,
+                    allCustomNameReferencesHandled
+            );
         }
         return new Result(
                 unresolved,
                 customAccesses,
                 convertedAccesses[0],
                 convertedBuiltInAccesses[0],
-                allCustomNameReferencesHandled
+                allDataComponentReferencesHandled
         );
     }
 
@@ -313,16 +319,30 @@ final class DataComponentUsageRule {
         return call;
     }
 
+    private static boolean allCustomNameReferencesHandled(
+            CompilationUnit unit,
+            Set<ASTNode> handledAccesses
+    ) {
+        return allNamedReferencesHandled(unit, handledAccesses, Set.of("CUSTOM_NAME"));
+    }
+
     private static boolean allDataComponentReferencesHandled(
             CompilationUnit unit,
             Set<ASTNode> handledAccesses
+    ) {
+        return allNamedReferencesHandled(unit, handledAccesses, Set.of("DataComponents", "CUSTOM_NAME"));
+    }
+
+    private static boolean allNamedReferencesHandled(
+            CompilationUnit unit,
+            Set<ASTNode> handledAccesses,
+            Set<String> identifiers
     ) {
         boolean[] unhandled = {false};
         unit.accept(new ASTVisitor() {
             @Override
             public boolean visit(SimpleName node) {
-                String name = node.getIdentifier();
-                if (!name.equals("DataComponents") && !name.equals("CUSTOM_NAME")) {
+                if (!identifiers.contains(node.getIdentifier())) {
                     return true;
                 }
                 if (isInsideImport(node) || isInsideHandledAccess(node, handledAccesses)) {
@@ -356,7 +376,9 @@ final class DataComponentUsageRule {
     private static void removeHandledDataComponentsImports(
             CompilationUnit unit,
             ASTRewrite rewrite,
-            List<String> unresolved
+            List<String> unresolved,
+            boolean allDataComponentReferencesHandled,
+            boolean allCustomNameReferencesHandled
     ) {
         org.eclipse.jdt.core.dom.rewrite.ListRewrite imports =
                 rewrite.getListRewrite(unit, CompilationUnit.IMPORTS_PROPERTY);
@@ -364,10 +386,12 @@ final class DataComponentUsageRule {
             ImportDeclaration declaration = (ImportDeclaration) value;
             String importedName = declaration.getName().getFullyQualifiedName();
             if (!declaration.isStatic() && !declaration.isOnDemand()
-                    && importedName.equals(DATA_COMPONENTS)) {
+                    && importedName.equals(DATA_COMPONENTS)
+                    && allDataComponentReferencesHandled) {
                 imports.remove(declaration, null);
             } else if (declaration.isStatic() && !declaration.isOnDemand()
-                    && importedName.equals(DATA_COMPONENTS + ".CUSTOM_NAME")) {
+                    && importedName.equals(DATA_COMPONENTS + ".CUSTOM_NAME")
+                    && allCustomNameReferencesHandled) {
                 imports.remove(declaration, null);
             } else if (declaration.isOnDemand()
                     && (importedName.equals(DATA_COMPONENTS_PACKAGE)

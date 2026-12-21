@@ -288,8 +288,8 @@ class VersionedMinecraftApiRulesTest {
         assertTrue(result.source().contains("import net.minecraft.core.component.DataComponents;"));
         assertTrue(result.unresolvedApis().stream()
                 .anyMatch(value -> value.contains("DataComponents.DYED_COLOR")));
-        assertFalse(result.appliedMappings().stream()
-                .anyMatch(value -> value.contains("MC1211_FORGE1201_BUILTIN_CUSTOM_NAME")));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(value -> value.startsWith("MC1211_FORGE1201_BUILTIN_CUSTOM_NAME")));
     }
 
     private static MigrationProfile profile() {
