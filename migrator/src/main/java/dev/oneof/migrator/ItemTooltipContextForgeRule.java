@@ -62,12 +62,22 @@ final class ItemTooltipContextForgeRule {
 
             SingleVariableDeclaration contextParameter =
                     (SingleVariableDeclaration) method.parameters().get(1);
+            SuperMethodInvocation superCall = findSuperCall(method);
             rewrite.set(
                     contextParameter,
                     SingleVariableDeclaration.TYPE_PROPERTY,
                     unit.getAST().newSimpleType(unit.getAST().newSimpleName("Level")),
                     null
             );
+            rewrite.set(
+                    contextParameter,
+                    SingleVariableDeclaration.NAME_PROPERTY,
+                    unit.getAST().newSimpleName("level"),
+                    null
+            );
+            rewrite.getListRewrite(superCall, SuperMethodInvocation.ARGUMENTS_PROPERTY)
+                    .replace((org.eclipse.jdt.core.dom.ASTNode) superCall.arguments().get(1),
+                            unit.getAST().newSimpleName("level"), null);
             ensureLevelImport(unit, rewrite);
             applied.add(ID + " at line " + unit.getLineNumber(method.getStartPosition())
                     + ": converted the unused Item.TooltipContext pass-through parameter to Forge 1.20.1 Level");
@@ -96,6 +106,9 @@ final class ItemTooltipContextForgeRule {
                 value instanceof MarkerAnnotation annotation
                         && annotation.getTypeName().getFullyQualifiedName().equals("Override"))) {
             return "appendHoverText is not marked as an override";
+        }
+        if (hasLevelNameConflict(method)) {
+            return "renaming the pass-through parameter to level would shadow an existing parameter, local, or unqualified field reference";
         }
 
         SuperMethodInvocation superCall = findSuperCall(method);
@@ -141,6 +154,33 @@ final class ItemTooltipContextForgeRule {
             return "the body contains additional or ambiguous super.appendHoverText calls";
         }
         return null;
+    }
+
+    private static boolean hasLevelNameConflict(MethodDeclaration method) {
+        for (Object value : method.parameters()) {
+            SingleVariableDeclaration parameter = (SingleVariableDeclaration) value;
+            if (parameter != method.parameters().get(1)
+                    && parameter.getName().getIdentifier().equals("level")) {
+                return true;
+            }
+        }
+        boolean[] conflict = {false};
+        method.getBody().accept(new ASTVisitor() {
+            @Override
+            public boolean visit(SimpleName node) {
+                if (!node.getIdentifier().equals("level")) {
+                    return true;
+                }
+                if (node.getParent() instanceof org.eclipse.jdt.core.dom.FieldAccess fieldAccess
+                        && fieldAccess.getName() == node
+                        && fieldAccess.getExpression() instanceof org.eclipse.jdt.core.dom.ThisExpression) {
+                    return true;
+                }
+                conflict[0] = true;
+                return false;
+            }
+        });
+        return conflict[0];
     }
 
     private static SuperMethodInvocation findSuperCall(MethodDeclaration method) {
