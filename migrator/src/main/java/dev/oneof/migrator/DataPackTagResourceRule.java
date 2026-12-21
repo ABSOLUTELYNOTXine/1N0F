@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
@@ -57,7 +58,7 @@ final class DataPackTagResourceRule {
         }
 
         try {
-            String content = Files.readString(sourceFile);
+            String content = Files.readString(sourceFile, StandardCharsets.UTF_8);
             JsonNode root = JSON.readTree(content);
             String problem = validateTag(root);
             if (problem != null) {

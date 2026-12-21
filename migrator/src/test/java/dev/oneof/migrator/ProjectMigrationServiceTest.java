@@ -819,9 +819,9 @@ class ProjectMigrationServiceTest {
     void migratesVerifiedOneTwentyOneTagDirectoriesToOneTwentyTargetPaths() throws Exception {
         Path source = createMixedLoaderProject();
         Path blockTag = source.resolve(
-                "common/src/main/generated/data/example/tags/block/ores.json");
+                "src/main/generated/data/example/tags/block/ores.json");
         Path itemTag = source.resolve(
-                "common/src/main/resources/data/example/tags/item/optional_items.json");
+                "src/main/resources/data/example/tags/item/optional_items.json");
         Files.createDirectories(blockTag.getParent());
         Files.createDirectories(itemTag.getParent());
         Files.writeString(blockTag, """
@@ -870,9 +870,9 @@ class ProjectMigrationServiceTest {
     void preservesMalformedOrUnverifiedTagFilesAsManualInputs() throws Exception {
         Path source = createMixedLoaderProject();
         Path malformedTag = source.resolve(
-                "common/src/main/generated/data/example/tags/item/broken.json");
+                "src/main/generated/data/example/tags/item/broken.json");
         Path unsupportedTag = source.resolve(
-                "common/src/main/generated/data/example/tags/block/unsupported.json");
+                "src/main/generated/data/example/tags/block/unsupported.json");
         Files.createDirectories(malformedTag.getParent());
         Files.createDirectories(unsupportedTag.getParent());
         Files.writeString(malformedTag, """
@@ -909,9 +909,9 @@ class ProjectMigrationServiceTest {
         service.migrate(source, output, multiModuleProfile(), true);
 
         assertTrue(Files.exists(output.resolve(
-                "1N0F-MANUAL-INPUTS/resources/common/common/src/main/generated/data/example/tags/item/broken.json")));
+                "1N0F-MANUAL-INPUTS/resources/common/src/main/generated/data/example/tags/item/broken.json")));
         assertTrue(Files.exists(output.resolve(
-                "1N0F-MANUAL-INPUTS/resources/common/common/src/main/generated/data/example/tags/block/unsupported.json")));
+                "1N0F-MANUAL-INPUTS/resources/common/src/main/generated/data/example/tags/block/unsupported.json")));
         assertFalse(Files.exists(output.resolve("src/main/resources/data/example/tags/items/broken.json")));
         assertFalse(Files.exists(output.resolve("src/main/resources/data/example/tags/blocks/unsupported.json")));
     }
