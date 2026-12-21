@@ -44,7 +44,7 @@ final class DataComponentUsageRule {
             MigrationProfile profile,
             List<DataComponentRegistrationRule.Registration> registrations
     ) {
-        return apply(unit, profile, registrations, null);
+        return apply(unit, profile, registrations, (ASTRewrite) null);
     }
 
     Result apply(
