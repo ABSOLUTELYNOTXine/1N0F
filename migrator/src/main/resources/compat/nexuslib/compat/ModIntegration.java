@@ -54,7 +54,7 @@ public interface ModIntegration {
     default void onCommonSetup() {
     }
 
-    default Criterion<InventoryChangeTrigger.TriggerInstance> has(ResourceLocation id) {
+    default Criterion has(ResourceLocation id) {
         return CriteriaTriggers.INVENTORY_CHANGED.createCriterion(
                 new InventoryChangeTrigger.TriggerInstance(
                         Optional.empty(),
@@ -62,7 +62,7 @@ public interface ModIntegration {
                         List.of(ItemPredicate.Builder.item().of(BuiltInRegistries.ITEM.get(id)).build())));
     }
 
-    default Criterion<InventoryChangeTrigger.TriggerInstance> has(TagKey<Item> tag) {
+    default Criterion has(TagKey<Item> tag) {
         return CriteriaTriggers.INVENTORY_CHANGED.createCriterion(
                 new InventoryChangeTrigger.TriggerInstance(
                         Optional.empty(),
