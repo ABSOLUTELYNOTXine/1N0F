@@ -22,14 +22,24 @@ import org.eclipse.jdt.core.dom.rewrite.ListRewrite;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 final class BillowingPotionItemForgeRule {
     private static final String ID = "MC1211_FORGE1201_BILLOWING_POTION_ITEM";
 
-    record Result(List<String> appliedMappings, List<String> unresolvedApis) {
+    record Result(
+            List<String> appliedMappings,
+            List<String> unresolvedApis,
+            Set<Integer> handledComponentAccessPositions
+    ) {
         Result {
             appliedMappings = List.copyOf(appliedMappings);
             unresolvedApis = List.copyOf(unresolvedApis);
+            handledComponentAccessPositions = Set.copyOf(handledComponentAccessPositions);
+        }
+
+        Result(List<String> appliedMappings, List<String> unresolvedApis) {
+            this(appliedMappings, unresolvedApis, Set.of());
         }
     }
 
@@ -86,7 +96,8 @@ final class BillowingPotionItemForgeRule {
         VariableDeclarationStatement componentLocal = findPotionContentsLocal(tooltip);
         MethodInvocation tooltipCall = findMethodCall(tooltip, "addPotionTooltip");
         MethodInvocation potionNameCall = findPotionNameCall(name);
-        if (componentLocal == null || tooltipCall == null || potionNameCall == null) {
+        MethodInvocation potionAccessor = findPotionAccessor(name);
+        if (componentLocal == null || tooltipCall == null || potionNameCall == null || potionAccessor == null) {
             return blocked("the potion contents expressions do not match the verified 1.21.1 form");
         }
 
@@ -114,6 +125,15 @@ final class BillowingPotionItemForgeRule {
         rewrite.replace(tooltipCall, targetTooltipCall, null);
         rewrite.remove(componentLocal, null);
         rewrite.replace(potionNameCall, targetPotionNameCall, null);
+        MethodInvocation tooltipComponentLookup =
+                (MethodInvocation) ((VariableDeclarationFragment) componentLocal.fragments().getFirst())
+                        .getInitializer();
+        MethodInvocation nameComponentLookup = (MethodInvocation)
+                ((ParenthesizedExpression) potionAccessor.getExpression()).getExpression();
+        Set<Integer> handledComponentAccessPositions = Set.of(
+                tooltipComponentLookup.getStartPosition(),
+                nameComponentLookup.getStartPosition()
+        );
         rewrite.set(
                 contextParameter,
                 SingleVariableDeclaration.TYPE_PROPERTY,
@@ -129,7 +149,8 @@ final class BillowingPotionItemForgeRule {
         return new Result(
                 List.of(ID + " at line " + unit.getLineNumber(tooltip.getStartPosition())
                         + ": converted potion tooltip and potion lookup to the Forge 1.20.1 PotionUtils API"),
-                List.of()
+                List.of(),
+                handledComponentAccessPositions
         );
     }
 
