@@ -72,6 +72,8 @@ final class RecipeOutputForgeRule {
             public boolean visit(MethodInvocation node) {
                 if (node.getName().getIdentifier().equals("save")
                         && node.arguments().size() == 1
+                        && node.getExpression() != null
+                        && node.getExpression().toString().contains("ShapedRecipeBuilder.shaped(")
                         && node.arguments().getFirst() instanceof SimpleName name
                         && name.getIdentifier().equals(parameterName)) {
                     saveCalls[0]++;
@@ -117,7 +119,8 @@ final class RecipeOutputForgeRule {
                 || invocation.arguments().getFirst() != name) {
             return false;
         }
-        return true;
+        return invocation.getExpression() != null
+                && invocation.getExpression().toString().contains("ShapedRecipeBuilder.shaped(");
     }
 
     private static boolean hasImport(CompilationUnit unit, String name) {
