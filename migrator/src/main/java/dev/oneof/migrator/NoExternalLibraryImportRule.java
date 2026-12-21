@@ -8,6 +8,8 @@ import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.FieldAccess;
 import org.eclipse.jdt.core.dom.ImportDeclaration;
 import org.eclipse.jdt.core.dom.MethodInvocation;
+import org.eclipse.jdt.core.dom.SimpleType;
+import org.eclipse.jdt.core.dom.ParameterizedType;
 import org.eclipse.jdt.core.dom.QualifiedName;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
@@ -39,6 +41,18 @@ final class NoExternalLibraryImportRule {
             "NO_LIB_NEXUSLIB_PLATFORM_IS_MOD_LOADED";
     static final String NL_PLATFORM_IS_DEVELOPMENT_ENVIRONMENT_MAPPING =
             "NO_LIB_NEXUSLIB_PLATFORM_IS_DEVELOPMENT_ENVIRONMENT";
+    static final String NL_REGISTRY_MAPPING = "NO_LIB_NEXUSLIB_REGISTRY_DEFERRED_API";
+    static final String NL_CLIENT_MAPPING = "NO_LIB_NEXUSLIB_CLIENT_HELPERS";
+    static final String NL_PLATFORM_CLIENT_MAPPING = "NO_LIB_NEXUSLIB_PLATFORM_IS_CLIENT_SIDE";
+    static final String NL_PLATFORM_DATAGEN_MAPPING = "NO_LIB_NEXUSLIB_PLATFORM_IS_DATAGEN";
+    static final String BLOCK_FAMILY_MAPPING = "NO_LIB_NEXUSLIB_BLOCK_FAMILY";
+    static final String ITEM_GROUP_MAPPING = "NO_LIB_NEXUSLIB_ITEM_GROUP_ADDITION";
+    static final String REGISTRY_HELPER_TYPE_MAPPING = "NO_LIB_NEXUSLIB_REGISTRY_HELPER_TYPE";
+    static final String COMPAT_MANAGER_MAPPING = "NO_LIB_NEXUSLIB_COMPAT_MANAGER";
+    static final String FEATURE_REPLACEMENT_MAPPING = "NO_LIB_NEXUSLIB_FEATURE_REPLACEMENT";
+    static final String PTM_EVENTS_MAPPING = "NO_LIB_NEXUSLIB_PTM_EVENTS";
+    static final String SELECTED_ITEM_NAMETAGS_MAPPING = "NO_LIB_NEXUSLIB_SELECTED_ITEM_NAMETAGS";
+    static final String RECIPE_OUTPUT_MAPPING = "MC1211_FORGE1201_RECIPE_OUTPUT_CONSUMER";
     static final String NL_REGISTRY_MAPPING = "NO_LIB_NEXUSLIB_REGISTRY_DEFERRED_API";
     static final String NL_CLIENT_MAPPING = "NO_LIB_NEXUSLIB_CLIENT_HELPERS";
     static final String NL_PLATFORM_CLIENT_MAPPING = "NO_LIB_NEXUSLIB_PLATFORM_IS_CLIENT_SIDE";
@@ -136,6 +150,14 @@ final class NoExternalLibraryImportRule {
                     addUnique(applied, ITEM_GROUP_MAPPING + " -> local creative tab addition value types");
                 } else if (importedName.equals("net.hecco.nexuslib.platform.services.NLRegistryHelper")) {
                     addUnique(applied, REGISTRY_HELPER_TYPE_MAPPING + " -> local block-entity supplier interface");
+                } else if (importedName.startsWith("net.hecco.nexuslib.lib.compat.")) {
+                    addUnique(applied, COMPAT_MANAGER_MAPPING + " -> local optional integration lifecycle and content manager");
+                } else if (importedName.equals("net.hecco.nexuslib.lib.featureReplacementRegistry.NLFeatureReplacementRegistry")) {
+                    addUnique(applied, FEATURE_REPLACEMENT_MAPPING + " -> local feature replacement registry");
+                } else if (importedName.equals("net.hecco.nexuslib.lib.paletteTemplateMatrixSpriteSource.PTMEvents")) {
+                    addUnique(applied, PTM_EVENTS_MAPPING + " -> local palette/template discovery callback registry");
+                } else if (importedName.equals("net.hecco.nexuslib.lib.selectedItemNametagRegistry.NLSelectedItemNametagRegistry")) {
+                    addUnique(applied, SELECTED_ITEM_NAMETAGS_MAPPING + " -> local selected-item nametag registry");
                 } else {
                     addUnique(applied, "NO_LIB_NEXUSLIB_TYPE_" + simpleName(importedName).toUpperCase()
                             + " -> " + localTarget);
@@ -148,7 +170,60 @@ final class NoExternalLibraryImportRule {
                     + " has no verified no-library replacement in the selected migration profile.");
         }
 
+        adaptRecipeOutput(unit, ast, rewrite, applied, handled);
         return new Result(unresolved, applied, handled);
+    }
+
+    private static void adaptRecipeOutput(
+            CompilationUnit unit,
+            AST ast,
+            ASTRewrite rewrite,
+            List<String> applied,
+            List<String> handled
+    ) {
+        ImportDeclaration recipeOutputImport = null;
+        for (Object value : unit.imports()) {
+            ImportDeclaration declaration = (ImportDeclaration) value;
+            if (!declaration.isStatic() && !declaration.isOnDemand()
+                    && declaration.getName().getFullyQualifiedName()
+                    .equals("net.minecraft.data.recipes.RecipeOutput")) {
+                recipeOutputImport = declaration;
+                break;
+            }
+        }
+        if (recipeOutputImport == null) {
+            return;
+        }
+
+        List<SimpleType> references = new ArrayList<>();
+        unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(SimpleType node) {
+                String name = node.getName().getFullyQualifiedName();
+                if (name.equals("RecipeOutput") || name.equals("net.minecraft.data.recipes.RecipeOutput")) {
+                    references.add(node);
+                }
+                return true;
+            }
+        });
+        if (references.isEmpty()) {
+            rewrite.remove(recipeOutputImport, null);
+            handled.add("net.minecraft.data.recipes.RecipeOutput");
+            return;
+        }
+
+        for (SimpleType reference : references) {
+            ParameterizedType replacement = ast.newParameterizedType(
+                    ast.newSimpleType(ast.newName("Consumer")));
+            replacement.typeArguments().add(ast.newSimpleType(ast.newName("FinishedRecipe")));
+            rewrite.replace(reference, replacement, null);
+        }
+        rewrite.remove(recipeOutputImport, null);
+        ensureImport(unit, rewrite, ast, "java.util.function.Consumer");
+        ensureImport(unit, rewrite, ast, "net.minecraft.data.recipes.FinishedRecipe");
+        addUnique(applied, RECIPE_OUTPUT_MAPPING
+                + " -> Consumer<FinishedRecipe> for Forge 1.20.1 recipe builder output");
+        handled.add("net.minecraft.data.recipes.RecipeOutput");
     }
 
     private static String generatedTypeTarget(String importedName) {
@@ -161,6 +236,12 @@ final class NoExternalLibraryImportRule {
             case "net.hecco.nexuslib.lib.util.ItemGroupAddition" -> GENERATED_NEXUS_PACKAGE + "ItemGroupAddition";
             case "net.hecco.nexuslib.lib.util.ItemGroupAdditionType" -> GENERATED_NEXUS_PACKAGE + "ItemGroupAdditionType";
             case "net.hecco.nexuslib.platform.services.NLRegistryHelper" -> GENERATED_NEXUS_PACKAGE + "NLRegistryHelper";
+            case "net.hecco.nexuslib.lib.compat.CompatManager" -> GENERATED_NEXUS_PACKAGE + "compat.CompatManager";
+            case "net.hecco.nexuslib.lib.compat.ModIntegration" -> GENERATED_NEXUS_PACKAGE + "compat.ModIntegration";
+            case "net.hecco.nexuslib.lib.compat.NLCompatAPI" -> GENERATED_NEXUS_PACKAGE + "compat.NLCompatAPI";
+            case "net.hecco.nexuslib.lib.featureReplacementRegistry.NLFeatureReplacementRegistry" -> GENERATED_NEXUS_PACKAGE + "features.NLFeatureReplacementRegistry";
+            case "net.hecco.nexuslib.lib.paletteTemplateMatrixSpriteSource.PTMEvents" -> GENERATED_NEXUS_PACKAGE + "ptm.PTMEvents";
+            case "net.hecco.nexuslib.lib.selectedItemNametagRegistry.NLSelectedItemNametagRegistry" -> GENERATED_NEXUS_PACKAGE + "nametag.NLSelectedItemNametagRegistry";
             default -> null;
         };
     }
@@ -258,7 +339,8 @@ final class NoExternalLibraryImportRule {
                     String method = node.getName().getIdentifier();
                     if ((method.equals("isModLoaded") && node.arguments().size() == 1)
                             || (method.equals("isDevelopmentEnvironment") && node.arguments().isEmpty())
-                            || (method.equals("isClientSide") && node.arguments().isEmpty())) {
+                            || (method.equals("isClientSide") && node.arguments().isEmpty())
+                            || (method.equals("isDatagen") && node.arguments().isEmpty())) {
                         platformCalls.add(node);
                     } else {
                         addUnique(unsupportedCalls, "NLServices.PLATFORM." + method
@@ -310,7 +392,9 @@ final class NoExternalLibraryImportRule {
                 ensureImport(unit, rewrite, ast, SERVICES_TARGET);
             } else {
                 rewrite.set(call, MethodInvocation.EXPRESSION_PROPERTY, ast.newName("GeneratedNexusPlatform"), null);
-                addUnique(applied, NL_PLATFORM_CLIENT_MAPPING + " -> Forge FMLEnvironment.dist client-side check");
+                addUnique(applied, method.equals("isDatagen")
+                        ? NL_PLATFORM_DATAGEN_MAPPING + " -> false, matching the NeoForge platform implementation"
+                        : NL_PLATFORM_CLIENT_MAPPING + " -> Forge FMLEnvironment.dist client-side check");
                 ensureImport(unit, rewrite, ast, GENERATED_PLATFORM_TARGET);
             }
         }
@@ -344,6 +428,8 @@ final class NoExternalLibraryImportRule {
             case "registerBlock" -> args == 3 || args == 4;
             case "registerBlockNoItem", "registerItem", "registerEntityType" -> args == 3;
             case "registerBlockEntityType" -> args == 3;
+            case "registerForHolder" -> args == 4;
+            case "registerBuiltInDatapack", "registerBuiltInResourcepack" -> args == 6;
             case "createBlockEntity" -> args == 2;
             case "registerPoiType" -> args == 5;
             case "registerCriterionTriggerType" -> args == 3;

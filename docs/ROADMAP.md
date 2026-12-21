@@ -164,3 +164,7 @@ A profile is release-ready only when its documented feature coverage is backed b
 - [ ] Run client/server and project-specific parity checks before claiming runtime or gameplay completion
 
 The reference is a partial port. Passing its current build is not a complete-port acceptance result.
+
+- [ ] Verify local no-library optional compat manager, feature replacement, PTM and selected-item nametag hooks against runtime behavior
+- [ ] Verify `registerForHolder` and optional datapack integration on Forge 1.20.1
+- [ ] Complete source-wide `RecipeOutput` to `Consumer<FinishedRecipe>` migration with full compile coverage

@@ -109,7 +109,13 @@ jobs:
             "src/main/java/dev/oneof/generated/compat/nexuslib/ItemGroupAdditionType.java",
             "src/main/java/dev/oneof/generated/compat/nexuslib/NLRegistryHelper.java",
             "src/main/java/dev/oneof/generated/compat/nexuslib/publicBlocks/PublicDoorBlock.java",
-            "src/main/java/dev/oneof/generated/compat/nexuslib/publicBlocks/PublicStairBlock.java"
+            "src/main/java/dev/oneof/generated/compat/nexuslib/publicBlocks/PublicStairBlock.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/compat/CompatManager.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/compat/ModIntegration.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/compat/NLCompatAPI.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/features/NLFeatureReplacementRegistry.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/ptm/PTMEvents.java",
+            "src/main/java/dev/oneof/generated/compat/nexuslib/nametag/NLSelectedItemNametagRegistry.java"
           )
           if ($generatedNoLibraryFiles.Count -ne $requiredGeneratedNoLibraryFiles.Count) {
             throw "Expected $($requiredGeneratedNoLibraryFiles.Count) generated no-library support sources, found $($generatedNoLibraryFiles.Count)."
@@ -187,7 +193,13 @@ jobs:
             "NO_LIB_NEXUSLIB_REGISTRY_DEFERRED_API",
             "NO_LIB_NEXUSLIB_BLOCK_FAMILY",
             "NO_LIB_NEXUSLIB_ITEM_GROUP_ADDITION",
-            "NO_LIB_NEXUSLIB_CLIENT_HELPERS"
+            "NO_LIB_NEXUSLIB_CLIENT_HELPERS",
+            "NO_LIB_NEXUSLIB_COMPAT_MANAGER",
+            "NO_LIB_NEXUSLIB_FEATURE_REPLACEMENT",
+            "NO_LIB_NEXUSLIB_PTM_EVENTS",
+            "NO_LIB_NEXUSLIB_SELECTED_ITEM_NAMETAGS",
+            "NO_LIB_NEXUSLIB_PLATFORM_IS_DATAGEN",
+            "MC1211_FORGE1201_RECIPE_OUTPUT_CONSUMER"
           )
           foreach ($rule in $requiredRules) {
             if (!$report.Contains($rule)) { throw "Subterrous migration did not apply expected rule: $rule" }

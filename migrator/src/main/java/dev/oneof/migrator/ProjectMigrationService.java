@@ -379,12 +379,13 @@ public final class ProjectMigrationService {
                 );
             }
 
-            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_PLATFORM_IS_CLIENT_SIDE")) {
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_PLATFORM_IS_CLIENT_SIDE")
+                    || hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_PLATFORM_IS_DATAGEN")) {
                 writeGeneratedSupportFile(
                         staging,
                         "src/main/java/dev/oneof/generated/compat/nexuslib/GeneratedNexusPlatform.java",
                         readSupportSource("/compat/nexuslib/GeneratedNexusPlatform.java"),
-                        "NO_LIB_NEXUSLIB_PLATFORM_IS_CLIENT_SIDE",
+                        "NO_LIB_NEXUSLIB_PLATFORM_SUPPORT",
                         transformations
                 );
             }
@@ -465,6 +466,66 @@ public final class ProjectMigrationService {
                         "src/main/java/dev/oneof/generated/compat/nexuslib/publicBlocks/PublicStairBlock.java",
                         readSupportSource("/compat/nexuslib/publicBlocks/PublicStairBlock.java"),
                         "NO_LIB_NEXUSLIB_TYPE_PUBLICSTAIRBLOCK",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_COMPAT_MANAGER")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/compat/CompatManager.java",
+                        readSupportSource("/compat/nexuslib/compat/CompatManager.java"),
+                        "NO_LIB_NEXUSLIB_COMPAT_MANAGER",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_COMPAT_MANAGER")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/compat/ModIntegration.java",
+                        readSupportSource("/compat/nexuslib/compat/ModIntegration.java"),
+                        "NO_LIB_NEXUSLIB_COMPAT_MANAGER",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_COMPAT_MANAGER")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/compat/NLCompatAPI.java",
+                        readSupportSource("/compat/nexuslib/compat/NLCompatAPI.java"),
+                        "NO_LIB_NEXUSLIB_COMPAT_MANAGER",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_FEATURE_REPLACEMENT")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/features/NLFeatureReplacementRegistry.java",
+                        readSupportSource("/compat/nexuslib/features/NLFeatureReplacementRegistry.java"),
+                        "NO_LIB_NEXUSLIB_FEATURE_REPLACEMENT",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_PTM_EVENTS")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/ptm/PTMEvents.java",
+                        readSupportSource("/compat/nexuslib/ptm/PTMEvents.java"),
+                        "NO_LIB_NEXUSLIB_PTM_EVENTS",
+                        transformations
+                );
+            }
+
+            if (hasAppliedMapping(transformations, "NO_LIB_NEXUSLIB_SELECTED_ITEM_NAMETAGS")) {
+                writeGeneratedSupportFile(
+                        staging,
+                        "src/main/java/dev/oneof/generated/compat/nexuslib/nametag/NLSelectedItemNametagRegistry.java",
+                        readSupportSource("/compat/nexuslib/nametag/NLSelectedItemNametagRegistry.java"),
+                        "NO_LIB_NEXUSLIB_SELECTED_ITEM_NAMETAGS",
                         transformations
                 );
             }

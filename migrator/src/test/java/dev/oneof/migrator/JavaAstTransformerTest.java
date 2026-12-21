@@ -3666,6 +3666,77 @@ class JavaAstTransformerTest {
         assertTrue(result.parseErrors().isEmpty());
     }
 
+
+    @Test
+    void adaptsNexusCompatLifecycleAndPlatformRegistryServices() {
+        String source = """
+                package example;
+                import net.hecco.nexuslib.lib.compat.CompatManager;
+                import net.hecco.nexuslib.lib.compat.ModIntegration;
+                import net.hecco.nexuslib.lib.compat.NLCompatAPI;
+                import net.hecco.nexuslib.lib.featureReplacementRegistry.NLFeatureReplacementRegistry;
+                import net.hecco.nexuslib.lib.paletteTemplateMatrixSpriteSource.PTMEvents;
+                import net.hecco.nexuslib.lib.selectedItemNametagRegistry.NLSelectedItemNametagRegistry;
+                import net.hecco.nexuslib.platform.NLServices;
+                import net.minecraft.core.registries.BuiltInRegistries;
+                import net.minecraft.resources.ResourceLocation;
+                import java.util.function.BooleanSupplier;
+                final class Example {
+                    static final CompatManager MANAGER = NLCompatAPI.createCompatManager("example");
+                    static void setup() {
+                        if (NLServices.PLATFORM.isDatagen()) {
+                            NLServices.REGISTRY.registerForHolder(
+                                    "example", "effect", BuiltInRegistries.MOB_EFFECT, () -> null);
+                        }
+                        NLFeatureReplacementRegistry.registerConfiguredFeatureReplacement(
+                                ResourceLocation.withDefaultNamespace("a"), () -> true,
+                                ResourceLocation.withDefaultNamespace("b"));
+                        PTMEvents.registerTemplateDiscoveryCondition((a, b, c, json) -> true);
+                        NLSelectedItemNametagRegistry.getValues();
+                    }
+                    static void add(ModIntegration integration) {
+                        MANAGER.addIntegration(integration);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, noExternalLibrariesProfile());
+
+        assertFalse(result.source().contains("net.hecco.nexuslib"), result.source());
+        assertTrue(result.source().contains("GeneratedNexusPlatform.isDatagen()"), result.source());
+        assertTrue(result.source().contains("GeneratedNexusRegistry.registerForHolder("), result.source());
+        assertTrue(result.appliedMappings().stream().anyMatch(x -> x.contains("NO_LIB_NEXUSLIB_COMPAT_MANAGER")));
+        assertTrue(result.appliedMappings().stream().anyMatch(x -> x.contains("NO_LIB_NEXUSLIB_FEATURE_REPLACEMENT")));
+        assertTrue(result.appliedMappings().stream().anyMatch(x -> x.contains("NO_LIB_NEXUSLIB_PTM_EVENTS")));
+        assertTrue(result.appliedMappings().stream().anyMatch(x -> x.contains("NO_LIB_NEXUSLIB_SELECTED_ITEM_NAMETAGS")));
+        assertTrue(result.appliedMappings().stream().anyMatch(x -> x.contains("NO_LIB_NEXUSLIB_PLATFORM_IS_DATAGEN")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void mapsRecipeOutputToForge1201ConsumerSignature() {
+        String source = """
+                package example;
+                import net.minecraft.data.recipes.RecipeOutput;
+                final class Example {
+                    void generate(RecipeOutput output) {
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, noExternalLibrariesProfile());
+
+        assertTrue(result.source().contains("Consumer<FinishedRecipe>"), result.source());
+        assertTrue(result.source().contains("import java.util.function.Consumer;"), result.source());
+        assertTrue(result.source().contains("import net.minecraft.data.recipes.FinishedRecipe;"), result.source());
+        assertFalse(result.source().contains("RecipeOutput"), result.source());
+        assertTrue(result.appliedMappings().stream().anyMatch(x ->
+                x.contains("MC1211_FORGE1201_RECIPE_OUTPUT_CONSUMER")));
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
     private static MigrationProfile noExternalLibrariesProfile() {
         MigrationProfile base = java21To17Profile();
         ForgeBuildProfile build = new ForgeBuildProfile(

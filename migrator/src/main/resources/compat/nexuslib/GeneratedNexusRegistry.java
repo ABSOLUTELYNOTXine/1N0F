@@ -7,6 +7,7 @@ import net.minecraft.commands.synchronization.ArgumentTypeInfo;
 import net.minecraft.commands.synchronization.ArgumentTypeInfos;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.world.entity.EntityType;
@@ -14,6 +15,13 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.village.poi.PoiType;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.PathPackResources;
+import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.server.packs.repository.PackSource;
+import net.minecraftforge.event.AddPackFindersEvent;
+import net.minecraftforge.fml.ModList;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.crafting.Recipe;
@@ -61,6 +69,13 @@ public final class GeneratedNexusRegistry {
 
     public static <T> Supplier<T> register(String modId, String id, Registry<T> registry, Supplier<T> supplier) {
         return vanilla(registry, modId).register(id, supplier);
+    }
+
+    public static <T> Holder<T> registerForHolder(
+            String modId, String id, Registry<T> registry, Supplier<T> value) {
+        RegistryObject<T> registered = vanilla(registry, modId).register(id, value);
+        return registered.getHolder().orElseThrow(() ->
+                new IllegalStateException("Forge did not create a holder for " + modId + ":" + id));
     }
 
     public static <T extends Block> Supplier<T> registerBlock(String modId, String id, Supplier<T> block) {
@@ -151,6 +166,28 @@ public final class GeneratedNexusRegistry {
     public static <P extends StructureProcessor> Supplier<StructureProcessorType<P>> registerStructureProcessor(
             String modId, String id, Supplier<MapCodec<P>> codec) {
         return vanilla(BuiltInRegistries.STRUCTURE_PROCESSOR, modId).register(id, () -> codec::get);
+    }
+
+    public static void registerBuiltInDatapack(
+            String modId, String packId, String displayName, boolean required, boolean enabledByDefault) {
+        FMLJavaModLoadingContext.get().getModEventBus().addListener((AddPackFindersEvent event) -> {
+            if (event.getPackType() != PackType.SERVER_DATA) return;
+            var modFile = ModList.getModFileById(modId);
+            if (modFile == null) return;
+            var root = modFile.getFile().findResource("resourcepacks/" + packId);
+            var supplier = new PathPackResources.PathResourcesSupplier(root, false);
+            var pack = Pack.readMetaAndCreate(
+                    modId + ":" + packId,
+                    Component.literal(displayName),
+                    required,
+                    supplier,
+                    PackType.SERVER_DATA,
+                    Pack.Position.TOP,
+                    PackSource.BUILT_IN);
+            if (pack != null) {
+                event.addRepositorySource(source -> source.accept(pack));
+            }
+        });
     }
 
     public static void registerDefaultAttributes(

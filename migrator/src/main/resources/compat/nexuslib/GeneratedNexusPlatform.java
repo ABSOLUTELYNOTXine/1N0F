@@ -19,4 +19,8 @@ public final class GeneratedNexusPlatform {
     public static boolean isClientSide() {
         return FMLEnvironment.dist == Dist.CLIENT;
     }
+
+    public static boolean isDatagen() {
+        return false;
+    }
 }
