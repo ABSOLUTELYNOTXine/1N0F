@@ -85,8 +85,8 @@ final class BillowingPotionItemForgeRule {
 
         VariableDeclarationStatement componentLocal = findPotionContentsLocal(tooltip);
         MethodInvocation tooltipCall = findMethodCall(tooltip, "addPotionTooltip");
-        MethodInvocation potionCall = findPotionAccessor(name);
-        if (componentLocal == null || tooltipCall == null || potionCall == null) {
+        MethodInvocation potionNameCall = findPotionNameCall(name);
+        if (componentLocal == null || tooltipCall == null || potionNameCall == null) {
             return blocked("the potion contents expressions do not match the verified 1.21.1 form");
         }
 
@@ -98,15 +98,20 @@ final class BillowingPotionItemForgeRule {
         targetTooltipCall.arguments().add(ast.newSimpleName(listName));
         targetTooltipCall.arguments().add(ast.newNumberLiteral("0.5F"));
 
-        MethodInvocation targetPotionCall = ast.newMethodInvocation();
-        targetPotionCall.setExpression(ast.newSimpleName("PotionUtils"));
-        targetPotionCall.setName(ast.newSimpleName("getPotion"));
-        targetPotionCall.arguments().add(ast.newSimpleName(
+        MethodInvocation targetPotionGetter = ast.newMethodInvocation();
+        targetPotionGetter.setExpression(ast.newSimpleName("PotionUtils"));
+        targetPotionGetter.setName(ast.newSimpleName("getPotion"));
+        targetPotionGetter.arguments().add(ast.newSimpleName(
                 ((SingleVariableDeclaration) name.parameters().getFirst()).getName().getIdentifier()));
+
+        MethodInvocation targetPotionNameCall = ast.newMethodInvocation();
+        targetPotionNameCall.setExpression(targetPotionGetter);
+        targetPotionNameCall.setName(ast.newSimpleName("getName"));
+        targetPotionNameCall.arguments().add(ast.newStringLiteral());
 
         rewrite.replace(tooltipCall, targetTooltipCall, null);
         rewrite.remove(componentLocal, null);
-        rewrite.replace(potionCall, targetPotionCall, null);
+        rewrite.replace(potionNameCall, targetPotionNameCall, null);
         rewrite.set(
                 contextParameter,
                 SingleVariableDeclaration.TYPE_PROPERTY,
@@ -117,6 +122,7 @@ final class BillowingPotionItemForgeRule {
         ensureImport(unit, rewrite, "net.minecraft.world.level.Level");
         removeImport(unit, rewrite, "net.minecraft.core.component.DataComponents");
         removeImport(unit, rewrite, "net.minecraft.world.item.alchemy.PotionContents");
+        removeImport(unit, rewrite, "net.minecraft.world.item.alchemy.Potion");
 
         return new Result(
                 List.of(ID + " at line " + unit.getLineNumber(tooltip.getStartPosition())
@@ -206,13 +212,14 @@ final class BillowingPotionItemForgeRule {
                 || !((SingleVariableDeclaration) method.parameters().getFirst()).getType().toString().equals("ItemStack")) {
             return "getName must be a concrete single-ItemStack method";
         }
-        MethodInvocation potionCall = findPotionAccessor(method);
-        if (potionCall == null || countMethodCalls(method, "potion") != 1) {
+        MethodInvocation potionNameCall = findPotionNameCall(method);
+        if (potionNameCall == null || findPotionAccessor(method) == null || countMethodCalls(method, "potion") != 1) {
             return "getName must contain exactly one PotionContents.potion() lookup";
         }
-        if (!potionCall.getExpression().toString().equals(
-                "(stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY))")) {
-            return "getName potion lookup is not the exact supported ItemStack component form";
+        if (potionNameCall.arguments().size() != 2
+                || !potionNameCall.arguments().get(1).toString().equals("\"\"")
+                || !potionNameCall.getExpression().toString().equals("Potion")) {
+            return "getName must call the verified Potion.getName(PotionContents.potion(), empty prefix) form";
         }
         return null;
     }
@@ -265,6 +272,25 @@ final class BillowingPotionItemForgeRule {
             @Override
             public boolean visit(VariableDeclarationStatement node) {
                 if (node.getType().toString().equals("PotionContents")) {
+                    matches.add(node);
+                }
+                return true;
+            }
+        });
+        return matches.size() == 1 ? matches.getFirst() : null;
+    }
+
+    private static MethodInvocation findPotionNameCall(MethodDeclaration method) {
+        List<MethodInvocation> matches = new ArrayList<>();
+        method.getBody().accept(new ASTVisitor() {
+            @Override
+            public boolean visit(MethodInvocation node) {
+                if (node.getName().getIdentifier().equals("getName")
+                        && node.getExpression() instanceof SimpleName receiver
+                        && receiver.getIdentifier().equals("Potion")
+                        && node.arguments().size() == 2
+                        && node.arguments().getFirst() instanceof MethodInvocation potion
+                        && potion.getName().getIdentifier().equals("potion")) {
                     matches.add(node);
                 }
                 return true;
