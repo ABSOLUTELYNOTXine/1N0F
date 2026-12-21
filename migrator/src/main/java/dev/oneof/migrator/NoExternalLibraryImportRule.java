@@ -6,6 +6,7 @@ import org.eclipse.jdt.core.dom.ImportDeclaration;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 final class NoExternalLibraryImportRule {
     private static final String NEXUS_LIBRARY_PREFIX = "net.hecco.nexuslib.";
@@ -17,6 +18,10 @@ final class NoExternalLibraryImportRule {
     }
 
     Result apply(CompilationUnit unit, MigrationProfile profile) {
+        return apply(unit, profile, Set.of());
+    }
+
+    Result apply(CompilationUnit unit, MigrationProfile profile, Set<String> resolvedImports) {
         if (profile.forgeBuild() == null || !profile.forgeBuild().noExternalLibraries()) {
             return new Result(List.of());
         }
@@ -24,7 +29,9 @@ final class NoExternalLibraryImportRule {
         for (Object value : unit.imports()) {
             ImportDeclaration declaration = (ImportDeclaration) value;
             String importedName = declaration.getName().getFullyQualifiedName();
-            if (importedName.startsWith(NEXUS_LIBRARY_PREFIX) && !unresolved.contains(importedName)) {
+            if (importedName.startsWith(NEXUS_LIBRARY_PREFIX)
+                    && !resolvedImports.contains(importedName)
+                    && !unresolved.contains(importedName)) {
                 unresolved.add(importedName);
             }
         }

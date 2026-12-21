@@ -296,9 +296,10 @@ public final class JavaAstTransformer {
         NexusUtilityForgeRule.Result nexusUtilityResult =
                 new NexusUtilityForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(nexusUtilityResult.appliedMappings());
+        nexusUtilityResult.unresolvedImports().forEach(value -> addUnique(unresolvedImports, value));
 
         NoExternalLibraryImportRule.Result noExternalLibraryResult =
-                new NoExternalLibraryImportRule().apply(unit, profile);
+                new NoExternalLibraryImportRule().apply(unit, profile, nexusUtilityResult.resolvedImports());
         for (String unresolvedImport : noExternalLibraryResult.unresolvedImports()) {
             if (!unresolvedImports.contains(unresolvedImport)) {
                 unresolvedImports.add(unresolvedImport);

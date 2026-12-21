@@ -12,6 +12,7 @@ import org.eclipse.jdt.core.dom.InfixExpression;
 import org.eclipse.jdt.core.dom.MethodInvocation;
 import org.eclipse.jdt.core.dom.Name;
 import org.eclipse.jdt.core.dom.PrefixExpression;
+import org.eclipse.jdt.core.dom.QualifiedName;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 import org.eclipse.jdt.core.dom.rewrite.ListRewrite;
@@ -29,19 +30,21 @@ final class NexusUtilityForgeRule {
     private static final String NL_PARTICLE_IMPORT = "net.hecco.nexuslib.lib.util.NLParticleRenderTypes";
     private static final String NL_SERVICES_IMPORT = "net.hecco.nexuslib.platform.NLServices";
 
-    record Result(List<String> appliedMappings) {
+    record Result(
+            List<String> appliedMappings,
+            Set<String> resolvedImports,
+            List<String> unresolvedImports
+    ) {
         Result {
             appliedMappings = List.copyOf(appliedMappings);
-        }
-
-        boolean requiresSTMathHelper() {
-            return appliedMappings.stream().anyMatch(value -> value.startsWith(ST_MATH_MAPPING_PREFIX));
+            resolvedImports = Set.copyOf(resolvedImports);
+            unresolvedImports = List.copyOf(unresolvedImports);
         }
     }
 
     Result apply(CompilationUnit unit, ASTRewrite rewrite, MigrationProfile profile) {
         if (!MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile)) {
-            return new Result(List.of());
+            return new Result(List.of(), Set.of(), List.of());
         }
 
         List<String> applied = new ArrayList<>();
@@ -114,7 +117,23 @@ final class NexusUtilityForgeRule {
             }
 
             @Override
-            public boolean visit(org.eclipse.jdt.core.dom.FieldAccess node) {
+            public boolean visit(QualifiedName node) {
+                if (!node.getName().getIdentifier().equals("PARTICLE_SHEET_CLOUD")
+                        || !node.getQualifier().getFullyQualifiedName().equals("NLParticleRenderTypes")) {
+                    return true;
+                }
+                Name replacement = ast.newName("ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT");
+                rewrite.replace(node, replacement, null);
+                handledNodes.add(node);
+                ensureImport(unit, rewrite, "net.minecraft.client.particle.ParticleRenderType");
+                addUnique(applied, PARTICLE_MAPPING_PREFIX + " at line "
+                        + unit.getLineNumber(node.getStartPosition())
+                        + ": mapped cloud particles to the verified translucent particle sheet render type");
+                return true;
+            }
+
+            @Override
+            public boolean visit(FieldAccess node) {
                 if (!node.getName().getIdentifier().equals("PARTICLE_SHEET_CLOUD")
                         || !isNamedReceiver(node.getExpression(), "NLParticleRenderTypes")) {
                     return true;
@@ -130,10 +149,15 @@ final class NexusUtilityForgeRule {
             }
         });
 
-        removeImportWhenUnused(unit, rewrite, NL_MATH_IMPORT, "NLMath", handledNodes);
-        removeImportWhenUnused(unit, rewrite, NL_PARTICLE_IMPORT, "NLParticleRenderTypes", handledNodes);
-        removeImportWhenUnused(unit, rewrite, NL_SERVICES_IMPORT, "NLServices", handledNodes);
-        return new Result(applied);
+        Set<String> resolvedImports = new HashSet<>();
+        List<String> unresolvedImports = new ArrayList<>();
+        collectImportResolution(unit, rewrite, NL_MATH_IMPORT, "NLMath", handledNodes,
+                resolvedImports, unresolvedImports);
+        collectImportResolution(unit, rewrite, NL_PARTICLE_IMPORT, "NLParticleRenderTypes", handledNodes,
+                resolvedImports, unresolvedImports);
+        collectImportResolution(unit, rewrite, NL_SERVICES_IMPORT, "NLServices", handledNodes,
+                resolvedImports, unresolvedImports);
+        return new Result(applied, resolvedImports, unresolvedImports);
     }
 
     private static Expression modLoadedExpression(AST ast, Expression modId) {
@@ -179,9 +203,7 @@ final class NexusUtilityForgeRule {
     }
 
     private static boolean isPlatformReceiver(Expression expression) {
-        return expression instanceof FieldAccess field
-                && field.getName().getIdentifier().equals("PLATFORM")
-                && isNamedReceiver(field.getExpression(), "NLServices");
+        return expression != null && expression.toString().equals("NLServices.PLATFORM");
     }
 
     private static boolean isNamedReceiver(Expression expression, String name) {
@@ -190,7 +212,35 @@ final class NexusUtilityForgeRule {
                 || expression != null && expression.toString().equals(name);
     }
 
-    private static void removeImportWhenUnused(
+    private static void collectImportResolution(
+            CompilationUnit unit,
+            ASTRewrite rewrite,
+            String importedName,
+            String simpleName,
+            Set<ASTNode> handledNodes,
+            Set<String> resolvedImports,
+            List<String> unresolvedImports
+    ) {
+        boolean imported = hasImport(unit, importedName);
+        if (!imported) {
+            return;
+        }
+        if (removeImportWhenUnused(unit, rewrite, importedName, simpleName, handledNodes)) {
+            resolvedImports.add(importedName);
+        } else {
+            addUnique(unresolvedImports, importedName);
+        }
+    }
+
+    private static boolean hasImport(CompilationUnit unit, String importedName) {
+        return unit.imports().stream()
+                .map(value -> (ImportDeclaration) value)
+                .anyMatch(declaration -> !declaration.isStatic()
+                        && !declaration.isOnDemand()
+                        && declaration.getName().getFullyQualifiedName().equals(importedName));
+    }
+
+    private static boolean removeImportWhenUnused(
             CompilationUnit unit,
             ASTRewrite rewrite,
             String importedName,
@@ -214,17 +264,20 @@ final class NexusUtilityForgeRule {
             }
         });
         if (usedOutsideHandledCalls[0]) {
-            return;
+            return false;
         }
         ListRewrite imports = rewrite.getListRewrite(unit, CompilationUnit.IMPORTS_PROPERTY);
+        boolean found = false;
         for (Object value : unit.imports()) {
             ImportDeclaration declaration = (ImportDeclaration) value;
             if (!declaration.isStatic()
                     && !declaration.isOnDemand()
                     && declaration.getName().getFullyQualifiedName().equals(importedName)) {
                 imports.remove(declaration, null);
+                found = true;
             }
         }
+        return found;
     }
 
     private static boolean insideImport(ASTNode node) {
