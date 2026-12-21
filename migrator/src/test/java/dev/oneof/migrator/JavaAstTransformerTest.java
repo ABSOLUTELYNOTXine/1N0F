@@ -3530,8 +3530,10 @@ class JavaAstTransformerTest {
                 .anyMatch(item -> item.contains("NLServices")
                         && item.contains("only partially supported")
                         && item.contains("isDatagen")));
-        assertTrue(result.unresolvedImports().stream()
-                .anyMatch(item -> item.contains("NLServices.REGISTRY.registerItem")));
+        assertTrue(result.source().contains(
+                "GeneratedNexusRegistry.registerItem(\"subterrous\", \"example\""), result.source());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("NO_LIB_NEXUSLIB_REGISTRY_DEFERRED_API")));
         assertTrue(result.parseErrors().isEmpty());
     }
 
