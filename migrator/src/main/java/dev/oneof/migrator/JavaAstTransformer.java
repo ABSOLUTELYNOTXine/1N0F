@@ -293,6 +293,10 @@ public final class JavaAstTransformer {
             }
         });
 
+        NexusUtilityForgeRule.Result nexusUtilityResult =
+                new NexusUtilityForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(nexusUtilityResult.appliedMappings());
+
         NoExternalLibraryImportRule.Result noExternalLibraryResult =
                 new NoExternalLibraryImportRule().apply(unit, profile);
         for (String unresolvedImport : noExternalLibraryResult.unresolvedImports()) {

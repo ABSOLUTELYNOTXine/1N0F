@@ -319,21 +319,33 @@ public final class ProjectMigrationService {
             } else {
                 copyProject(sourceRoot, staging);
             }
-            boolean generatedDataComponentHelper = transformJavaFilesInParallel(
+            Set<String> generatedSupportPaths = transformJavaFilesInParallel(
                     sourceRoot, staging, selection, profile, dataComponentAnalysis, adaptivePlan, transformations);
 
-            if (generatedDataComponentHelper) {
-                Path helperPath = staging.resolve(DataComponentNbtSupport.OUTPUT_PATH);
+            for (String generatedSupportPath : generatedSupportPaths) {
+                String supportSource;
+                String mapping;
+                if (generatedSupportPath.equals(DataComponentNbtSupport.OUTPUT_PATH)) {
+                    supportSource = DataComponentNbtSupport.source();
+                    mapping = "MC1211_FORGE1201_CUSTOM_DATA_COMPONENT_NBT_HELPER";
+                } else if (generatedSupportPath.equals(NexusUtilityForgeSupport.ST_MATH_OUTPUT_PATH)) {
+                    supportSource = NexusUtilityForgeSupport.stMathSource();
+                    mapping = NexusUtilityForgeSupport.ST_MATH_MAPPING;
+                } else {
+                    throw new IOException("No support source provider exists for generated path: " + generatedSupportPath);
+                }
+
+                Path helperPath = staging.resolve(generatedSupportPath);
                 if (Files.exists(helperPath)) {
-                    throw new IOException("Generated custom Data Component helper would overwrite an existing source file: "
-                            + DataComponentNbtSupport.OUTPUT_PATH);
+                    throw new IOException("Generated support source would overwrite an existing project file: "
+                            + generatedSupportPath);
                 }
                 Files.createDirectories(helperPath.getParent());
-                Files.writeString(helperPath, DataComponentNbtSupport.source(), StandardCharsets.UTF_8);
+                Files.writeString(helperPath, supportSource, StandardCharsets.UTF_8);
                 transformations.add(new TransformationRecord(
-                        DataComponentNbtSupport.OUTPUT_PATH,
+                        generatedSupportPath,
                         1,
-                        List.of("MC1211_FORGE1201_CUSTOM_DATA_COMPONENT_NBT_HELPER"),
+                        List.of(mapping),
                         "",
                         sha256(helperPath)
                 ));
@@ -377,7 +389,7 @@ public final class ProjectMigrationService {
         List<ProjectLayoutSelector.SelectedFile> javaFiles = selection.files().stream()
                 .filter(selected -> selected.sourceFile().kind() == FileKind.JAVA && selected.transformJava())
                 .toList();
-        if (javaFiles.isEmpty()) return false;
+        if (javaFiles.isEmpty()) return Set.of();
 
         int workers = Math.max(1, Math.min(adaptivePlan.workers(), javaFiles.size()));
         java.util.concurrent.atomic.AtomicInteger threadNumber = new java.util.concurrent.atomic.AtomicInteger();
@@ -396,7 +408,7 @@ public final class ProjectMigrationService {
                         sourceRoot, staging, selected, profile, dataComponentAnalysis)));
             }
             executor.shutdown();
-            boolean generatedHelper = false;
+            Set<String> generatedSupportPaths = new java.util.LinkedHashSet<>();
             for (java.util.concurrent.Future<TransformationOutcome> future : futures) {
                 TransformationOutcome outcome;
                 try {
@@ -411,9 +423,9 @@ public final class ProjectMigrationService {
                     throw new IOException("Parallel Java transformation failed.", cause);
                 }
                 if (outcome.transformation() != null) transformations.add(outcome.transformation());
-                generatedHelper |= outcome.generatedDataComponentHelper();
+                generatedSupportPaths.addAll(outcome.generatedSupportPaths());
             }
-            return generatedHelper;
+            return Set.copyOf(generatedSupportPaths);
         } finally {
             executor.shutdownNow();
         }
@@ -435,7 +447,7 @@ public final class ProjectMigrationService {
         if (!result.parseErrors().isEmpty()) {
             throw new IOException("Java AST changed between planning and transformation: " + file.relativePath());
         }
-        if (result.appliedMappings().isEmpty()) return new TransformationOutcome(null, false);
+        if (result.appliedMappings().isEmpty()) return new TransformationOutcome(null, Set.of());
         Files.writeString(stagedFile, result.source(), StandardCharsets.UTF_8);
         TransformationRecord record = new TransformationRecord(
                 file.relativePath(),
@@ -444,12 +456,19 @@ public final class ProjectMigrationService {
                 file.sha256(),
                 sha256(stagedFile)
         );
-        boolean generatedHelper = result.appliedMappings().stream()
-                .anyMatch(mapping -> mapping.startsWith(DataComponentNbtSupport.MAPPING_PREFIX));
-        return new TransformationOutcome(record, generatedHelper);
+        Set<String> generatedSupportPaths = new java.util.LinkedHashSet<>();
+        if (result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.startsWith(DataComponentNbtSupport.MAPPING_PREFIX))) {
+            generatedSupportPaths.add(DataComponentNbtSupport.OUTPUT_PATH);
+        }
+        if (result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.startsWith(NexusUtilityForgeRule.ST_MATH_MAPPING_PREFIX))) {
+            generatedSupportPaths.add(NexusUtilityForgeSupport.ST_MATH_OUTPUT_PATH);
+        }
+        return new TransformationOutcome(record, Set.copyOf(generatedSupportPaths));
     }
 
-    private record TransformationOutcome(TransformationRecord transformation, boolean generatedDataComponentHelper) {
+    private record TransformationOutcome(TransformationRecord transformation, Set<String> generatedSupportPaths) {
     }
 
     private static void validatePaths(Path source, Path output) throws IOException {

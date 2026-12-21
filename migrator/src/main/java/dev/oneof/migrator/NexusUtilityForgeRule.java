@@ -1,0 +1,256 @@
+package dev.oneof.migrator;
+
+import dev.oneof.core.model.MigrationProfile;
+import org.eclipse.jdt.core.dom.AST;
+import org.eclipse.jdt.core.dom.ASTNode;
+import org.eclipse.jdt.core.dom.ASTVisitor;
+import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.Expression;
+import org.eclipse.jdt.core.dom.FieldAccess;
+import org.eclipse.jdt.core.dom.ImportDeclaration;
+import org.eclipse.jdt.core.dom.InfixExpression;
+import org.eclipse.jdt.core.dom.MethodInvocation;
+import org.eclipse.jdt.core.dom.PrefixExpression;
+import org.eclipse.jdt.core.dom.SimpleName;
+import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
+import org.eclipse.jdt.core.dom.rewrite.ListRewrite;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+final class NexusUtilityForgeRule {
+    static final String ST_MATH_MAPPING_PREFIX = "MC1211_FORGE1201_NEXUSLIB_MATH_BERP";
+    private static final String PARTICLE_MAPPING_PREFIX = "MC1211_FORGE1201_NEXUSLIB_CLOUD_PARTICLE_RENDER_TYPE";
+    private static final String PLATFORM_MAPPING_PREFIX = "MC1211_FORGE1201_NLSERVICES_PLATFORM";
+    private static final String NL_MATH_IMPORT = "net.hecco.nexuslib.lib.util.NLMath";
+    private static final String NL_PARTICLE_IMPORT = "net.hecco.nexuslib.lib.util.NLParticleRenderTypes";
+    private static final String NL_SERVICES_IMPORT = "net.hecco.nexuslib.platform.NLServices";
+
+    record Result(List<String> appliedMappings) {
+        Result {
+            appliedMappings = List.copyOf(appliedMappings);
+        }
+
+        boolean requiresSTMathHelper() {
+            return appliedMappings.stream().anyMatch(value -> value.startsWith(ST_MATH_MAPPING_PREFIX));
+        }
+    }
+
+    Result apply(CompilationUnit unit, ASTRewrite rewrite, MigrationProfile profile) {
+        if (!MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile)) {
+            return new Result(List.of());
+        }
+
+        List<String> applied = new ArrayList<>();
+        Set<ASTNode> handledNodes = new HashSet<>();
+        AST ast = unit.getAST();
+
+        unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(MethodInvocation node) {
+                if (isNamedReceiver(node.getExpression(), "NLMath")
+                        && node.getName().getIdentifier().equals("berp")
+                        && node.arguments().size() == 4) {
+                    MethodInvocation replacement = ast.newMethodInvocation();
+                    replacement.setExpression(ast.newSimpleName("STMath"));
+                    replacement.setName(ast.newSimpleName("berp"));
+                    for (Object argument : node.arguments()) {
+                        replacement.arguments().add(ASTNode.copySubtree(ast, (ASTNode) argument));
+                    }
+                    rewrite.replace(node, replacement, null);
+                    handledNodes.add(node);
+                    ensureImport(unit, rewrite, "net.hecco.subterrous.util.STMath");
+                    addUnique(applied, ST_MATH_MAPPING_PREFIX + " at line "
+                            + unit.getLineNumber(node.getStartPosition())
+                            + ": mapped the verified easing helper to the generated Forge support implementation");
+                    return true;
+                }
+
+                if (!isPlatformReceiver(node.getExpression())) {
+                    return true;
+                }
+
+                String method = node.getName().getIdentifier();
+                List<?> arguments = node.arguments();
+                Expression replacement = switch (method) {
+                    case "isModLoaded" -> arguments.size() == 1
+                            ? modLoadedExpression(ast, (Expression) arguments.get(0))
+                            : null;
+                    case "isDevelopmentEnvironment" -> arguments.isEmpty()
+                            ? developmentEnvironmentExpression(ast)
+                            : null;
+                    case "isClientSide" -> arguments.isEmpty()
+                            ? clientSideExpression(ast)
+                            : null;
+                    case "isDatagen" -> arguments.isEmpty()
+                            ? datagenExpression(ast)
+                            : null;
+                    default -> null;
+                };
+                if (replacement == null) {
+                    return true;
+                }
+
+                rewrite.replace(node, replacement, null);
+                handledNodes.add(node);
+                switch (method) {
+                    case "isModLoaded" -> ensureImport(unit, rewrite, "net.minecraftforge.fml.ModList");
+                    case "isDevelopmentEnvironment" -> ensureImport(unit, rewrite,
+                            "net.minecraftforge.fml.loading.FMLEnvironment");
+                    case "isClientSide" -> {
+                        ensureImport(unit, rewrite, "net.minecraftforge.fml.loading.FMLEnvironment");
+                        ensureImport(unit, rewrite, "net.minecraftforge.api.distmarker.Dist");
+                    }
+                    case "isDatagen" -> ensureImport(unit, rewrite, "net.minecraftforge.data.loading.DatagenModLoader");
+                    default -> {
+                    }
+                }
+                addUnique(applied, PLATFORM_MAPPING_PREFIX + "_" + method + " at line "
+                        + unit.getLineNumber(node.getStartPosition()));
+                return true;
+            }
+
+            @Override
+            public boolean visit(org.eclipse.jdt.core.dom.FieldAccess node) {
+                if (!node.getName().getIdentifier().equals("PARTICLE_SHEET_CLOUD")
+                        || !isNamedReceiver(node.getExpression(), "NLParticleRenderTypes")) {
+                    return true;
+                }
+                Name replacement = ast.newName("ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT");
+                rewrite.replace(node, replacement, null);
+                handledNodes.add(node);
+                ensureImport(unit, rewrite, "net.minecraft.client.particle.ParticleRenderType");
+                addUnique(applied, PARTICLE_MAPPING_PREFIX + " at line "
+                        + unit.getLineNumber(node.getStartPosition())
+                        + ": mapped cloud particles to the verified translucent particle sheet render type");
+                return true;
+            }
+        });
+
+        removeImportWhenUnused(unit, rewrite, NL_MATH_IMPORT, "NLMath", handledNodes);
+        removeImportWhenUnused(unit, rewrite, NL_PARTICLE_IMPORT, "NLParticleRenderTypes", handledNodes);
+        removeImportWhenUnused(unit, rewrite, NL_SERVICES_IMPORT, "NLServices", handledNodes);
+        return new Result(applied);
+    }
+
+    private static Expression modLoadedExpression(AST ast, Expression modId) {
+        MethodInvocation get = ast.newMethodInvocation();
+        get.setExpression(ast.newSimpleName("ModList"));
+        get.setName(ast.newSimpleName("get"));
+
+        MethodInvocation isLoaded = ast.newMethodInvocation();
+        isLoaded.setExpression(get);
+        isLoaded.setName(ast.newSimpleName("isLoaded"));
+        isLoaded.arguments().add(ASTNode.copySubtree(ast, modId));
+        return isLoaded;
+    }
+
+    private static Expression developmentEnvironmentExpression(AST ast) {
+        FieldAccess production = ast.newFieldAccess();
+        production.setExpression(ast.newSimpleName("FMLEnvironment"));
+        production.setName(ast.newSimpleName("production"));
+
+        PrefixExpression notProduction = ast.newPrefixExpression();
+        notProduction.setOperator(PrefixExpression.Operator.NOT);
+        notProduction.setOperand(production);
+        return notProduction;
+    }
+
+    private static Expression clientSideExpression(AST ast) {
+        FieldAccess currentDist = ast.newFieldAccess();
+        currentDist.setExpression(ast.newSimpleName("FMLEnvironment"));
+        currentDist.setName(ast.newSimpleName("dist"));
+
+        InfixExpression isClient = ast.newInfixExpression();
+        isClient.setLeftOperand(currentDist);
+        isClient.setOperator(InfixExpression.Operator.EQUALS);
+        isClient.setRightOperand(ast.newName("Dist.CLIENT"));
+        return isClient;
+    }
+
+    private static Expression datagenExpression(AST ast) {
+        MethodInvocation datagen = ast.newMethodInvocation();
+        datagen.setExpression(ast.newSimpleName("DatagenModLoader"));
+        datagen.setName(ast.newSimpleName("isRunningDataGen"));
+        return datagen;
+    }
+
+    private static boolean isPlatformReceiver(Expression expression) {
+        return expression instanceof FieldAccess field
+                && field.getName().getIdentifier().equals("PLATFORM")
+                && isNamedReceiver(field.getExpression(), "NLServices");
+    }
+
+    private static boolean isNamedReceiver(Expression expression, String name) {
+        return expression instanceof SimpleName simpleName
+                && simpleName.getIdentifier().equals(name)
+                || expression != null && expression.toString().equals(name);
+    }
+
+    private static void removeImportWhenUnused(
+            CompilationUnit unit,
+            ASTRewrite rewrite,
+            String importedName,
+            String simpleName,
+            Set<ASTNode> handledNodes
+    ) {
+        boolean[] usedOutsideHandledCalls = {false};
+        unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(SimpleName node) {
+                if (!node.getIdentifier().equals(simpleName) || insideImport(node)) {
+                    return true;
+                }
+                for (ASTNode current = node; current != null; current = current.getParent()) {
+                    if (handledNodes.contains(current)) {
+                        return true;
+                    }
+                }
+                usedOutsideHandledCalls[0] = true;
+                return false;
+            }
+        });
+        if (usedOutsideHandledCalls[0]) {
+            return;
+        }
+        ListRewrite imports = rewrite.getListRewrite(unit, CompilationUnit.IMPORTS_PROPERTY);
+        for (Object value : unit.imports()) {
+            ImportDeclaration declaration = (ImportDeclaration) value;
+            if (!declaration.isStatic()
+                    && !declaration.isOnDemand()
+                    && declaration.getName().getFullyQualifiedName().equals(importedName)) {
+                imports.remove(declaration, null);
+            }
+        }
+    }
+
+    private static boolean insideImport(ASTNode node) {
+        for (ASTNode current = node; current != null; current = current.getParent()) {
+            if (current instanceof ImportDeclaration) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void ensureImport(CompilationUnit unit, ASTRewrite rewrite, String name) {
+        for (Object value : unit.imports()) {
+            ImportDeclaration declaration = (ImportDeclaration) value;
+            if (!declaration.isStatic() && !declaration.isOnDemand()
+                    && declaration.getName().getFullyQualifiedName().equals(name)) {
+                return;
+            }
+        }
+        ImportDeclaration declaration = unit.getAST().newImportDeclaration();
+        declaration.setName(unit.getAST().newName(name));
+        rewrite.getListRewrite(unit, CompilationUnit.IMPORTS_PROPERTY).insertLast(declaration, null);
+    }
+
+    private static void addUnique(List<String> values, String value) {
+        if (!values.contains(value)) {
+            values.add(value);
+        }
+    }
+}
