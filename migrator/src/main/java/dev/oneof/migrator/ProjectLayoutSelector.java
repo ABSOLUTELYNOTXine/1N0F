@@ -102,7 +102,7 @@ public final class ProjectLayoutSelector {
                 continue;
             }
 
-            Destination destination = destinationFor(file, module, layout, findings);
+            Destination destination = destinationFor(file, module, layout, findings, snapshot.root());
             if (destination == null) {
                 findings.add(finding(
                         MigrationFinding.Severity.BLOCKER,
@@ -184,7 +184,8 @@ public final class ProjectLayoutSelector {
             ProjectFile file,
             ModuleModel module,
             ProjectLayoutProfile layout,
-            List<MigrationFinding> findings
+            List<MigrationFinding> findings,
+            Path sourceRoot
     ) {
         String moduleRelative = relativeToModule(file.relativePath(), module.relativeRoot());
         if (moduleRelative == null || moduleRelative.isBlank()) {
@@ -224,6 +225,17 @@ public final class ProjectLayoutSelector {
                     return manualInput(module, moduleRelative);
                 }
                 if (isManualResourcePath(relative, layout.manualResourcePaths())) {
+                    if (file.kind() == FileKind.JSON) {
+                        DataPackTagResourceRule.Result tagResult = DataPackTagResourceRule.inspect(
+                                relative, sourceRoot.resolve(file.relativePath()).normalize());
+                        if (tagResult.supported()) {
+                            return new Destination(join(layout.resourceDestination(), tagResult.targetRelativePath()), false);
+                        }
+                        if (tagResult.recognized()) {
+                            return preserveManualResource(
+                                    module, moduleRelative, relative, tagResult.reason(), findings);
+                        }
+                    }
                     return preserveManualResource(module, moduleRelative, relative, findings);
                 }
                 return new Destination(join(layout.resourceDestination(), relative), false);
@@ -267,6 +279,17 @@ public final class ProjectLayoutSelector {
             if (moduleRelative.startsWith(prefix)) {
                 String relative = moduleRelative.substring(prefix.length());
                 if (isManualResourcePath(relative, layout.manualResourcePaths())) {
+                    if (file.kind() == FileKind.JSON) {
+                        DataPackTagResourceRule.Result tagResult = DataPackTagResourceRule.inspect(
+                                relative, sourceRoot.resolve(file.relativePath()).normalize());
+                        if (tagResult.supported()) {
+                            return new Destination(join(layout.resourceDestination(), tagResult.targetRelativePath()), false);
+                        }
+                        if (tagResult.recognized()) {
+                            return preserveManualResource(
+                                    module, moduleRelative, relative, tagResult.reason(), findings);
+                        }
+                    }
                     return preserveManualResource(module, moduleRelative, relative, findings);
                 }
                 return new Destination(join(layout.resourceDestination(), relative), false);
@@ -307,10 +330,24 @@ public final class ProjectLayoutSelector {
             String resourceRelative,
             List<MigrationFinding> findings
     ) {
+        return preserveManualResource(
+                module, moduleRelative, resourceRelative,
+                "This resource is preserved in manual inputs because the target resource schema or loader integration has not been validated.",
+                findings
+        );
+    }
+
+    private static Destination preserveManualResource(
+            ModuleModel module,
+            String moduleRelative,
+            String resourceRelative,
+            String reason,
+            List<MigrationFinding> findings
+    ) {
         findings.add(finding(
                 MigrationFinding.Severity.BLOCKER,
                 "RESOURCE_SCHEMA_MIGRATION_REQUIRED",
-                "This resource is preserved in manual inputs because the target resource schema or loader integration has not been validated.",
+                reason,
                 moduleRelative,
                 resourceRelative
         ));
