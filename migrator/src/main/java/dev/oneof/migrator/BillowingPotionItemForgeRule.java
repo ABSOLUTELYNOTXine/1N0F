@@ -107,7 +107,9 @@ final class BillowingPotionItemForgeRule {
         MethodInvocation targetPotionNameCall = ast.newMethodInvocation();
         targetPotionNameCall.setExpression(targetPotionGetter);
         targetPotionNameCall.setName(ast.newSimpleName("getName"));
-        targetPotionNameCall.arguments().add(ast.newStringLiteral());
+        org.eclipse.jdt.core.dom.StringLiteral emptyPrefix = ast.newStringLiteral();
+        emptyPrefix.setLiteralValue("");
+        targetPotionNameCall.arguments().add(emptyPrefix);
 
         rewrite.replace(tooltipCall, targetTooltipCall, null);
         rewrite.remove(componentLocal, null);
@@ -174,8 +176,8 @@ final class BillowingPotionItemForgeRule {
         VariableDeclarationFragment fragment = (VariableDeclarationFragment) local.fragments().getFirst();
         if (!fragment.getName().getIdentifier().equals("potioncontents")
                 || !local.getType().toString().equals("PotionContents")
-                || !fragment.getInitializer().toString().equals(
-                        stackName + ".getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY)")) {
+                || !(fragment.getInitializer() instanceof MethodInvocation componentLookup)
+                || !isPotionComponentLookup(componentLookup, stackName)) {
             return "the PotionContents local initializer is not the exact supported ItemStack component lookup";
         }
         int[] contextUses = {0};
@@ -213,7 +215,12 @@ final class BillowingPotionItemForgeRule {
             return "getName must be a concrete single-ItemStack method";
         }
         MethodInvocation potionNameCall = findPotionNameCall(method);
-        if (potionNameCall == null || findPotionAccessor(method) == null || countMethodCalls(method, "potion") != 1) {
+        MethodInvocation potionAccessor = findPotionAccessor(method);
+        String stackName = ((SingleVariableDeclaration) method.parameters().getFirst()).getName().getIdentifier();
+        if (potionNameCall == null || potionAccessor == null || countMethodCalls(method, "potion") != 1
+                || !(potionAccessor.getExpression() instanceof ParenthesizedExpression parenthesized)
+                || !(parenthesized.getExpression() instanceof MethodInvocation componentLookup)
+                || !isPotionComponentLookup(componentLookup, stackName)) {
             return "getName must contain exactly one PotionContents.potion() lookup";
         }
         if (potionNameCall.arguments().size() != 2
@@ -278,6 +285,15 @@ final class BillowingPotionItemForgeRule {
             }
         });
         return matches.size() == 1 ? matches.getFirst() : null;
+    }
+
+    private static boolean isPotionComponentLookup(MethodInvocation invocation, String stackName) {
+        return invocation.getName().getIdentifier().equals("getOrDefault")
+                && invocation.getExpression() instanceof SimpleName receiver
+                && receiver.getIdentifier().equals(stackName)
+                && invocation.arguments().size() == 2
+                && invocation.arguments().get(0).toString().equals("DataComponents.POTION_CONTENTS")
+                && invocation.arguments().get(1).toString().equals("PotionContents.EMPTY");
     }
 
     private static MethodInvocation findPotionNameCall(MethodDeclaration method) {
