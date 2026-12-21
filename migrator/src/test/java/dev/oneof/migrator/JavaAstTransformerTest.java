@@ -2694,10 +2694,9 @@ class JavaAstTransformerTest {
                         && api.contains("component=DataComponents.ENCHANTMENTS")
                         && api.contains("defaultValue=null")));
         assertTrue(result.unresolvedApis().stream()
-                .anyMatch(api -> api.contains("operation=ItemStack.update")
-                        && api.contains("component=DataComponents.CUSTOM_NAME")
-                        && api.contains("defaultValue=null")
-                        && api.contains("updater=value -> value")));
+                .anyMatch(api -> api.contains("built-in CUSTOM_NAME access")
+                        && api.contains("operation=ItemStack.update")
+                        && api.contains("argumentCount=3")));
         assertTrue(result.unresolvedApis().stream()
                 .anyMatch(api -> api.contains("operation=ItemStack.update")
                         && api.contains("component=DataComponents.ENCHANTMENTS")
