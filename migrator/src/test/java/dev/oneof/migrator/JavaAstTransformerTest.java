@@ -3499,11 +3499,11 @@ class JavaAstTransformerTest {
     }
 
     @Test
-    void keepsUnsupportedNexusLibPlatformCallsAsBlockersWhileAdaptingSupportedCalls() {
+    void adaptsNexusLibDatagenPlatformCallAndKeepsSupportedRegistryCalls() {
         String source = """
                 package example;
                 import net.hecco.nexuslib.platform.NLServices;
-                class Example {
+                final class Example {
                     boolean loaded(String modId) {
                         return NLServices.PLATFORM.isModLoaded(modId);
                     }
@@ -3518,25 +3518,21 @@ class JavaAstTransformerTest {
 
         var result = new JavaAstTransformer().transform(source, noExternalLibrariesProfile());
 
-        assertTrue(result.source().contains(
-                "import net.hecco.nexuslib.platform.NLServices;"), result.source());
-        assertTrue(result.source().contains(
-                "import net.hecco.subterrous.platform.Services;"), result.source());
+        assertFalse(result.source().contains("net.hecco.nexuslib"), result.source());
+        assertTrue(result.source().contains("import net.hecco.subterrous.platform.Services;"), result.source());
         assertTrue(result.source().contains("Services.PLATFORM.isModLoaded(modId)"), result.source());
-        assertTrue(result.source().contains("NLServices.PLATFORM.isDatagen()"), result.source());
-        assertTrue(result.appliedMappings().stream()
-                .anyMatch(mapping -> mapping.contains("NO_LIB_NEXUSLIB_PLATFORM_IS_MOD_LOADED")));
-        assertTrue(result.unresolvedImports().stream()
-                .anyMatch(item -> item.contains("NLServices")
-                        && item.contains("only partially supported")
-                        && item.contains("isDatagen")));
+        assertTrue(result.source().contains("GeneratedNexusPlatform.isDatagen()"), result.source());
         assertTrue(result.source().contains(
                 "GeneratedNexusRegistry.registerItem(\"subterrous\", \"example\""), result.source());
         assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("NO_LIB_NEXUSLIB_PLATFORM_IS_MOD_LOADED")));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("NO_LIB_NEXUSLIB_PLATFORM_IS_DATAGEN")));
+        assertTrue(result.appliedMappings().stream()
                 .anyMatch(mapping -> mapping.contains("NO_LIB_NEXUSLIB_REGISTRY_DEFERRED_API")));
+        assertTrue(result.unresolvedImports().isEmpty());
         assertTrue(result.parseErrors().isEmpty());
     }
-
 
     @Test
     void adaptsNeoForgePlatformHelperProductionCheckToForgeEnvironment() {
