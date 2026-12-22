@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
 import net.hecco.subterrous.Subterrous;
+import net.hecco.subterrous.definition.data.note_channel_instrument.NoteChannelInstrument;
 import net.hecco.subterrous.definition.networking.c2s.BulwarkBashPayload;
 import net.hecco.subterrous.definition.networking.c2s.MiasmerDancePayload;
 import net.hecco.subterrous.definition.networking.c2s.PingInventoryNodesPayload;
@@ -32,6 +33,8 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 import java.util.Optional;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.function.BiConsumer;
 
 public final class STNetwork {
@@ -208,6 +211,28 @@ public final class STNetwork {
             case 2 -> InteractionHand.OFF_HAND;
             default -> throw new IllegalArgumentException("Invalid Subterrous interaction hand id.");
         };
+    }
+
+    public static void writeInstrumentMap(
+            FriendlyByteBuf buffer,
+            Map<ResourceLocation, NoteChannelInstrument> instruments
+    ) {
+        buffer.writeVarInt(instruments.size());
+        for (Map.Entry<ResourceLocation, NoteChannelInstrument> entry : instruments.entrySet()) {
+            writeCodec(buffer, ResourceLocation.CODEC, entry.getKey());
+            writeCodec(buffer, NoteChannelInstrument.CODEC, entry.getValue());
+        }
+    }
+
+    public static Map<ResourceLocation, NoteChannelInstrument> readInstrumentMap(FriendlyByteBuf buffer) {
+        int size = readBoundedCount(buffer, MAX_COLLECTION_SIZE);
+        Map<ResourceLocation, NoteChannelInstrument> instruments = new HashMap<>(size);
+        for (int i = 0; i < size; i++) {
+            ResourceLocation id = readCodec(buffer, ResourceLocation.CODEC);
+            NoteChannelInstrument instrument = readCodec(buffer, NoteChannelInstrument.CODEC);
+            instruments.put(id, instrument);
+        }
+        return instruments;
     }
 
     public static int readBoundedCount(FriendlyByteBuf buffer, int maximum) {
