@@ -135,11 +135,11 @@ public final class STNetwork {
         );
     }
 
-    private static <T> void registerMessage(
+    private static <T, B extends FriendlyByteBuf> void registerMessage(
             Class<T> messageType,
-            NetworkDirection direction,
-            BiConsumer<T, FriendlyByteBuf> encoder,
-            java.util.function.Function<FriendlyByteBuf, T> decoder,
+            NetworkDirection<B> direction,
+            BiConsumer<T, B> encoder,
+            java.util.function.Function<B, T> decoder,
             BiConsumer<T, CustomPayloadEvent.Context> handler
     ) {
         CHANNEL.messageBuilder(messageType, nextMessageId++, direction)
