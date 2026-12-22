@@ -12,7 +12,9 @@ import org.eclipse.jdt.core.dom.ImportDeclaration;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.MethodInvocation;
 import org.eclipse.jdt.core.dom.NameQualifiedType;
+import org.eclipse.jdt.core.dom.QualifiedName;
 import org.eclipse.jdt.core.dom.QualifiedType;
+import org.eclipse.jdt.core.dom.SimpleType;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
 import org.eclipse.jdt.core.dom.Statement;
@@ -277,7 +279,11 @@ final class BlockFamilyForgeRule {
                         && qualifiedType.getName().getIdentifier().equals("BlockEntitySupplier")
                         || parent instanceof NameQualifiedType nameQualifiedType
                         && nameQualifiedType.getQualifier().getFullyQualifiedName().equals("NLRegistryHelper")
-                        && nameQualifiedType.getName().getIdentifier().equals("BlockEntitySupplier")) {
+                        && nameQualifiedType.getName().getIdentifier().equals("BlockEntitySupplier")
+                        || parent instanceof QualifiedName qualifiedName
+                        && qualifiedName.getQualifier().getFullyQualifiedName().equals("NLRegistryHelper")
+                        && qualifiedName.getName().getIdentifier().equals("BlockEntitySupplier")
+                        && qualifiedName.getParent() instanceof SimpleType) {
                     found[0] = true;
                 } else {
                     unsupportedUse[0] = true;
