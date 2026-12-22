@@ -96,6 +96,61 @@ class NeoForgeEventBusSplitRuleTest {
                 .anyMatch(value -> value.contains("not a static @SubscribeEvent method")));
     }
 
+    @Test
+    void splitsClientOnlyModBusHandlersAndRetainsForgeClientGameBusHandlers() {
+        String source = """
+                package net.hecco.subterrous;
+
+                import net.neoforged.api.distmarker.Dist;
+                import net.neoforged.bus.api.SubscribeEvent;
+                import net.neoforged.fml.common.EventBusSubscriber;
+                import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+                import net.neoforged.neoforge.client.event.*;
+
+                @EventBusSubscriber(modid = Subterrous.MOD_ID, value = Dist.CLIENT)
+                public class NeoForgeClientEvents {
+                    @SubscribeEvent
+                    public static void onClientSetup(FMLClientSetupEvent event) {
+                    }
+
+                    @SubscribeEvent
+                    public static void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
+                    }
+
+                    @SubscribeEvent
+                    public static void onClientConnection(ClientPlayerNetworkEvent.LoggingIn event) {
+                    }
+
+                    @SubscribeEvent
+                    public static void onDisplayTooltip(AddAttributeTooltipsEvent event) {
+                        ItemStack stack = event.getStack();
+                        ItemAttributeModifiers modifiers = stack.getAttributeModifiers();
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile());
+
+        assertTrue(result.parseErrors().isEmpty(), result.parseErrors().toString());
+        assertTrue(result.source().contains("public static final class SubterrousClientModBusEvents"), result.source());
+        assertTrue(result.source().contains("net.minecraftforge.client.event.*"), result.source());
+        assertTrue(result.source().contains("FMLClientSetupEvent event"), result.source());
+        assertTrue(result.source().contains("EntityRenderersEvent.RegisterRenderers event"), result.source());
+        assertTrue(result.source().contains("ClientPlayerNetworkEvent.LoggingIn event"), result.source());
+        assertTrue(result.source().contains("value = Dist.CLIENT") || result.source().contains("value=Dist.CLIENT"),
+                result.source());
+        assertTrue(result.source().contains("Bus.MOD"), result.source());
+        assertTrue(result.source().contains("Bus.FORGE"), result.source());
+        assertFalse(result.source().contains("onDisplayTooltip"));
+        assertFalse(result.source().contains("AddAttributeTooltipsEvent"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(value -> value.startsWith("MC1211_FORGE1201_EVENT_BUS_ROUTING")));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(value -> value.startsWith("MC1211_FORGE1201_REMOVE_EMPTY_ATTRIBUTE_TOOLTIP_HANDLER")));
+        assertTrue(result.unresolvedApis().isEmpty(), result.unresolvedApis().toString());
+        assertTrue(result.unresolvedImports().isEmpty(), result.unresolvedImports().toString());
+    }
+
     private static MigrationProfile profile() {
         return new MigrationProfile(
                 "mc-1.21.1-neoforge-to-1.20.1-forge",
