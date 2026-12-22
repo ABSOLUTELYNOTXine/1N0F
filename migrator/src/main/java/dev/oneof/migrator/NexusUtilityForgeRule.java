@@ -60,6 +60,10 @@ final class NexusUtilityForgeRule {
 
         List<String> applied = new ArrayList<>();
         Set<ASTNode> handledNodes = new HashSet<>();
+        boolean ledgerScreen = unit.getPackage() != null
+                && unit.getPackage().getName().getFullyQualifiedName()
+                .equals("net.hecco.subterrous.definition.client.gui.screen.ledger");
+        boolean ledgerNetworkApproved = alreadyResolvedImports.contains(NL_SERVICES_IMPORT);
         AST ast = unit.getAST();
 
         unit.accept(new ASTVisitor() {
@@ -84,6 +88,9 @@ final class NexusUtilityForgeRule {
                 }
 
                 if (isNetworkReceiver(node.getExpression())) {
+                    if (ledgerScreen && !ledgerNetworkApproved) {
+                        return true;
+                    }
                     String method = node.getName().getIdentifier();
                     String targetMethod = switch (method) {
                         case "sendToServer" -> "sendToServer";
@@ -128,7 +135,8 @@ final class NexusUtilityForgeRule {
                     return true;
                 }
 
-                if (!isPlatformReceiver(node.getExpression())) {
+                if (!isPlatformReceiver(node.getExpression())
+                        || ledgerScreen && !ledgerNetworkApproved) {
                     return true;
                 }
 
