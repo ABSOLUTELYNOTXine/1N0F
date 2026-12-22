@@ -347,10 +347,7 @@ jobs:
           else {
             $compilerErrorLines = @(Select-String -Path $log -Pattern 'error:')
             $compilerFiles = @($compilerErrorLines | ForEach-Object {
-              $line = $_.Line
-              $lastColon = $line.LastIndexOf(':')
-              $lineColon = $line.LastIndexOf(':', $lastColon - 1)
-              if ($lineColon -gt 0) { $line.Substring(0, $lineColon) }
+              if ($_.Line -match '^(.*\.java):\d+: error:') { $Matches[1] }
             } | Sort-Object -Unique)
             $diagnostics = @(Select-String -Path $log -Pattern "error:|cannot find symbol|package .* does not exist|Could not resolve|Could not find .*" |
               Select-Object -First 500 | ForEach-Object { $_.Line })
