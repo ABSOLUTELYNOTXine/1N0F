@@ -50,7 +50,12 @@ class NeoForgeEventBusSplitRuleTest {
         var result = new JavaAstTransformer().transform(source, profile());
 
         assertTrue(result.parseErrors().isEmpty(), result.parseErrors().toString());
-        assertTrue(result.source().contains("public static final class SubterrousModBusEvents"));
+        assertTrue(
+                result.source().contains("public static final class SubterrousModBusEvents"),
+                "Expected generated Mod-bus subscriber.\nMappings: " + result.appliedMappings()
+                        + "\nUnresolved: " + result.unresolvedApis()
+                        + "\nTransformed source:\n" + result.source()
+        );
         assertTrue(result.source().contains("net.minecraftforge.fml.common.Mod.EventBusSubscriber.Bus.MOD"));
         assertTrue(result.source().contains("net.minecraftforge.fml.common.Mod.EventBusSubscriber.Bus.FORGE"));
         assertTrue(result.source().contains("onRegisterSpawnRestrictions(SpawnPlacementRegisterEvent event)"));
