@@ -77,7 +77,14 @@ final class ItemInteractionResultForgeRule {
             }
         });
         if (candidates.isEmpty()) {
-            return Result.empty();
+            if (!hasResultTypeReferences(unit)) {
+                return Result.empty();
+            }
+            rewriteResultTypeImports(unit, rewrite);
+            return new Result(
+                    List.of(ID + " converted standalone ItemInteractionResult callback type and result references"),
+                    List.of()
+            );
         }
 
         List<MethodModel> models = new ArrayList<>();
@@ -206,7 +213,8 @@ final class ItemInteractionResultForgeRule {
             String name = declaration.getName().getFullyQualifiedName();
             if (declaration.isStatic()) {
                 if (name.startsWith(SOURCE_TYPE + ".")) {
-                    String target = TARGET_TYPE + name.substring(SOURCE_TYPE.length());
+                    String suffix = name.substring(SOURCE_TYPE.length() + 1);
+                    String target = TARGET_TYPE + "." + mapResultConstant(suffix);
                     rewrite.set(declaration, ImportDeclaration.NAME_PROPERTY, unit.getAST().newName(target), null);
                 }
                 continue;
@@ -269,10 +277,88 @@ final class ItemInteractionResultForgeRule {
                                     ? TARGET_TYPE : "InteractionResult"),
                             null
                     );
+                    String mappedConstant = mapResultConstant(node.getName().getIdentifier());
+                    if (!mappedConstant.equals(node.getName().getIdentifier())) {
+                        rewrite.set(node, QualifiedName.NAME_PROPERTY,
+                                unit.getAST().newSimpleName(mappedConstant), null);
+                    }
+                }
+                return true;
+            }
+
+            @Override
+            public boolean visit(FieldAccess node) {
+                String qualifier = node.getExpression().toString();
+                if (qualifier.equals(SOURCE_TYPE) || qualifier.equals("ItemInteractionResult")) {
+                    rewrite.set(
+                            node,
+                            FieldAccess.EXPRESSION_PROPERTY,
+                            unit.getAST().newName(qualifier.equals(SOURCE_TYPE)
+                                    ? TARGET_TYPE : "InteractionResult"),
+                            null
+                    );
+                    String mappedConstant = mapResultConstant(node.getName().getIdentifier());
+                    if (!mappedConstant.equals(node.getName().getIdentifier())) {
+                        rewrite.set(node, FieldAccess.NAME_PROPERTY,
+                                unit.getAST().newSimpleName(mappedConstant), null);
+                    }
                 }
                 return true;
             }
         });
+    }
+
+    private static boolean hasResultTypeReferences(CompilationUnit unit) {
+        for (Object value : unit.imports()) {
+            ImportDeclaration declaration = (ImportDeclaration) value;
+            if (declaration.getName().getFullyQualifiedName().equals(SOURCE_TYPE)
+                    && !declaration.isOnDemand()
+                    || declaration.isStatic()
+                    && declaration.getName().getFullyQualifiedName().startsWith(SOURCE_TYPE + ".")) {
+                return true;
+            }
+        }
+        boolean[] found = {false};
+        unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(SimpleType node) {
+                if (node.getName().getFullyQualifiedName().equals(SOURCE_TYPE)
+                        || node.getName().getFullyQualifiedName().equals("ItemInteractionResult")) {
+                    found[0] = true;
+                    return false;
+                }
+                return true;
+            }
+
+            @Override
+            public boolean visit(QualifiedName node) {
+                if (node.getQualifier().getFullyQualifiedName().equals(SOURCE_TYPE)
+                        || node.getQualifier().getFullyQualifiedName().equals("ItemInteractionResult")) {
+                    found[0] = true;
+                    return false;
+                }
+                return true;
+            }
+
+            @Override
+            public boolean visit(FieldAccess node) {
+                String qualifier = node.getExpression().toString();
+                if (qualifier.equals(SOURCE_TYPE) || qualifier.equals("ItemInteractionResult")) {
+                    found[0] = true;
+                    return false;
+                }
+                return true;
+            }
+        });
+        return found[0];
+    }
+
+    private static String mapResultConstant(String name) {
+        return switch (name) {
+            case "PASS_TO_DEFAULT_BLOCK_INTERACTION" -> "PASS";
+            case "SKIP_DEFAULT_BLOCK_INTERACTION" -> "SUCCESS";
+            default -> name;
+        };
     }
 
     private static boolean usesSimpleResultType(CompilationUnit unit) {

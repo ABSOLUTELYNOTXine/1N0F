@@ -401,4 +401,37 @@ class VersionedMinecraftApiRulesTest {
                 List.of()
         );
     }
+
+    @Test
+    void mapsItemInteractionResultMixinCallbackReferencesWithoutAnOverrideMethod() {
+        String source = """
+                package net.hecco.subterrous.mixin.ledger;
+                import net.minecraft.world.ItemInteractionResult;
+                import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+                final class LecternMixin {
+                    private void subterrous$callback(CallbackInfoReturnable<ItemInteractionResult> cir) {
+                        cir.setReturnValue(ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION);
+                        cir.setReturnValue(ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION);
+                        cir.setReturnValue(ItemInteractionResult.sidedSuccess(true));
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile());
+
+        assertTrue(result.source().contains("import net.minecraft.world.InteractionResult;"), result.source());
+        assertTrue(result.source().contains("CallbackInfoReturnable<InteractionResult>"), result.source());
+        assertTrue(result.source().contains("InteractionResult.PASS"), result.source());
+        assertTrue(result.source().contains("InteractionResult.SUCCESS"), result.source());
+        assertTrue(result.source().contains("InteractionResult.sidedSuccess(true)"), result.source());
+        assertFalse(result.source().contains("ItemInteractionResult"), result.source());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(value -> value.contains("standalone ItemInteractionResult callback")));
+        assertTrue(result.unresolvedApis().isEmpty(), result.unresolvedApis().toString());
+        assertTrue(result.unresolvedImports().isEmpty(), result.unresolvedImports().toString());
+        assertTrue(result.parseErrors().isEmpty(), result.parseErrors().toString());
+    }
+
+
 }
