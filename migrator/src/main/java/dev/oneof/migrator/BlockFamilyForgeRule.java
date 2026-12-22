@@ -41,20 +41,22 @@ final class BlockFamilyForgeRule {
     private static final String REGISTRIES_TARGET =
             "net.hecco.subterrous.registry.STRegistries";
 
-    record Result(List<String> appliedMappings, List<String> unresolvedApis, boolean requiresSupport) {
+    record Result(List<String> appliedMappings, List<String> unresolvedApis, Set<String> resolvedImports, boolean requiresSupport) {
         Result {
             appliedMappings = List.copyOf(appliedMappings);
             unresolvedApis = List.copyOf(unresolvedApis);
+            resolvedImports = Set.copyOf(resolvedImports);
         }
     }
 
     Result apply(CompilationUnit unit, ASTRewrite rewrite, MigrationProfile profile) {
         if (!MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile)) {
-            return new Result(List.of(), List.of(), false);
+            return new Result(List.of(), List.of(), Set.of(), false);
         }
 
         List<String> applied = new ArrayList<>();
         List<String> unresolved = new ArrayList<>();
+        Set<String> resolvedImports = new HashSet<>();
         boolean hasFamilyImports = hasImport(unit, BLOCK_FAMILY_SOURCE)
                 || hasImport(unit, MINEABLES_SOURCE)
                 || hasImport(unit, MIN_TIER_SOURCE);
@@ -71,6 +73,9 @@ final class BlockFamilyForgeRule {
             applied.add(BlockFamilyForgeSupport.MAPPING_PREFIX
                     + " at line " + firstTypeLine(unit, "STBlocks")
                     + ": replaced NexusLib block-family types with local Forge registration support");
+            resolvedImports.add(BLOCK_FAMILY_SOURCE);
+            resolvedImports.add(MINEABLES_SOURCE);
+            resolvedImports.add(MIN_TIER_SOURCE);
             requiresSupport[0] = true;
         }
 
@@ -114,7 +119,9 @@ final class BlockFamilyForgeRule {
         });
 
         if (!handledRegistryCalls.isEmpty()) {
-            removeImportWhenHandled(unit, rewrite, NL_SERVICES_SOURCE, "NLServices", handledRegistryCalls);
+            if (removeImportWhenHandled(unit, rewrite, NL_SERVICES_SOURCE, "NLServices", handledRegistryCalls)) {
+                resolvedImports.add(NL_SERVICES_SOURCE);
+            }
             ensureImport(unit, rewrite, REGISTRIES_TARGET);
         }
 
@@ -145,15 +152,16 @@ final class BlockFamilyForgeRule {
             }
         }
 
-        boolean doorAdapted = adaptPublicDoorBlocks(unit, rewrite, applied, unresolved);
-        return new Result(applied, unresolved, requiresSupport[0]);
+        adaptPublicDoorBlocks(unit, rewrite, applied, unresolved, resolvedImports);
+        return new Result(applied, unresolved, resolvedImports, requiresSupport[0]);
     }
 
-    private static boolean adaptPublicDoorBlocks(
+    private static void adaptPublicDoorBlocks(
             CompilationUnit unit,
             ASTRewrite rewrite,
             List<String> applied,
-            List<String> unresolved
+            List<String> unresolved,
+            Set<String> resolvedImports
     ) {
         List<ClassInstanceCreation> matches = new ArrayList<>();
         List<ClassInstanceCreation> blocked = new ArrayList<>();
@@ -181,7 +189,7 @@ final class BlockFamilyForgeRule {
                     + " does not match the verified (BlockSetType, BlockBehaviour.Properties) source contract.");
         }
         if (matches.isEmpty()) {
-            return false;
+            return;
         }
 
         AST ast = unit.getAST();
@@ -189,27 +197,25 @@ final class BlockFamilyForgeRule {
             List<?> args = node.arguments();
             ASTNode blockSetType = (ASTNode) args.get(0);
             ASTNode properties = (ASTNode) args.get(1);
-            ListRewrite arguments = rewrite.getListRewrite(node, ClassInstanceCreation.ARGUMENTS_PROPERTY);
-            arguments.replace(blockSetType, ASTNode.copySubtree(ast, properties), null);
-            arguments.replace(properties, ASTNode.copySubtree(ast, blockSetType), null);
-            rewrite.set(
-                    node,
-                    ClassInstanceCreation.TYPE_PROPERTY,
-                    ast.newSimpleType(ast.newSimpleName("DoorBlock")),
-                    null
-            );
+            ClassInstanceCreation replacement = ast.newClassInstanceCreation();
+            replacement.setType(ast.newSimpleType(ast.newSimpleName("DoorBlock")));
+            replacement.arguments().add(ASTNode.copySubtree(ast, properties));
+            replacement.arguments().add(ASTNode.copySubtree(ast, blockSetType));
+            rewrite.replace(node, replacement, null);
             applied.add("MC1211_FORGE1201_PUBLIC_DOOR_BLOCK at line "
                     + unit.getLineNumber(node.getStartPosition())
                     + ": mapped the verified public door constructor to vanilla Forge 1.20.1 DoorBlock");
         }
-        replaceImport(
-                unit,
-                rewrite,
-                "net.hecco.nexuslib.lib.publicBlocks.PublicDoorBlock",
-                "net.minecraft.world.level.block.DoorBlock"
-        );
+        if (blocked.isEmpty()) {
+            replaceImport(
+                    unit,
+                    rewrite,
+                    "net.hecco.nexuslib.lib.publicBlocks.PublicDoorBlock",
+                    "net.minecraft.world.level.block.DoorBlock"
+            );
+            resolvedImports.add("net.hecco.nexuslib.lib.publicBlocks.PublicDoorBlock");
+        }
         ensureImport(unit, rewrite, "net.minecraft.world.level.block.DoorBlock");
-        return true;
     }
 
     private static void ensureImport(CompilationUnit unit, ASTRewrite rewrite, String importName) {
@@ -282,7 +288,7 @@ final class BlockFamilyForgeRule {
         }
     }
 
-    private static void removeImportWhenHandled(
+    private static boolean removeImportWhenHandled(
             CompilationUnit unit,
             ASTRewrite rewrite,
             String importName,
@@ -306,16 +312,19 @@ final class BlockFamilyForgeRule {
             }
         });
         if (otherUses[0]) {
-            return;
+            return false;
         }
         ListRewrite imports = rewrite.getListRewrite(unit, CompilationUnit.IMPORTS_PROPERTY);
+        boolean removed = false;
         for (Object value : unit.imports()) {
             ImportDeclaration declaration = (ImportDeclaration) value;
             if (!declaration.isStatic() && !declaration.isOnDemand()
                     && declaration.getName().getFullyQualifiedName().equals(importName)) {
                 imports.remove(declaration, null);
+                removed = true;
             }
         }
+        return removed;
     }
 
     private static boolean isInsideImport(ASTNode node) {

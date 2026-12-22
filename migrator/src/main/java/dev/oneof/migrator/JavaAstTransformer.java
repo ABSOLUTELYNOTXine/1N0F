@@ -311,8 +311,10 @@ public final class JavaAstTransformer {
         appliedMappings.addAll(nexusUtilityResult.appliedMappings());
         nexusUtilityResult.unresolvedImports().forEach(value -> addUnique(unresolvedImports, value));
 
+        Set<String> resolvedSpecializedImports = new HashSet<>(nexusUtilityResult.resolvedImports());
+        resolvedSpecializedImports.addAll(blockFamilyResult.resolvedImports());
         NoExternalLibraryImportRule.Result noExternalLibraryResult =
-                new NoExternalLibraryImportRule().apply(unit, profile, nexusUtilityResult.resolvedImports());
+                new NoExternalLibraryImportRule().apply(unit, profile, resolvedSpecializedImports);
         for (String unresolvedImport : noExternalLibraryResult.unresolvedImports()) {
             if (!unresolvedImports.contains(unresolvedImport)) {
                 unresolvedImports.add(unresolvedImport);

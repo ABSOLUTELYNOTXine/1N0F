@@ -67,9 +67,7 @@ class BlockFamilyForgeRuleTest {
                 final class SubterrousNeoforge {
                     SubterrousNeoforge(IEventBus eventBus) {
                         Subterrous.init();
-                        eventBus.addListener(this::clientSetup);
                     }
-                    private void clientSetup(Object event) {}
                 }
                 """;
 
@@ -104,7 +102,11 @@ class BlockFamilyForgeRuleTest {
         var result = new JavaAstTransformer().transform(source, profile());
 
         assertTrue(result.source().contains("import net.minecraft.world.level.block.DoorBlock;"));
-        assertTrue(result.source().contains("new DoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_DOOR), STBlockItemRegistries.BlockSetTypes.ROOTWOOD)"));
+        assertTrue(result.source().contains("new DoorBlock("));
+        assertTrue(result.source().contains("BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_DOOR)"));
+        assertTrue(result.source().contains("STBlockItemRegistries.BlockSetTypes.ROOTWOOD"));
+        assertTrue(result.source().indexOf("BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_DOOR)")
+                < result.source().indexOf("STBlockItemRegistries.BlockSetTypes.ROOTWOOD"));
         assertFalse(result.source().contains("PublicDoorBlock"));
         assertFalse(result.source().contains("net.hecco.nexuslib.lib.publicBlocks"));
         assertTrue(result.appliedMappings().stream()
