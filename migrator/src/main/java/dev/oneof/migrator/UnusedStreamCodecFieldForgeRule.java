@@ -4,6 +4,7 @@ import dev.oneof.core.model.MigrationProfile;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.ASTVisitor;
 import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.RecordDeclaration;
 import org.eclipse.jdt.core.dom.FieldDeclaration;
 import org.eclipse.jdt.core.dom.ImportDeclaration;
 import org.eclipse.jdt.core.dom.SimpleName;
@@ -39,12 +40,20 @@ final class UnusedStreamCodecFieldForgeRule {
             return new Result(List.of(), List.of());
         }
 
-        List<TypeDeclaration> owners = new ArrayList<>();
+        List<Owner> owners = new ArrayList<>();
         unit.accept(new ASTVisitor() {
             @Override
             public boolean visit(TypeDeclaration node) {
                 if (VERIFIED_OWNERS.contains(node.getName().getIdentifier())) {
-                    owners.add(node);
+                    owners.add(new Owner(node.getName().getIdentifier(), node.bodyDeclarations()));
+                }
+                return true;
+            }
+
+            @Override
+            public boolean visit(RecordDeclaration node) {
+                if (VERIFIED_OWNERS.contains(node.getName().getIdentifier())) {
+                    owners.add(new Owner(node.getName().getIdentifier(), node.bodyDeclarations()));
                 }
                 return true;
             }
@@ -56,7 +65,7 @@ final class UnusedStreamCodecFieldForgeRule {
             return blocked("the source file contains multiple verified owner declarations");
         }
 
-        TypeDeclaration owner = owners.getFirst();
+        Owner owner = owners.getFirst();
         List<FieldDeclaration> codecFields = new ArrayList<>();
         for (Object value : owner.bodyDeclarations()) {
             if (!(value instanceof FieldDeclaration field)
@@ -104,10 +113,13 @@ final class UnusedStreamCodecFieldForgeRule {
         return new Result(
                 List.of("MC1211_FORGE1201_UNUSED_STREAM_CODEC at line "
                         + unit.getLineNumber(field.getStartPosition())
-                        + ": removed unused " + owner.getName().getIdentifier()
+                        + ": removed unused " + owner.name()
                         + ".STREAM_CODEC while preserving the Mojang persistent Codec"),
                 List.of()
         );
+    }
+
+    private record Owner(String name, List<?> bodyDeclarations) {
     }
 
     private static void removeUnusedImports(CompilationUnit unit, ASTRewrite rewrite) {
