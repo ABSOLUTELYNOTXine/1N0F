@@ -43,6 +43,15 @@ final class NexusUtilityForgeRule {
     }
 
     Result apply(CompilationUnit unit, ASTRewrite rewrite, MigrationProfile profile) {
+        return apply(unit, rewrite, profile, Set.of());
+    }
+
+    Result apply(
+            CompilationUnit unit,
+            ASTRewrite rewrite,
+            MigrationProfile profile,
+            Set<String> alreadyResolvedImports
+    ) {
         if (!MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile)) {
             return new Result(List.of(), Set.of(), List.of());
         }
@@ -155,8 +164,12 @@ final class NexusUtilityForgeRule {
                 resolvedImports, unresolvedImports);
         collectImportResolution(unit, rewrite, NL_PARTICLE_IMPORT, "NLParticleRenderTypes", handledNodes,
                 resolvedImports, unresolvedImports);
-        collectImportResolution(unit, rewrite, NL_SERVICES_IMPORT, "NLServices", handledNodes,
-                resolvedImports, unresolvedImports);
+        if (alreadyResolvedImports.contains(NL_SERVICES_IMPORT)) {
+            resolvedImports.add(NL_SERVICES_IMPORT);
+        } else {
+            collectImportResolution(unit, rewrite, NL_SERVICES_IMPORT, "NLServices", handledNodes,
+                    resolvedImports, unresolvedImports);
+        }
         return new Result(applied, resolvedImports, unresolvedImports);
     }
 

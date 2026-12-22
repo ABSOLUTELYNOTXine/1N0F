@@ -307,7 +307,8 @@ public final class JavaAstTransformer {
         });
 
         NexusUtilityForgeRule.Result nexusUtilityResult =
-                new NexusUtilityForgeRule().apply(unit, rewrite, profile);
+                new NexusUtilityForgeRule().apply(
+                        unit, rewrite, profile, blockFamilyResult.resolvedImports());
         appliedMappings.addAll(nexusUtilityResult.appliedMappings());
         nexusUtilityResult.unresolvedImports().forEach(value -> addUnique(unresolvedImports, value));
 

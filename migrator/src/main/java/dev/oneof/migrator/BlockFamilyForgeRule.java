@@ -362,8 +362,10 @@ final class BlockFamilyForgeRule {
     }
 
     private static MethodDeclaration findConstructor(TypeDeclaration owner) {
-        for (MethodDeclaration method : owner.getMethods()) {
-            if (method.isConstructor()) return method;
+        for (Object value : owner.bodyDeclarations()) {
+            if (value instanceof MethodDeclaration method && method.isConstructor()) {
+                return method;
+            }
         }
         return null;
     }
