@@ -166,9 +166,15 @@ final class BlockFamilyForgeRule {
         }
 
         String registryHelperImport = "net.hecco.nexuslib.platform.services.NLRegistryHelper";
-        if (hasImport(unit, registryHelperImport) && usesOnlyBlockEntitySupplier(unit)) {
-            replaceImport(unit, rewrite, registryHelperImport, REGISTRIES_TARGET);
-            resolvedImports.add(registryHelperImport);
+        Set<ASTNode> convertedBlockEntitySupplierTypes =
+                rewriteBlockEntitySupplierTypes(unit, rewrite);
+        if (!convertedBlockEntitySupplierTypes.isEmpty()) {
+            if (removeImportWhenHandled(
+                    unit, rewrite, registryHelperImport, "NLRegistryHelper",
+                    convertedBlockEntitySupplierTypes)) {
+                resolvedImports.add(registryHelperImport);
+            }
+            ensureImport(unit, rewrite, REGISTRIES_TARGET);
             requiresSupport[0] = true;
         }
 
@@ -265,33 +271,48 @@ final class BlockFamilyForgeRule {
         ensureImport(unit, rewrite, "net.minecraft.world.level.block.DoorBlock");
     }
 
-    private static boolean usesOnlyBlockEntitySupplier(CompilationUnit unit) {
-        boolean[] found = {false};
-        boolean[] unsupportedUse = {false};
+    private static Set<ASTNode> rewriteBlockEntitySupplierTypes(
+            CompilationUnit unit,
+            ASTRewrite rewrite
+    ) {
+        Set<ASTNode> converted = new HashSet<>();
+        AST ast = unit.getAST();
         unit.accept(new ASTVisitor() {
             @Override
-            public boolean visit(SimpleName node) {
-                if (!node.getIdentifier().equals("NLRegistryHelper") || isInsideImport(node)) {
-                    return true;
-                }
-                ASTNode parent = node.getParent();
-                if (parent instanceof QualifiedType qualifiedType
-                        && qualifiedType.getName().getIdentifier().equals("BlockEntitySupplier")
-                        || parent instanceof NameQualifiedType nameQualifiedType
-                        && nameQualifiedType.getQualifier().getFullyQualifiedName().equals("NLRegistryHelper")
-                        && nameQualifiedType.getName().getIdentifier().equals("BlockEntitySupplier")
-                        || parent instanceof QualifiedName qualifiedName
+            public boolean visit(SimpleType node) {
+                if (node.getName() instanceof QualifiedName qualifiedName
                         && qualifiedName.getQualifier().getFullyQualifiedName().equals("NLRegistryHelper")
-                        && qualifiedName.getName().getIdentifier().equals("BlockEntitySupplier")
-                        && qualifiedName.getParent() instanceof SimpleType) {
-                    found[0] = true;
-                } else {
-                    unsupportedUse[0] = true;
+                        && qualifiedName.getName().getIdentifier().equals("BlockEntitySupplier")) {
+                    SimpleType replacement = ast.newSimpleType(ast.newName("STRegistries.BlockEntitySupplier"));
+                    rewrite.replace(node, replacement, null);
+                    converted.add(node);
+                }
+                return true;
+            }
+
+            @Override
+            public boolean visit(QualifiedType node) {
+                if (node.getQualifier().toString().equals("NLRegistryHelper")
+                        && node.getName().getIdentifier().equals("BlockEntitySupplier")) {
+                    SimpleType replacement = ast.newSimpleType(ast.newName("STRegistries.BlockEntitySupplier"));
+                    rewrite.replace(node, replacement, null);
+                    converted.add(node);
+                }
+                return true;
+            }
+
+            @Override
+            public boolean visit(NameQualifiedType node) {
+                if (node.getQualifier().getFullyQualifiedName().equals("NLRegistryHelper")
+                        && node.getName().getIdentifier().equals("BlockEntitySupplier")) {
+                    SimpleType replacement = ast.newSimpleType(ast.newName("STRegistries.BlockEntitySupplier"));
+                    rewrite.replace(node, replacement, null);
+                    converted.add(node);
                 }
                 return true;
             }
         });
-        return found[0] && !unsupportedUse[0];
+        return converted;
     }
 
     private static void ensureImport(CompilationUnit unit, ASTRewrite rewrite, String importName) {
