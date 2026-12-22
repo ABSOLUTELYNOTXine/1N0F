@@ -87,6 +87,9 @@ The exact Forge patch is selected per project profile. Do not invent version com
 
 61. `ItemInteractionResultForgeRule` also rewrites exact `CallbackInfoReturnable<ItemInteractionResult>` callback references when the compilation unit contains the source import, even if the callback method is not itself named `useItemOn`. The two source-only control-flow constants map as follows: `PASS_TO_DEFAULT_BLOCK_INTERACTION` → `InteractionResult.PASS`, and `SKIP_DEFAULT_BLOCK_INTERACTION` → `InteractionResult.SUCCESS`. `sidedSuccess(boolean)` is redirected to the target enum unchanged. The direct seven-parameter `useItemOn` override still uses its separate signature adapter; unrelated callback signatures are not renamed or guessed.
 
+
+62. `AdvancementTabForgeRule` is limited to the exact `AdvancementTabMixin` structure: the 1.21 `AdvancementNode.holder().id()` checks become the target 1.20.1 `Advancement.getId()` field path, and the single `GuiGraphics.blit` `WrapOperation` becomes a vanilla Mixin `@Redirect` that calls the original `blit` only for non-root tabs. The `Operation` and unused `WrapWithCondition` imports are removed only for this validated class. Unknown hook shapes remain blockers; this does not generalize or rewrite unrelated MixinExtras injections.
+
 ## Current implementation map
 
 - core: shared models and profile loading

@@ -96,6 +96,10 @@ public final class JavaAstTransformer {
                 new GuiVersionCompatibilityRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(guiResult.appliedMappings());
         unresolvedApis.addAll(guiResult.unresolvedApis());
+        AdvancementTabForgeRule.Result advancementTabResult =
+                new AdvancementTabForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(advancementTabResult.appliedMappings());
+        unresolvedApis.addAll(advancementTabResult.unresolvedApis());
         SynchedEntityDataBuilderForgeRule.Result syncedDataResult =
                 new SynchedEntityDataBuilderForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(syncedDataResult.appliedMappings());
