@@ -99,10 +99,10 @@ final class NeoForgeEventBusSplitRule {
         AST ast = unit.getAST();
         TypeDeclaration generated = ast.newTypeDeclaration();
         generated.setName(ast.newSimpleName(GENERATED_CLASS));
+        generated.modifiers().add(subscriberAnnotation(ast, TARGET_BUS_MOD));
         generated.modifiers().add(ast.newModifier(Modifier.ModifierKeyword.PUBLIC_KEYWORD));
         generated.modifiers().add(ast.newModifier(Modifier.ModifierKeyword.STATIC_KEYWORD));
         generated.modifiers().add(ast.newModifier(Modifier.ModifierKeyword.FINAL_KEYWORD));
-        generated.modifiers().add(subscriberAnnotation(ast, TARGET_BUS_MOD));
 
         ListRewrite originalMethods = rewrite.getListRewrite(owner, TypeDeclaration.BODY_DECLARATIONS_PROPERTY);
         for (MethodDeclaration method : move) {
