@@ -141,6 +141,10 @@ public final class JavaAstTransformer {
                 new DeferredRegisterRegistryRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(registryResult.appliedMappings());
         appliedMappings.addAll(new ResourceLocationFactoryRule().apply(unit, rewrite, profile));
+        NeoForgeEventBusSplitRule.Result eventBusSplitResult =
+                new NeoForgeEventBusSplitRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(eventBusSplitResult.appliedMappings());
+        unresolvedApis.addAll(eventBusSplitResult.unresolvedApis());
         appliedMappings.addAll(new EventBusSubscriberRule().apply(unit, rewrite, profile));
         EventBusPostReturnRule.Result eventBusPostResult =
                 new EventBusPostReturnRule().apply(unit, rewrite, profile);
