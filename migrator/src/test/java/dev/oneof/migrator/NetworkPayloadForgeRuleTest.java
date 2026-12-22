@@ -106,13 +106,15 @@ class NetworkPayloadForgeRuleTest {
                 package net.hecco.subterrous;
 
                 import net.neoforged.bus.api.IEventBus;
+                import net.neoforged.fml.ModContainer;
                 import net.neoforged.fml.common.Mod;
                 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
                 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
                 @Mod(Subterrous.MOD_ID)
                 public class SubterrousNeoforge {
-                    public SubterrousNeoforge(IEventBus eventBus) {
+                    public SubterrousNeoforge(IEventBus eventBus, ModContainer container) {
+                        Subterrous.init();
                         eventBus.addListener(this::payloadHandlersSetup);
                     }
 
@@ -144,7 +146,12 @@ class NetworkPayloadForgeRuleTest {
                 new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
                 21,
                 17,
-                List.of(),
+                List.of(new dev.oneof.core.model.SymbolMapping(
+                        "net.neoforged.fml.ModContainer",
+                        "net.minecraftforge.fml.ModContainer",
+                        "CONSERVATIVE",
+                        "Forge mod container constructor injection."
+                )),
                 List.of()
         );
     }
