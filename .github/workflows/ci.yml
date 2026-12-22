@@ -343,6 +343,7 @@ jobs:
               "Compiler error diagnostics: 0",
               "Environment: Windows, Java 17, Forge 47.4.28 target profile."
             ) | Set-Content -Path $status -Encoding UTF8
+            Add-Content -Path $env:GITHUB_OUTPUT -Value "compile_succeeded=true" -Encoding utf8
             Write-Host "Generated Subterrous Java sources compiled against the Forge 1.20.1 target."
           }
           else {
@@ -372,12 +373,13 @@ jobs:
               "",
               'Full output: subterrous-generated-compile.log'
             ) | Set-Content -Path $status -Encoding UTF8
+            Add-Content -Path $env:GITHUB_OUTPUT -Value "compile_succeeded=false" -Encoding utf8
             Write-Host "::warning title=Generated Subterrous compile failed::See subterrous-generated-compile.log artifact for complete compiler diagnostics."
             $global:LASTEXITCODE = 0
           }
 
       - name: Build generated Subterrous Forge mod JAR
-        if: steps.generated-subterrous-compile.outcome == 'success'
+        if: steps.generated-subterrous-compile.outputs.compile_succeeded == 'true'
         shell: pwsh
         run: |
           $workspace = (Get-Location).Path
