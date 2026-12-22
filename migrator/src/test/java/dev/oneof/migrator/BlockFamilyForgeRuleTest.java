@@ -65,7 +65,7 @@ class BlockFamilyForgeRuleTest {
 
                 @Mod(Subterrous.MOD_ID)
                 final class SubterrousNeoforge {
-                    SubterrousNeoforge(IEventBus eventBus) {
+                    public SubterrousNeoforge(IEventBus eventBus) {
                         Subterrous.init();
                     }
                 }
