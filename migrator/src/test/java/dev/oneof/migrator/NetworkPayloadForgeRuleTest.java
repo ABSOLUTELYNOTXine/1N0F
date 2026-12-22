@@ -269,4 +269,22 @@ class NetworkPayloadForgeRuleTest {
                 List.of()
         );
     }
+
+    @Test
+    void generatesForge1201SimpleChannelUsingTheTargetNetworkApi() {
+        String source = NetworkForgeSupport.source();
+
+        assertTrue(source.contains("NetworkRegistry.newSimpleChannel"), source);
+        assertTrue(source.contains("NetworkEvent.Context"), source);
+        assertTrue(source.contains("NetworkDirection direction"), source);
+        assertTrue(source.contains("BiConsumer<T, java.util.function.Supplier<NetworkEvent.Context>> handler"), source);
+        assertTrue(source.contains("CHANNEL.sendToServer(message)"), source);
+        assertTrue(source.contains("PacketDistributor.PLAYER.with(() -> player)"), source);
+        assertTrue(source.contains("CHANNEL.send(PacketDistributor.TRACKING_CHUNK.with(level.getChunkAt(position)), message)"), source);
+        assertFalse(source.contains("ChannelBuilder"), source);
+        assertFalse(source.contains("CustomPayloadEvent"), source);
+        assertFalse(source.contains("CHANNEL.build()"), source);
+    }
+
+
 }

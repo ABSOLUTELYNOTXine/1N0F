@@ -3471,4 +3471,61 @@ class JavaAstTransformerTest {
         assertEquals(List.of("net.neoforged.unknown.Api"), result.unresolvedImports());
         assertTrue(result.appliedMappings().isEmpty());
     }
+
+    @Test
+    void mapsNeoForgeBiomeModifierApiToForge1201BiomeModifierApi() {
+        MigrationProfile profile = new MigrationProfile(
+                "worldgen-mapping-test",
+                "NeoForge biome modifier API to Forge 1.20.1",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(
+                        new SymbolMapping(
+                                "net.neoforged.neoforge.common.world.BiomeModifier",
+                                "net.minecraftforge.common.world.BiomeModifier",
+                                "CONSERVATIVE",
+                                "The pinned Forge 1.20.1 BiomeModifier interface has the same modify and codec contract."
+                        ),
+                        new SymbolMapping(
+                                "net.neoforged.neoforge.common.world.ModifiableBiomeInfo",
+                                "net.minecraftforge.common.world.ModifiableBiomeInfo",
+                                "CONSERVATIVE",
+                                "The pinned Forge 1.20.1 biome info builder exposes the same generation-settings mutation."
+                        ),
+                        new SymbolMapping(
+                                "net.neoforged.neoforge.registries.NeoForgeRegistries",
+                                "net.minecraftforge.registries.ForgeRegistries",
+                                "CONSERVATIVE",
+                                "The biome modifier serializer registry key is exposed by ForgeRegistries.Keys in Forge 1.20.1."
+                        )
+                ),
+                List.of()
+        );
+        String source = """
+                package example;
+                import com.mojang.serialization.MapCodec;
+                import net.neoforged.neoforge.common.world.BiomeModifier;
+                import net.neoforged.neoforge.common.world.ModifiableBiomeInfo;
+                import net.neoforged.neoforge.registries.NeoForgeRegistries;
+
+                final class TemperatureModifier implements BiomeModifier {
+                    void modify(Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {}
+                    MapCodec<? extends BiomeModifier> codec() { return null; }
+                    Object key = NeoForgeRegistries.Keys.BIOME_MODIFIER_SERIALIZERS;
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("import net.minecraftforge.common.world.BiomeModifier;"), result.source());
+        assertTrue(result.source().contains("import net.minecraftforge.common.world.ModifiableBiomeInfo;"), result.source());
+        assertTrue(result.source().contains("import net.minecraftforge.registries.ForgeRegistries;"), result.source());
+        assertTrue(result.source().contains("ForgeRegistries.Keys.BIOME_MODIFIER_SERIALIZERS"), result.source());
+        assertTrue(result.unresolvedImports().isEmpty(), result.unresolvedImports().toString());
+        assertTrue(result.parseErrors().isEmpty(), result.parseErrors().toString());
+    }
+
+
 }

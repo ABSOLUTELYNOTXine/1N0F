@@ -221,6 +221,24 @@
       "target": "net.minecraftforge.client.event",
       "classification": "CONSERVATIVE",
       "explanation": "Verified Forge 1.20.1 client event package. Wildcard imports retain type names where Forge exposes the same event classes; event-specific API differences remain guarded by dedicated rules."
+    },
+    {
+      "source": "net.neoforged.neoforge.common.world.BiomeModifier",
+      "target": "net.minecraftforge.common.world.BiomeModifier",
+      "classification": "CONSERVATIVE",
+      "explanation": "The pinned Forge 1.20.1 BiomeModifier interface exposes the same modify(Holder<Biome>, Phase, ModifiableBiomeInfo.BiomeInfo.Builder) and codec() contract."
+    },
+    {
+      "source": "net.neoforged.neoforge.common.world.ModifiableBiomeInfo",
+      "target": "net.minecraftforge.common.world.ModifiableBiomeInfo",
+      "classification": "CONSERVATIVE",
+      "explanation": "The pinned Forge 1.20.1 ModifiableBiomeInfo.BiomeInfo.Builder exposes the same generation-settings API used by Subterrous biome modifiers."
+    },
+    {
+      "source": "net.neoforged.neoforge.registries.NeoForgeRegistries",
+      "target": "net.minecraftforge.registries.ForgeRegistries",
+      "classification": "CONSERVATIVE",
+      "explanation": "The Subterrous use of Keys.BIOME_MODIFIER_SERIALIZERS maps to ForgeRegistries.Keys.BIOME_MODIFIER_SERIALIZERS in Forge 1.20.1."
     }
   ],
   "manualGates": [

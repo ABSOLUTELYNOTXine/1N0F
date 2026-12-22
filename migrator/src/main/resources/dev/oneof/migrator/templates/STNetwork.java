@@ -26,8 +26,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraftforge.event.network.CustomPayloadEvent;
-import net.minecraftforge.network.ChannelBuilder;
+import net.minecraftforge.network.NetworkEvent;
+import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
@@ -41,10 +41,12 @@ public final class STNetwork {
     private static final String PROTOCOL_VERSION = "1";
     private static final int MAX_COLLECTION_SIZE = 4096;
     private static final Gson GSON = new Gson();
-    private static final SimpleChannel CHANNEL = ChannelBuilder.named(
-            new ResourceLocation(Subterrous.MOD_ID, "main"))
-            .networkProtocolVersion(1)
-            .simpleChannel();
+    private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
+            new ResourceLocation(Subterrous.MOD_ID, "main"),
+            () -> PROTOCOL_VERSION,
+            PROTOCOL_VERSION::equals,
+            PROTOCOL_VERSION::equals
+    );
 
     private static int nextMessageId;
     private static boolean registered;
@@ -135,16 +137,15 @@ public final class STNetwork {
                 StopMiningEntityPayload::decode,
                 (payload, context) -> enqueueServer(context, player -> STC2SPackets.stopMiningEntity(payload, player))
         );
-        CHANNEL.build();
         registered = true;
     }
 
-    private static <T, B extends FriendlyByteBuf> void registerMessage(
+    private static <T> void registerMessage(
             Class<T> messageType,
-            NetworkDirection<B> direction,
-            BiConsumer<T, B> encoder,
-            java.util.function.Function<B, T> decoder,
-            BiConsumer<T, CustomPayloadEvent.Context> handler
+            NetworkDirection direction,
+            BiConsumer<T, FriendlyByteBuf> encoder,
+            java.util.function.Function<FriendlyByteBuf, T> decoder,
+            BiConsumer<T, java.util.function.Supplier<NetworkEvent.Context>> handler
     ) {
         CHANNEL.messageBuilder(messageType, nextMessageId++, direction)
                 .encoder(encoder)
@@ -154,17 +155,19 @@ public final class STNetwork {
     }
 
     private static void enqueueClient(
-            CustomPayloadEvent.Context current,
+            java.util.function.Supplier<NetworkEvent.Context> contextSupplier,
             Runnable handler
     ) {
+        NetworkEvent.Context current = contextSupplier.get();
         current.enqueueWork(handler);
         current.setPacketHandled(true);
     }
 
     private static void enqueueServer(
-            CustomPayloadEvent.Context current,
+            java.util.function.Supplier<NetworkEvent.Context> contextSupplier,
             java.util.function.Consumer<ServerPlayer> handler
     ) {
+        NetworkEvent.Context current = contextSupplier.get();
         current.enqueueWork(() -> {
             ServerPlayer sender = current.getSender();
             if (sender != null) {
@@ -175,15 +178,15 @@ public final class STNetwork {
     }
 
     public static void sendToServer(Object message) {
-        CHANNEL.send(message, PacketDistributor.SERVER.noArg());
+        CHANNEL.sendToServer(message);
     }
 
     public static void sendToPlayer(ServerPlayer player, Object message) {
-        CHANNEL.send(message, PacketDistributor.PLAYER.with(player));
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), message);
     }
 
     public static void sendToTrackingChunk(ServerLevel level, net.minecraft.core.BlockPos position, Object message) {
-        CHANNEL.send(message, PacketDistributor.TRACKING_CHUNK.with(level.getChunkAt(position)));
+        CHANNEL.send(PacketDistributor.TRACKING_CHUNK.with(level.getChunkAt(position)), message);
     }
 
     public static void sendToAllInChunk(ServerLevel level, net.minecraft.core.BlockPos position, Object message) {
