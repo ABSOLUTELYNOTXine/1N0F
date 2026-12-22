@@ -292,6 +292,103 @@ class VersionedMinecraftApiRulesTest {
                 .anyMatch(value -> value.startsWith("MC1211_FORGE1201_BUILTIN_CUSTOM_NAME")));
     }
 
+    @Test
+    void removesNeoForgeFogFunctionAndMovesItsFogValuesIntoTheForgeMixin() {
+        String source = """
+                package net.hecco.subterrous.definition.effect;
+                import net.hecco.subterrous.registry.content.STEffects;
+                import net.minecraft.client.renderer.FogRenderer;
+                import net.minecraft.core.Holder;
+                import net.minecraft.util.Mth;
+                import net.minecraft.world.effect.MobEffect;
+                import net.minecraft.world.effect.MobEffectInstance;
+                import net.minecraft.world.entity.LivingEntity;
+
+                public class RedriftedFogFunction implements FogRenderer.MobEffectFogFunction {
+                    public Holder<MobEffect> getMobEffect() { return STEffects.RED_FEVER; }
+                    public void setupFog(FogRenderer.FogData fogData, LivingEntity entity,
+                            MobEffectInstance effect, float farPlaneDistance, float partialTick) {
+                        fogData.start = Mth.lerp(effect.getBlendFactor(entity, partialTick),
+                                farPlaneDistance, 0.0F);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile());
+
+        assertTrue(result.source().contains("package net.hecco.subterrous.definition.effect;"));
+        assertFalse(result.source().contains("FogRenderer.MobEffectFogFunction"));
+        assertFalse(result.source().contains("FogRenderer.FogData"));
+        assertFalse(result.source().contains("RedriftedFogFunction"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(value -> value.startsWith("MC1211_FORGE1201_REDRIFT_FOG_RENDERER")));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void adaptsFogRendererMixinWithoutInaccessibleNestedTypes() {
+        String source = """
+                package net.hecco.subterrous.mixin.ambience;
+                import com.llamalad7.mixinextras.sugar.Local;
+                import net.hecco.subterrous.definition.effect.RedriftedFogFunction;
+                import net.hecco.subterrous.registry.content.STEffects;
+                import net.minecraft.client.Camera;
+                import net.minecraft.client.Minecraft;
+                import net.minecraft.client.renderer.FogRenderer;
+                import net.minecraft.world.entity.Entity;
+                import net.minecraft.world.entity.LivingEntity;
+                import java.util.ArrayList;
+                import java.util.List;
+                import org.spongepowered.asm.mixin.Mixin;
+                import org.spongepowered.asm.mixin.Shadow;
+                import org.spongepowered.asm.mixin.Final;
+                import org.spongepowered.asm.mixin.Mutable;
+                import org.spongepowered.asm.mixin.injection.At;
+                import org.spongepowered.asm.mixin.injection.Inject;
+                import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+                @Mixin(FogRenderer.class)
+                abstract class FogRendererMixin {
+                    @Shadow @Final @Mutable
+                    private static List<FogRenderer.MobEffectFogFunction> MOB_EFFECT_FOG;
+                    @Shadow
+                    private static FogRenderer.MobEffectFogFunction getPriorityFogFunction(
+                            Entity entity, float partialTick) { return null; }
+                    static {
+                        MOB_EFFECT_FOG = new ArrayList<>(MOB_EFFECT_FOG);
+                        MOB_EFFECT_FOG.add(new RedriftedFogFunction());
+                    }
+                    @Inject(method = "setupFog", at = @At("TAIL"))
+                    private static void subterrous$depthFog(Camera camera,
+                            FogRenderer.FogMode mode, float farPlaneDistance, boolean thick,
+                            float partialTick, CallbackInfo ci, @Local FogRenderer.FogData fogData) {
+                        if (getPriorityFogFunction(Minecraft.getInstance().player, partialTick) != null) {
+                            RenderSystem.setShaderFogEnd(64.0F);
+                        }
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile());
+
+        assertFalse(result.source().contains("MobEffectFogFunction"));
+        assertFalse(result.source().contains("FogRenderer.FogData"));
+        assertFalse(result.source().contains("getPriorityFogFunction"));
+        assertFalse(result.source().contains("MOB_EFFECT_FOG"));
+        assertFalse(result.source().contains("RedriftedFogFunction"));
+        assertTrue(result.source().contains("MobEffects.BLINDNESS"));
+        assertTrue(result.source().contains("MobEffects.DARKNESS"));
+        assertTrue(result.source().contains("STEffects.RED_FEVER"));
+        assertTrue(result.source().contains("RenderSystem.setShaderFogStart(fogStart)"));
+        assertTrue(result.source().contains("RenderSystem.setShaderFogEnd(fogEnd)"));
+        assertTrue(result.source().contains("subterrous$depthFog"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(value -> value.startsWith("MC1211_FORGE1201_REDRIFT_FOG_RENDERER")));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
     private static MigrationProfile profile() {
         return new MigrationProfile(
                 "mc-1.21.1-neoforge-to-1.20.1-forge",

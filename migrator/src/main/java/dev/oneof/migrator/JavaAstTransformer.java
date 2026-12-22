@@ -104,6 +104,10 @@ public final class JavaAstTransformer {
                 new CriterionGenericTypeForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(criterionResult.appliedMappings());
         unresolvedApis.addAll(criterionResult.unresolvedApis());
+        RedriftFogForgeRule.Result redriftFogResult =
+                new RedriftFogForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(redriftFogResult.appliedMappings());
+        unresolvedApis.addAll(redriftFogResult.unresolvedApis());
         BillowingPotionItemForgeRule.Result billowingPotionResult =
                 new BillowingPotionItemForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(billowingPotionResult.appliedMappings());
