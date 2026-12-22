@@ -107,6 +107,7 @@ final class NeoForgeEventBusSplitRule {
         ListRewrite originalMethods = rewrite.getListRewrite(owner, TypeDeclaration.BODY_DECLARATIONS_PROPERTY);
         for (MethodDeclaration method : move) {
             MethodDeclaration copy = (MethodDeclaration) ASTNode.copySubtree(ast, method);
+            applyImportedTypeMappings(copy, unit, profile);
             generated.bodyDeclarations().add(copy);
             originalMethods.remove(method, null);
         }
@@ -118,6 +119,50 @@ final class NeoForgeEventBusSplitRule {
                         + " verified Mod-bus handlers from NeoForgeEvents into "
                         + GENERATED_CLASS + "; retained game handlers on the Forge bus"
         ), List.of());
+    }
+
+    private static void applyImportedTypeMappings(
+            MethodDeclaration method,
+            CompilationUnit unit,
+            MigrationProfile profile
+    ) {
+        java.util.Map<String, String> simpleNames = new java.util.HashMap<>();
+        java.util.Set<String> ambiguous = new java.util.HashSet<>();
+        java.util.Set<String> imported = new java.util.HashSet<>();
+        for (Object value : unit.imports()) {
+            if (value instanceof org.eclipse.jdt.core.dom.ImportDeclaration declaration
+                    && !declaration.isOnDemand() && !declaration.isStatic()) {
+                imported.add(declaration.getName().getFullyQualifiedName());
+            }
+        }
+        for (dev.oneof.core.model.SymbolMapping mapping : profile.symbolMappings()) {
+            if (!imported.contains(mapping.source())) {
+                continue;
+            }
+            String sourceSimple = simpleName(mapping.source());
+            String targetSimple = simpleName(mapping.target());
+            String previous = simpleNames.putIfAbsent(sourceSimple, targetSimple);
+            if (previous != null && !previous.equals(targetSimple)) {
+                ambiguous.add(sourceSimple);
+            }
+        }
+        ambiguous.forEach(simpleNames::remove);
+        method.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(org.eclipse.jdt.core.dom.SimpleType type) {
+                String sourceName = type.getName().getFullyQualifiedName();
+                String targetName = simpleNames.get(sourceName);
+                if (targetName != null && !targetName.equals(sourceName)) {
+                    type.setName(type.getAST().newName(targetName));
+                }
+                return true;
+            }
+        });
+    }
+
+    private static String simpleName(String qualifiedName) {
+        int separator = qualifiedName.lastIndexOf('.');
+        return separator < 0 ? qualifiedName : qualifiedName.substring(separator + 1);
     }
 
     private static List<String> eventParameterTypes(MethodDeclaration method) {
