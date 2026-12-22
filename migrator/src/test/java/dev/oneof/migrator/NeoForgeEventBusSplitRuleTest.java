@@ -173,6 +173,24 @@ class NeoForgeEventBusSplitRuleTest {
                                 "Forge automatic subscriber annotation."
                         ),
                         new SymbolMapping(
+                                "net.neoforged.api.distmarker.Dist",
+                                "net.minecraftforge.api.distmarker.Dist",
+                                "CONSERVATIVE",
+                                "Forge physical distribution enum."
+                        ),
+                        new SymbolMapping(
+                                "net.neoforged.fml.event.lifecycle.FMLClientSetupEvent",
+                                "net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent",
+                                "CONSERVATIVE",
+                                "Forge client setup lifecycle event."
+                        ),
+                        new SymbolMapping(
+                                "net.neoforged.neoforge.client.event",
+                                "net.minecraftforge.client.event",
+                                "CONSERVATIVE",
+                                "Forge 1.20.1 client event package."
+                        ),
+                        new SymbolMapping(
                                 "net.neoforged.fml.event.config.ModConfigEvent",
                                 "net.minecraftforge.fml.event.config.ModConfigEvent",
                                 "CONSERVATIVE",
