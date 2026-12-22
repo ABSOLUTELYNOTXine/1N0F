@@ -57,6 +57,55 @@ class NetworkPayloadForgeRuleTest {
     }
 
     @Test
+    void appliesPingPayloadRewriteInIsolation() throws Exception {
+        String source = """
+                package net.hecco.subterrous.definition.networking.c2s;
+                import net.hecco.subterrous.registry.misc.STMessages;
+                import net.minecraft.core.GlobalPos;
+                import net.minecraft.network.RegistryFriendlyByteBuf;
+                import net.minecraft.network.codec.ByteBufCodecs;
+                import net.minecraft.network.codec.StreamCodec;
+                import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+                import net.minecraft.world.item.ItemStack;
+                import java.util.List;
+                import java.util.Optional;
+
+                public record PingInventoryNodesPayload(ItemStack ledger, List<ItemStack> stack,
+                        Optional<GlobalPos> lecternPos, boolean cancelling) implements CustomPacketPayload {
+                    public static final Type<PingInventoryNodesPayload> ID =
+                            new Type<>(STMessages.PING_INVENTORY_NODES);
+                    public static final StreamCodec<RegistryFriendlyByteBuf, PingInventoryNodesPayload> CODEC =
+                            StreamCodec.composite(
+                                    ItemStack.STREAM_CODEC, PingInventoryNodesPayload::ledger,
+                                    ItemStack.OPTIONAL_LIST_STREAM_CODEC, PingInventoryNodesPayload::stack,
+                                    ByteBufCodecs.optional(GlobalPos.STREAM_CODEC), PingInventoryNodesPayload::lecternPos,
+                                    ByteBufCodecs.BOOL, PingInventoryNodesPayload::cancelling,
+                                    PingInventoryNodesPayload::new);
+                    public Type<? extends CustomPacketPayload> type() { return ID; }
+                }
+                """;
+        var options = org.eclipse.jdt.core.JavaCore.getOptions();
+        org.eclipse.jdt.core.JavaCore.setComplianceOptions("21", options);
+        var parser = org.eclipse.jdt.core.dom.ASTParser.newParser(org.eclipse.jdt.core.dom.AST.getJLSLatest());
+        parser.setKind(org.eclipse.jdt.core.dom.ASTParser.K_COMPILATION_UNIT);
+        parser.setSource(source.toCharArray());
+        parser.setCompilerOptions(options);
+        var unit = (org.eclipse.jdt.core.dom.CompilationUnit) parser.createAST(null);
+        var rewrite = org.eclipse.jdt.core.dom.rewrite.ASTRewrite.create(unit.getAST());
+
+        var transformed = new NetworkPayloadForgeRule().apply(
+                unit, rewrite, profile(),
+                "common/src/main/java/net/hecco/subterrous/definition/networking/c2s/PingInventoryNodesPayload.java");
+        assertTrue(transformed.unresolvedApis().isEmpty(), transformed.unresolvedApis().toString());
+
+        var document = new org.eclipse.jface.text.Document(source);
+        var edits = rewrite.rewriteAST(document, options);
+        edits.apply(document);
+        assertTrue(document.get().contains("void encode(FriendlyByteBuf buf)"), document.get());
+        assertTrue(document.get().contains("PingInventoryNodesPayload decode(FriendlyByteBuf buf)"), document.get());
+    }
+
+    @Test
     void convertsPingInventoryNodesPayloadWithoutOverlappingAstEdits() {
         String source = """
                 package net.hecco.subterrous.definition.networking.c2s;
