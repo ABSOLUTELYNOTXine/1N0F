@@ -87,8 +87,8 @@ jobs:
 
 
           $javaFiles = @(Get-ChildItem (Join-Path $output "src/main/java") -Recurse -File -Filter "*.java")
-          if ($javaFiles.Count -ne 415) {
-            throw "Expected 415 target Java files: 410 selected sources plus five generated Forge support adapters, found $($javaFiles.Count)."
+          if ($javaFiles.Count -ne 416) {
+            throw "Expected 416 target Java files: 410 selected sources plus six generated Forge support adapters, found $($javaFiles.Count)."
           }
 
           $manifest = Get-Content (Join-Path $output "1N0F-SOURCE-MANIFEST.md") -Raw
@@ -101,7 +101,8 @@ jobs:
             "src/main/java/net/hecco/subterrous/registry/Mineables.java",
             "src/main/java/net/hecco/subterrous/registry/MinMiningToolTier.java",
             "src/main/java/net/hecco/subterrous/registry/STRegistries.java",
-            "src/main/java/net/hecco/subterrous/util/STMath.java"
+            "src/main/java/net/hecco/subterrous/util/STMath.java",
+            "src/main/java/net/hecco/subterrous/network/STNetwork.java"
           )
           foreach ($relative in $generatedSupportFiles) {
             if (!(Test-Path (Join-Path $output $relative))) {
