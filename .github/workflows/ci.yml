@@ -130,44 +130,44 @@ jobs:
           }
 
           $targetDataRoot = Join-Path $output "src/main/resources/data"
-$targetDataFiles = @(Get-ChildItem $targetDataRoot -Recurse -File)
-if ($targetDataFiles.Count -ne 67) {
-  throw "Expected 67 validated block tags in target data, found $($targetDataFiles.Count)."
-}
-foreach ($dataFile in $targetDataFiles) {
-  $relative = [System.IO.Path]::GetRelativePath($targetDataRoot, $dataFile.FullName).Replace([string][System.IO.Path]::DirectorySeparatorChar, "/")
-  if ($relative -notmatch '^[a-z0-9_.-]+/tags/blocks/.+\.json$') {
-    throw "Only validated block tags may enter target data resources: $relative"
-  }
-  $tag = Get-Content $dataFile.FullName -Raw | ConvertFrom-Json -AsHashtable
-  if ($tag -isnot [System.Collections.IDictionary]) {
-    throw "Block tag root must be a JSON object: $relative"
-  }
-  if (@($tag.Keys | Where-Object { $_ -notin @("replace", "values") }).Count -gt 0) {
-    throw "Block tag contains unsupported fields: $relative"
-  }
-  if (($tag.Keys -contains "replace") -and $tag["replace"] -isnot [bool]) {
-    throw "Block tag replace must be boolean: $relative"
-  }
-  if (($tag.Keys -notcontains "values") -or $tag["values"] -isnot [System.Collections.IList]) {
-    throw "Block tag must contain a values array: $relative"
-  }
-  foreach ($entry in $tag["values"]) {
-    if ($entry -is [string]) { continue }
-    if ($entry -isnot [System.Collections.IDictionary] -or $entry.Keys -notcontains "id") {
-      throw "Block tag entries must be strings or optional-entry objects with an id: $relative"
-    }
-    if ($entry["id"] -isnot [string]) {
-      throw "Block tag optional-entry id must be a string: $relative"
-    }
-    if (@($entry.Keys | Where-Object { $_ -notin @("id", "required") }).Count -gt 0) {
-      throw "Block tag optional entry has unsupported fields: $relative"
-    }
-    if (($entry.Keys -contains "required") -and $entry["required"] -isnot [bool]) {
-      throw "Block tag optional-entry required value must be boolean: $relative"
-    }
-  }
-}
+          $targetDataFiles = @(Get-ChildItem $targetDataRoot -Recurse -File)
+          if ($targetDataFiles.Count -ne 67) {
+            throw "Expected 67 validated block tags in target data, found $($targetDataFiles.Count)."
+          }
+          foreach ($dataFile in $targetDataFiles) {
+            $relative = [System.IO.Path]::GetRelativePath($targetDataRoot, $dataFile.FullName).Replace([string][System.IO.Path]::DirectorySeparatorChar, "/")
+            if ($relative -notmatch '^[a-z0-9_.-]+/tags/blocks/.+\.json$') {
+              throw "Only validated block tags may enter target data resources: $relative"
+            }
+            $tag = Get-Content $dataFile.FullName -Raw | ConvertFrom-Json -AsHashtable
+            if ($tag -isnot [System.Collections.IDictionary]) {
+              throw "Block tag root must be a JSON object: $relative"
+            }
+            if (@($tag.Keys | Where-Object { $_ -notin @("replace", "values") }).Count -gt 0) {
+              throw "Block tag contains unsupported fields: $relative"
+            }
+            if (($tag.Keys -contains "replace") -and $tag["replace"] -isnot [bool]) {
+              throw "Block tag replace must be boolean: $relative"
+            }
+            if (($tag.Keys -notcontains "values") -or $tag["values"] -isnot [System.Collections.IList]) {
+              throw "Block tag must contain a values array: $relative"
+            }
+            foreach ($entry in $tag["values"]) {
+              if ($entry -is [string]) { continue }
+              if ($entry -isnot [System.Collections.IDictionary] -or $entry.Keys -notcontains "id") {
+                throw "Block tag entries must be strings or optional-entry objects with an id: $relative"
+              }
+              if ($entry["id"] -isnot [string]) {
+                throw "Block tag optional-entry id must be a string: $relative"
+              }
+              if (@($entry.Keys | Where-Object { $_ -notin @("id", "required") }).Count -gt 0) {
+                throw "Block tag optional entry has unsupported fields: $relative"
+              }
+              if (($entry.Keys -contains "required") -and $entry["required"] -isnot [bool]) {
+                throw "Block tag optional-entry required value must be boolean: $relative"
+              }
+            }
+          }
 
           $forbiddenFiles = @(
             "src/main/java/net/hecco/subterrous/SubterrousFabric.java",
