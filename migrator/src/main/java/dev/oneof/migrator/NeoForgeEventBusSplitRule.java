@@ -73,7 +73,8 @@ final class NeoForgeEventBusSplitRule {
             if (eventTypes.stream().noneMatch(MOD_BUS_EVENT_TYPES::contains)) {
                 continue;
             }
-            if (eventTypes.size() != 1 || !isStatic(method) || !hasSubscribeEvent(method)) {
+            if (method.parameters().size() != 1 || eventTypes.size() != 1
+                    || !isStatic(method) || !hasSubscribeEvent(method)) {
                 unresolved.add("NeoForge mod-bus event handler " + method.getName().getIdentifier()
                         + " has an unverified signature or is not a static @SubscribeEvent method.");
                 continue;
