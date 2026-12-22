@@ -475,7 +475,8 @@ public final class ProjectMigrationService {
         JavaAstTransformer.TransformResult result =
                 transformer.transform(before, profile, file.relativePath(), dataComponentAnalysis);
         if (!result.parseErrors().isEmpty()) {
-            throw new IOException("Java AST changed between planning and transformation: " + file.relativePath());
+            throw new IOException("Java AST changed between planning and transformation: " + file.relativePath()
+                    + ": " + String.join(" | ", result.parseErrors()));
         }
         if (result.appliedMappings().isEmpty()) return new TransformationOutcome(null, Set.of());
         Files.writeString(stagedFile, result.source(), StandardCharsets.UTF_8);
