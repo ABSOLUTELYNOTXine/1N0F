@@ -352,6 +352,9 @@ public final class ProjectMigrationService {
                 if (generatedSupportPath.equals(DataComponentNbtSupport.OUTPUT_PATH)) {
                     supportSource = DataComponentNbtSupport.source();
                     mapping = "MC1211_FORGE1201_CUSTOM_DATA_COMPONENT_NBT_HELPER";
+                } else if (generatedSupportPath.equals(NetworkForgeSupport.OUTPUT_PATH)) {
+                    supportSource = NetworkForgeSupport.source();
+                    mapping = NetworkForgeSupport.MAPPING_PREFIX + "_CHANNEL_BOOTSTRAP";
                 } else if (generatedSupportPath.equals(NexusUtilityForgeSupport.ST_MATH_OUTPUT_PATH)) {
                     supportSource = NexusUtilityForgeSupport.stMathSource();
                     mapping = NexusUtilityForgeSupport.ST_MATH_MAPPING;
@@ -487,6 +490,10 @@ public final class ProjectMigrationService {
         if (result.appliedMappings().stream()
                 .anyMatch(mapping -> mapping.startsWith(DataComponentNbtSupport.MAPPING_PREFIX))) {
             generatedSupportPaths.add(DataComponentNbtSupport.OUTPUT_PATH);
+        }
+        if (result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.startsWith(NetworkForgeSupport.MAPPING_PREFIX))) {
+            generatedSupportPaths.add(NetworkForgeSupport.OUTPUT_PATH);
         }
         if (result.appliedMappings().stream()
                 .anyMatch(mapping -> mapping.startsWith(NexusUtilityForgeRule.ST_MATH_MAPPING_PREFIX))) {
