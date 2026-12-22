@@ -98,9 +98,22 @@ class NetworkPayloadForgeRuleTest {
                 "common/src/main/java/net/hecco/subterrous/definition/networking/c2s/PingInventoryNodesPayload.java");
         assertTrue(transformed.unresolvedApis().isEmpty(), transformed.unresolvedApis().toString());
 
+        var record = (org.eclipse.jdt.core.dom.RecordDeclaration) unit.types().get(0);
+        String ranges = java.util.stream.Stream.concat(
+                        record.superInterfaceTypes().stream()
+                                .map(value -> "interface " + value + " @" + ((org.eclipse.jdt.core.dom.ASTNode) value).getStartPosition()
+                                        + "+" + ((org.eclipse.jdt.core.dom.ASTNode) value).getLength()),
+                        record.bodyDeclarations().stream()
+                                .map(value -> value.getClass().getSimpleName() + " @" + ((org.eclipse.jdt.core.dom.ASTNode) value).getStartPosition()
+                                        + "+" + ((org.eclipse.jdt.core.dom.ASTNode) value).getLength()))
+                .collect(java.util.stream.Collectors.joining(", "));
         var document = new org.eclipse.jface.text.Document(source);
-        var edits = rewrite.rewriteAST(document, options);
-        edits.apply(document);
+        try {
+            var edits = rewrite.rewriteAST(document, options);
+            edits.apply(document);
+        } catch (RuntimeException exception) {
+            throw new AssertionError("Ping record source ranges: " + ranges, exception);
+        }
         assertTrue(document.get().contains("void encode(FriendlyByteBuf buf)"), document.get());
         assertTrue(document.get().contains("PingInventoryNodesPayload decode(FriendlyByteBuf buf)"), document.get());
     }
