@@ -413,13 +413,20 @@ public final class JavaAstTransformer {
             return new TransformResult(
                     transformed, appliedMappings, unresolvedImports, unresolvedApis, gateMatches, List.of());
         } catch (Exception exception) {
+            String stack = java.util.Arrays.stream(exception.getStackTrace())
+                    .limit(12)
+                    .map(frame -> frame.getClassName() + "." + frame.getMethodName()
+                            + ":" + frame.getLineNumber())
+                    .collect(java.util.stream.Collectors.joining(" <- "));
+            String diagnostic = "AST rewrite failed: " + exception.getClass().getName()
+                    + ": " + exception.getMessage() + (stack.isEmpty() ? "" : " [" + stack + "]");
             return new TransformResult(
                     source,
                     List.of(),
                     unresolvedImports,
                     unresolvedApis,
                     gateMatches,
-                    List.of("AST rewrite failed: " + exception.getMessage())
+                    List.of(diagnostic)
             );
         }
     }
