@@ -1,0 +1,151 @@
+package dev.oneof.migrator;
+
+import dev.oneof.core.model.EnvironmentDescriptor;
+import dev.oneof.core.model.MigrationProfile;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class NetworkPayloadForgeRuleTest {
+    @Test
+    void convertsMiasmerDancePayloadToFriendlyByteBufSerialization() {
+        String source = """
+                package net.hecco.subterrous.definition.networking.c2s;
+
+                import net.hecco.subterrous.registry.misc.STMessages;
+                import net.minecraft.core.GlobalPos;
+                import net.minecraft.core.UUIDUtil;
+                import net.minecraft.network.RegistryFriendlyByteBuf;
+                import net.minecraft.network.codec.StreamCodec;
+                import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+                import java.util.UUID;
+
+                public record MiasmerDancePayload(UUID miasmer, GlobalPos jukeboxPos) implements CustomPacketPayload {
+                    public static final Type<MiasmerDancePayload> ID = new Type<>(STMessages.MIASMER_DANCE);
+                    public static final StreamCodec<RegistryFriendlyByteBuf, MiasmerDancePayload> CODEC =
+                            StreamCodec.ofMember(MiasmerDancePayload::encode, MiasmerDancePayload::decode);
+                    private static void encode(MiasmerDancePayload payload, RegistryFriendlyByteBuf buf) {
+                        buf.writeJsonWithCodec(UUIDUtil.CODEC, payload.miasmer);
+                        buf.writeJsonWithCodec(GlobalPos.CODEC, payload.jukeboxPos);
+                    }
+                    private static MiasmerDancePayload decode(RegistryFriendlyByteBuf buf) {
+                        return new MiasmerDancePayload(buf.readJsonWithCodec(UUIDUtil.CODEC),
+                                buf.readJsonWithCodec(GlobalPos.CODEC));
+                    }
+                    public Type<? extends CustomPacketPayload> type() { return ID; }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile(),
+                "common/src/main/java/net/hecco/subterrous/definition/networking/c2s/MiasmerDancePayload.java",
+                DataComponentProjectLinkRule.Analysis.empty());
+
+        assertTrue(result.parseErrors().isEmpty(), result.parseErrors().toString());
+        assertTrue(result.source().contains("void encode(FriendlyByteBuf buf)"), result.source());
+        assertTrue(result.source().contains("STNetwork.writeCodec(buf, GlobalPos.CODEC, this.jukeboxPos())"), result.source());
+        assertTrue(result.source().contains("MiasmerDancePayload decode(FriendlyByteBuf buf)"), result.source());
+        assertTrue(result.source().contains("buf.writeUUID(this.miasmer())"), result.source());
+        assertFalse(result.source().contains("CustomPacketPayload"), result.source());
+        assertFalse(result.source().contains("StreamCodec"), result.source());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.startsWith(NetworkForgeSupport.MAPPING_PREFIX)));
+        assertTrue(result.unresolvedApis().isEmpty(), result.unresolvedApis().toString());
+        assertTrue(result.unresolvedImports().isEmpty(), result.unresolvedImports().toString());
+    }
+
+    @Test
+    void convertsCollectionAndRegistryBackedSyncPayloadsWithoutDroppingTheirFields() {
+        String source = """
+                package net.hecco.subterrous.definition.networking.definition_sync;
+
+                import net.hecco.subterrous.definition.data.cladding_material.CladdingMaterial;
+                import net.hecco.subterrous.registry.misc.STMessages;
+                import net.minecraft.network.RegistryFriendlyByteBuf;
+                import net.minecraft.network.codec.StreamCodec;
+                import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+                import net.minecraft.resources.ResourceLocation;
+                import java.util.HashMap;
+                import java.util.Map;
+
+                public record CladdingMaterialsSyncPayload(Map<ResourceLocation, CladdingMaterial> materials)
+                        implements CustomPacketPayload {
+                    public static final CustomPacketPayload.Type<CladdingMaterialsSyncPayload> ID =
+                            new CustomPacketPayload.Type<>(STMessages.CLADDING_MATERIALS_SYNC);
+                    public static final StreamCodec<RegistryFriendlyByteBuf, CladdingMaterialsSyncPayload> CODEC =
+                            StreamCodec.ofMember(CladdingMaterialsSyncPayload::encode, CladdingMaterialsSyncPayload::decode);
+                    private static void encode(CladdingMaterialsSyncPayload payload, RegistryFriendlyByteBuf buf) {
+                        buf.writeVarInt(payload.materials.size());
+                    }
+                    private static CladdingMaterialsSyncPayload decode(RegistryFriendlyByteBuf buf) {
+                        return new CladdingMaterialsSyncPayload(new HashMap<>());
+                    }
+                    public CustomPacketPayload.Type<? extends CustomPacketPayload> type() { return ID; }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile(),
+                "common/src/main/java/net/hecco/subterrous/definition/networking/definition_sync/CladdingMaterialsSyncPayload.java",
+                DataComponentProjectLinkRule.Analysis.empty());
+
+        assertTrue(result.parseErrors().isEmpty(), result.parseErrors().toString());
+        assertTrue(result.source().contains("STNetwork.writeCodec(buf, CladdingMaterial.CODEC, entry.getValue())"), result.source());
+        assertTrue(result.source().contains("STNetwork.readCodec(buf, CladdingMaterial.CODEC)"), result.source());
+        assertTrue(result.source().contains("materials.put(id, material)"), result.source());
+        assertFalse(result.source().contains("CustomPacketPayload"), result.source());
+        assertFalse(result.source().contains("StreamCodec"), result.source());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.startsWith(NetworkForgeSupport.MAPPING_PREFIX)));
+    }
+
+    @Test
+    void replacesNeoForgePayloadRegistrarLifecycleWithOneForgeBootstrap() {
+        String source = """
+                package net.hecco.subterrous;
+
+                import net.neoforged.bus.api.IEventBus;
+                import net.neoforged.fml.common.Mod;
+                import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+                import net.neoforged.neoforge.network.registration.PayloadRegistrar;
+
+                @Mod(Subterrous.MOD_ID)
+                public class SubterrousNeoforge {
+                    public SubterrousNeoforge(IEventBus eventBus) {
+                        eventBus.addListener(this::payloadHandlersSetup);
+                    }
+
+                    public void payloadHandlersSetup(RegisterPayloadHandlersEvent event) {
+                        PayloadRegistrar registrar = event.registrar(Subterrous.MOD_ID);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile(),
+                "neoforge/src/main/java/net/hecco/subterrous/SubterrousNeoforge.java",
+                DataComponentProjectLinkRule.Analysis.empty());
+
+        assertTrue(result.parseErrors().isEmpty(), result.parseErrors().toString());
+        assertTrue(result.source().contains("STNetwork.registerMessages()"), result.source());
+        assertFalse(result.source().contains("payloadHandlersSetup"), result.source());
+        assertFalse(result.source().contains("RegisterPayloadHandlersEvent"), result.source());
+        assertFalse(result.source().contains("PayloadRegistrar"), result.source());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.startsWith(NetworkForgeSupport.MAPPING_PREFIX)));
+        assertTrue(result.unresolvedApis().isEmpty(), result.unresolvedApis().toString());
+    }
+
+    private static MigrationProfile profile() {
+        return new MigrationProfile(
+                "mc-1.21.1-neoforge-to-1.20.1-forge",
+                "Minecraft 1.21.1 NeoForge to Minecraft 1.20.1 Forge",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(),
+                List.of()
+        );
+    }
+}
