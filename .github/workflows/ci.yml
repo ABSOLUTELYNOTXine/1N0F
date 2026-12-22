@@ -129,8 +129,989 @@ jobs:
             }
           }
 
-          if (Test-Path (Join-Path $output "src/main/resources/data")) {
-            throw "Unvalidated data resources leaked into the target runtime resources."
+          $targetDataRoot = Join-Path $output "src/main/resources/data"
+          $targetDataFiles = @()
+          if (Test-Path $targetDataRoot) {
+            $targetDataFiles = @(Get-ChildItem $targetDataRoot -Recurse -File)
+          }
+          if ($targetDataFiles.Count -ne 67) {
+            throw "Expected exactly 67 schema-validated block-tag resources in target data, found $($targetDataFiles.Count)."
+          }
+
+          foreach ($dataFile in $targetDataFiles) {
+            $relative = [System.IO.Path]::GetRelativePath($targetDataRoot, $dataFile.FullName).Replace("\", "/")
+            if ($relative -notmatch '^[a-z0-9_.-]+/tags/blocks/.+\.json
+          $forbiddenFiles = @(
+            "src/main/java/net/hecco/subterrous/SubterrousFabric.java",
+            "src/main/java/net/hecco/subterrous/SubterrousForge.java",
+            "src/main/java/net/hecco/subterrous/definition/compat/jei/JEIPlugin.java",
+            "src/main/java/net/hecco/subterrous/definition/compat/jei/SmithingCladdingCategoryExtension.java",
+            "src/main/java/net/hecco/subterrous/mixin/sodium/DefaultMaterialsMixin.java",
+            "src/main/java/net/hecco/subterrous/mixin/sodium/DefaultTerrainRenderPassesMixin.java",
+            "src/main/java/net/hecco/subterrous/mixin/sodium/SodiumWorldRendererMixin.java"
+          )
+          foreach ($relative in $forbiddenFiles) {
+            if (Test-Path (Join-Path $output $relative)) {
+              throw "Excluded/reference code leaked into the Forge source set: $relative"
+            }
+          }
+
+          $manifest = Get-Content (Join-Path $output "1N0F-SOURCE-MANIFEST.md") -Raw
+          foreach ($expected in @("common [COMMON]", "neoforge [NEOFORGE]", "fabric [FABRIC] (fabric)", "[FORGE] (.)", "buildSrc [BUILD_LOGIC]")) {
+            if (!$manifest.Contains($expected)) { throw "Source manifest is missing module accounting: $expected" }
+          }
+
+          $report = Get-Content (Join-Path $output "1N0F-MIGRATION-REPORT.md") -Raw
+          foreach ($resourcePath in @(
+            "common/src/main/resources/assets/subterrous/optifine/ctm/default/lucent_glass/lucent_glass.properties",
+            "common/src/main/resources/assets/subterrous/optifine/ctm/default/lucent_glass/lucent_glass_pane.properties"
+          )) {
+            $misclassified = "SOURCE_BUILD_MODEL_REQUIRED** — $resourcePath"
+            if ($report.Contains($misclassified)) {
+              throw "Resource .properties file was misclassified as Gradle build input: $resourcePath"
+            }
+          }
+
+          $requiredRules = @(
+            "MC1211_FORGE1201_DYE_COLOR_MAP_COLOR",
+            "MC1211_FORGE1201_DROP_EXPERIENCE_BLOCK_CTOR_ORDER",
+            "MC1211_FORGE1201_COLORED_FALLING_BLOCK_TO_SAND_BLOCK",
+            "MC1211_FORGE1201_BLOCK_PROPERTIES_COPY_FACTORY",
+            "MC1211_FORGE1201_REMOVE_UNSUPPORTED_DIODE_BLOCK_CODEC_OVERRIDE"
+          )
+          foreach ($rule in $requiredRules) {
+            if (!$report.Contains($rule)) { throw "Subterrous migration did not apply expected rule: $rule" }
+          }
+
+          if (!$report.Contains("RESOURCE_SCHEMA_MIGRATION_REQUIRED")) {
+            throw "Schema-sensitive resources were not reported as blockers."
+          }
+
+          if (!$report.Contains("UNKNOWN_SOURCE_IMPORT")) {
+            throw "Unreplaced NexusLib APIs were not reported as explicit no-library blockers."
+          }
+          if (!$report.Contains("OPTIONAL_INTEGRATION_EXCLUDED")) {
+            throw "Optional JEI/Sodium source exclusions were not recorded."
+          }
+
+          $generatedBuild = Get-Content (Join-Path $output "build.gradle") -Raw
+          if ($generatedBuild.Contains("curse.maven") -or $generatedBuild.Contains("jei-238222") -or $generatedBuild.Contains("sodium-394468")) {
+            throw "No-library target build contains an optional third-party dependency."
+          }
+          $dependencyReport = Get-Content (Join-Path $output "1N0F-DEPENDENCIES.md") -Raw
+          foreach ($excluded in @("jei-238222:7420587 -> EXCLUDED [NO_LIB_POLICY]", "sodium-394468:6382651 -> EXCLUDED [NO_LIB_POLICY]")) {
+            if (!$dependencyReport.Contains($excluded)) { throw "Missing no-library dependency exclusion record: $excluded" }
+          }
+
+          $finalHash = (Get-FileHash $originalFile -Algorithm SHA256).Hash
+          if ($finalHash -ne $originalHash) { throw "The source project was modified during migration." }
+
+          if ($migrationExitCode -ne 0) {
+            Write-Warning "The source project was assembled. The target JAR build failed and its diagnostics were preserved; continuing to independent compile checks."
+            $global:LASTEXITCODE = 0
+          }
+
+      - name: Set up Java 17 for generated Forge target
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configure generated ForgeGradle project with its wrapper
+        shell: pwsh
+        run: |
+          $output = Join-Path (Get-Location).Path "build/integration/Subterrous-working-copy"
+          Push-Location $output
+          try {
+            .\gradlew.bat help --no-daemon --stacktrace
+            if ($LASTEXITCODE -ne 0) {
+              throw "The generated ForgeGradle project failed Gradle configuration."
+            }
+          }
+          finally {
+            Pop-Location
+          }
+
+      - name: Compile generated Data Component NBT helper and callsite against Forge 1.20.1
+        shell: pwsh
+        run: |
+          $workspace = (Get-Location).Path
+          $output = Join-Path $workspace "build/integration/Subterrous-working-copy"
+          $template = Join-Path $workspace "migrator/src/main/resources/dev/oneof/migrator/templates/DataComponentNbt.java"
+          $fixtureTemplate = Join-Path $workspace "migrator/src/main/resources/dev/oneof/migrator/templates/DataComponentNbtCompileFixture.java"
+          $sourceDirectory = Join-Path $output "build/adapter-check/src/main/java/oneof/generated"
+          $source = Join-Path $sourceDirectory "DataComponentNbt.java"
+          $fixtureSource = Join-Path $sourceDirectory "DataComponentNbtCompileFixture.java"
+          $initScript = Join-Path $workspace "build/adapter-check.init.gradle"
+
+          New-Item -ItemType Directory -Force -Path $sourceDirectory | Out-Null
+          Copy-Item $template $source -Force
+          Copy-Item $fixtureTemplate $fixtureSource -Force
+
+          @'
+          gradle.projectsEvaluated {
+              def targetProject = gradle.rootProject
+              def mainSourceSet = targetProject.extensions.getByName('sourceSets').getByName('main')
+              targetProject.tasks.register('compileDataComponentNbtAdapter', org.gradle.api.tasks.compile.JavaCompile) {
+                  source(targetProject.fileTree('build/adapter-check/src/main/java') {
+                      include '**/*.java'
+                  })
+                  classpath = mainSourceSet.compileClasspath
+                  destinationDirectory.set(targetProject.layout.buildDirectory.dir('adapter-check/classes'))
+                  options.release.set(17)
+                  options.encoding = 'UTF-8'
+              }
+          }
+          '@ | Set-Content -Path $initScript -Encoding UTF8
+
+          Push-Location $output
+          try {
+            .\gradlew.bat -I $initScript compileDataComponentNbtAdapter --no-daemon --stacktrace
+            if ($LASTEXITCODE -ne 0) {
+              throw "The generated Data Component NBT helper and all seven adapter call forms failed compilation against the Forge 1.20.1 target classpath."
+            }
+          }
+          finally {
+            Pop-Location
+          }
+
+      - name: Compile generated Subterrous Java sources against Forge 1.20.1
+        id: generated-subterrous-compile
+        shell: pwsh
+        run: |
+          $workspace = (Get-Location).Path
+          $output = Join-Path $workspace "build/integration/Subterrous-working-copy"
+          $log = Join-Path $workspace "build/integration/subterrous-generated-compile.log"
+          $status = Join-Path $workspace "build/integration/subterrous-generated-compile-status.md"
+
+          New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
+          Push-Location $output
+          try {
+            & .\gradlew.bat compileJava --no-daemon --stacktrace *> $log
+            $compileExitCode = $LASTEXITCODE
+          }
+          finally {
+            Pop-Location
+          }
+
+          if ($compileExitCode -eq 0) {
+            @(
+              "# Generated Subterrous source compilation",
+              "",
+              "Result: **PASSED**",
+              "",
+              'Command: gradlew.bat compileJava --no-daemon --stacktrace',
+              "Environment: Windows, Java 17, Forge 47.4.28 target profile."
+            ) | Set-Content -Path $status -Encoding UTF8
+            Write-Host "Generated Subterrous Java sources compiled against the Forge 1.20.1 target."
+          }
+          else {
+            $diagnostics = @(Select-String -Path $log -Pattern "error:|cannot find symbol|package .* does not exist|Could not resolve|Could not find .*" |
+              Select-Object -First 80 | ForEach-Object { $_.Line })
+            @(
+              "# Generated Subterrous source compilation",
+              "",
+              "Result: **FAILED**; the generated Java source set is not BUILT until these diagnostics are resolved.",
+              "",
+              'Command: gradlew.bat compileJava --no-daemon --stacktrace',
+              "Exit code: $compileExitCode",
+              "Environment: Windows, Java 17, Forge 47.4.28 target profile.",
+              "",
+              "## First compiler/dependency diagnostics",
+              "",
+              ' ```text',
+              $diagnostics,
+              ' ```',
+              "",
+              'Full output: subterrous-generated-compile.log'
+            ) | Set-Content -Path $status -Encoding UTF8
+            Write-Host "::warning title=Generated Subterrous compile failed::See subterrous-generated-compile.log artifact for compiler diagnostics."
+            throw "The generated Subterrous Java source set does not compile yet. Diagnostic log was retained."
+          }
+
+      - name: Build generated Subterrous Forge mod JAR
+        if: always()
+        shell: pwsh
+        run: |
+          $workspace = (Get-Location).Path
+          $output = Join-Path $workspace "build/integration/Subterrous-working-copy"
+          $log = Join-Path $workspace "build/integration/subterrous-forge-jar-build.log"
+          $status = Join-Path $workspace "build/integration/subterrous-forge-jar-build-status.md"
+
+          if (!(Test-Path (Join-Path $output "gradlew.bat"))) {
+            @(
+              "# Forge JAR build",
+              "",
+              "Result: **SKIPPED**",
+              "",
+              "No generated Forge project was available because the earlier source migration step did not complete."
+            ) | Set-Content -Path $status -Encoding UTF8
+            Write-Host "JAR build skipped because no generated Forge project exists."
+            return
+          }
+
+          Push-Location $output
+          try {
+            & .\gradlew.bat clean build --no-daemon --stacktrace *> $log
+            $buildExitCode = $LASTEXITCODE
+          }
+          finally {
+            Pop-Location
+          }
+
+          if ($buildExitCode -ne 0) {
+            @(
+              "# Forge JAR build",
+              "",
+              "Result: **FAILED**",
+              "",
+              "Command: gradlew.bat clean build --no-daemon --stacktrace",
+              "Exit code: $buildExitCode",
+              "Full output: subterrous-forge-jar-build.log"
+            ) | Set-Content -Path $status -Encoding UTF8
+            throw "The generated Forge project did not produce a mod JAR."
+          }
+
+          $jars = @(Get-ChildItem (Join-Path $output "build/libs") -File -Filter "*.jar" |
+            Where-Object { $_.Name -notmatch '(sources|javadoc|dev|universal)' })
+          if ($jars.Count -eq 0) { throw "Gradle build passed but no candidate mod JAR was found in build/libs." }
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $valid = @()
+          foreach ($jar in $jars) {
+            $archive = [System.IO.Compression.ZipFile]::OpenRead($jar.FullName)
+            try {
+              $hasMetadata = $null -ne $archive.GetEntry("META-INF/mods.toml")
+              $hasClass = @($archive.Entries | Where-Object { $_.FullName.EndsWith(".class") }).Count -gt 0
+              if ($hasMetadata -and $hasClass) { $valid += $jar }
+            }
+            finally { $archive.Dispose() }
+          }
+          if ($valid.Count -ne 1) {
+            throw "Expected exactly one reobfuscated mod JAR containing META-INF/mods.toml and classes; found $($valid.Count)."
+          }
+
+          @(
+            "# Forge JAR build",
+            "",
+            "Result: **PASSED**",
+            "",
+            "Artifact: $($valid[0].FullName)",
+            "SHA-256: $((Get-FileHash $valid[0].FullName -Algorithm SHA256).Hash)",
+            "Command: gradlew.bat clean build --no-daemon --stacktrace",
+            "The artifact contains META-INF/mods.toml and compiled classes."
+          ) | Set-Content -Path $status -Encoding UTF8
+
+      - name: Publish generated Forge mod JAR and build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: subterrous-forge-mod-jar
+          path: |
+            build/integration/Subterrous-working-copy/build/libs/*.jar
+            build/integration/subterrous-forge-jar-build.log
+            build/integration/subterrous-forge-jar-build-status.md
+          if-no-files-found: warn
+      - name: Publish Subterrous migration evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: subterrous-migration-evidence
+          path: |
+            build/integration/Subterrous-working-copy/1N0F-MIGRATION-REPORT.md
+            build/integration/Subterrous-working-copy/1N0F-SOURCE-MANIFEST.md
+            build/integration/Subterrous-working-copy/settings.gradle
+            build/integration/Subterrous-working-copy/build.gradle
+            build/integration/Subterrous-working-copy/gradle.properties
+            build/integration/Subterrous-working-copy/gradle/wrapper/gradle-wrapper.properties
+            build/integration/Subterrous-working-copy/gradlew.bat
+            build/integration/Subterrous-working-copy/src/main/resources/META-INF/mods.toml
+            build/integration/Subterrous-working-copy/1N0F-DEPENDENCIES.md
+            build/integration/Subterrous-working-copy/1N0F-BUILD.log
+            build/integration/Subterrous-working-copy/1N0F-BUILD-REPORT.md
+            build/integration/subterrous-generated-compile.log
+            build/integration/subterrous-generated-compile-status.md
+          if-no-files-found: warn
+
+      - name: Prepare portable folder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/1N0F/studio | Out-Null
+          New-Item -ItemType Directory -Force -Path dist/1N0F/cli | Out-Null
+          Copy-Item -Path studio/build/install/studio/* -Destination dist/1N0F/studio -Recurse -Force
+          Copy-Item -Path cli/build/install/cli/* -Destination dist/1N0F/cli -Recurse -Force
+
+      - name: Publish desktop and CLI distributions
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 1N0F-distributions
+          path: dist/1N0F/
+          if-no-files-found: error
+          retention-days: 14
+) {
+              throw "An unvalidated data resource leaked into the target runtime resources: $relative"
+            }
+
+            try {
+              $tag = Get-Content $dataFile.FullName -Raw | ConvertFrom-Json -AsHashtable
+            }
+            catch {
+              throw "Migrated block tag is not valid JSON: $relative"
+            }
+            if ($tag -isnot [System.Collections.IDictionary]) {
+              throw "Migrated block tag root must be a JSON object: $relative"
+            }
+            $unknownFields = @($tag.Keys | Where-Object { $_ -notin @("replace", "values") })
+            if ($unknownFields.Count -gt 0) {
+              throw "Migrated block tag contains unsupported fields: $relative ($($unknownFields -join ', '))"
+            }
+            if (($tag.Keys -contains "replace") -and $tag["replace"] -isnot [bool]) {
+              throw "Migrated block tag 'replace' must be boolean: $relative"
+            }
+            if (($tag.Keys -notcontains "values") -or $tag["values"] -isnot [System.Collections.IList]) {
+              throw "Migrated block tag must contain a values array: $relative"
+            }
+
+            foreach ($entry in $tag["values"]) {
+              if ($entry -is [string]) {
+                if ($entry -notmatch '^#?(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+
+          $forbiddenFiles = @(
+            "src/main/java/net/hecco/subterrous/SubterrousFabric.java",
+            "src/main/java/net/hecco/subterrous/SubterrousForge.java",
+            "src/main/java/net/hecco/subterrous/definition/compat/jei/JEIPlugin.java",
+            "src/main/java/net/hecco/subterrous/definition/compat/jei/SmithingCladdingCategoryExtension.java",
+            "src/main/java/net/hecco/subterrous/mixin/sodium/DefaultMaterialsMixin.java",
+            "src/main/java/net/hecco/subterrous/mixin/sodium/DefaultTerrainRenderPassesMixin.java",
+            "src/main/java/net/hecco/subterrous/mixin/sodium/SodiumWorldRendererMixin.java"
+          )
+          foreach ($relative in $forbiddenFiles) {
+            if (Test-Path (Join-Path $output $relative)) {
+              throw "Excluded/reference code leaked into the Forge source set: $relative"
+            }
+          }
+
+          $manifest = Get-Content (Join-Path $output "1N0F-SOURCE-MANIFEST.md") -Raw
+          foreach ($expected in @("common [COMMON]", "neoforge [NEOFORGE]", "fabric [FABRIC] (fabric)", "[FORGE] (.)", "buildSrc [BUILD_LOGIC]")) {
+            if (!$manifest.Contains($expected)) { throw "Source manifest is missing module accounting: $expected" }
+          }
+
+          $report = Get-Content (Join-Path $output "1N0F-MIGRATION-REPORT.md") -Raw
+          foreach ($resourcePath in @(
+            "common/src/main/resources/assets/subterrous/optifine/ctm/default/lucent_glass/lucent_glass.properties",
+            "common/src/main/resources/assets/subterrous/optifine/ctm/default/lucent_glass/lucent_glass_pane.properties"
+          )) {
+            $misclassified = "SOURCE_BUILD_MODEL_REQUIRED** — $resourcePath"
+            if ($report.Contains($misclassified)) {
+              throw "Resource .properties file was misclassified as Gradle build input: $resourcePath"
+            }
+          }
+
+          $requiredRules = @(
+            "MC1211_FORGE1201_DYE_COLOR_MAP_COLOR",
+            "MC1211_FORGE1201_DROP_EXPERIENCE_BLOCK_CTOR_ORDER",
+            "MC1211_FORGE1201_COLORED_FALLING_BLOCK_TO_SAND_BLOCK",
+            "MC1211_FORGE1201_BLOCK_PROPERTIES_COPY_FACTORY",
+            "MC1211_FORGE1201_REMOVE_UNSUPPORTED_DIODE_BLOCK_CODEC_OVERRIDE"
+          )
+          foreach ($rule in $requiredRules) {
+            if (!$report.Contains($rule)) { throw "Subterrous migration did not apply expected rule: $rule" }
+          }
+
+          if (!$report.Contains("RESOURCE_SCHEMA_MIGRATION_REQUIRED")) {
+            throw "Schema-sensitive resources were not reported as blockers."
+          }
+
+          if (!$report.Contains("UNKNOWN_SOURCE_IMPORT")) {
+            throw "Unreplaced NexusLib APIs were not reported as explicit no-library blockers."
+          }
+          if (!$report.Contains("OPTIONAL_INTEGRATION_EXCLUDED")) {
+            throw "Optional JEI/Sodium source exclusions were not recorded."
+          }
+
+          $generatedBuild = Get-Content (Join-Path $output "build.gradle") -Raw
+          if ($generatedBuild.Contains("curse.maven") -or $generatedBuild.Contains("jei-238222") -or $generatedBuild.Contains("sodium-394468")) {
+            throw "No-library target build contains an optional third-party dependency."
+          }
+          $dependencyReport = Get-Content (Join-Path $output "1N0F-DEPENDENCIES.md") -Raw
+          foreach ($excluded in @("jei-238222:7420587 -> EXCLUDED [NO_LIB_POLICY]", "sodium-394468:6382651 -> EXCLUDED [NO_LIB_POLICY]")) {
+            if (!$dependencyReport.Contains($excluded)) { throw "Missing no-library dependency exclusion record: $excluded" }
+          }
+
+          $finalHash = (Get-FileHash $originalFile -Algorithm SHA256).Hash
+          if ($finalHash -ne $originalHash) { throw "The source project was modified during migration." }
+
+          if ($migrationExitCode -ne 0) {
+            Write-Warning "The source project was assembled. The target JAR build failed and its diagnostics were preserved; continuing to independent compile checks."
+            $global:LASTEXITCODE = 0
+          }
+
+      - name: Set up Java 17 for generated Forge target
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configure generated ForgeGradle project with its wrapper
+        shell: pwsh
+        run: |
+          $output = Join-Path (Get-Location).Path "build/integration/Subterrous-working-copy"
+          Push-Location $output
+          try {
+            .\gradlew.bat help --no-daemon --stacktrace
+            if ($LASTEXITCODE -ne 0) {
+              throw "The generated ForgeGradle project failed Gradle configuration."
+            }
+          }
+          finally {
+            Pop-Location
+          }
+
+      - name: Compile generated Data Component NBT helper and callsite against Forge 1.20.1
+        shell: pwsh
+        run: |
+          $workspace = (Get-Location).Path
+          $output = Join-Path $workspace "build/integration/Subterrous-working-copy"
+          $template = Join-Path $workspace "migrator/src/main/resources/dev/oneof/migrator/templates/DataComponentNbt.java"
+          $fixtureTemplate = Join-Path $workspace "migrator/src/main/resources/dev/oneof/migrator/templates/DataComponentNbtCompileFixture.java"
+          $sourceDirectory = Join-Path $output "build/adapter-check/src/main/java/oneof/generated"
+          $source = Join-Path $sourceDirectory "DataComponentNbt.java"
+          $fixtureSource = Join-Path $sourceDirectory "DataComponentNbtCompileFixture.java"
+          $initScript = Join-Path $workspace "build/adapter-check.init.gradle"
+
+          New-Item -ItemType Directory -Force -Path $sourceDirectory | Out-Null
+          Copy-Item $template $source -Force
+          Copy-Item $fixtureTemplate $fixtureSource -Force
+
+          @'
+          gradle.projectsEvaluated {
+              def targetProject = gradle.rootProject
+              def mainSourceSet = targetProject.extensions.getByName('sourceSets').getByName('main')
+              targetProject.tasks.register('compileDataComponentNbtAdapter', org.gradle.api.tasks.compile.JavaCompile) {
+                  source(targetProject.fileTree('build/adapter-check/src/main/java') {
+                      include '**/*.java'
+                  })
+                  classpath = mainSourceSet.compileClasspath
+                  destinationDirectory.set(targetProject.layout.buildDirectory.dir('adapter-check/classes'))
+                  options.release.set(17)
+                  options.encoding = 'UTF-8'
+              }
+          }
+          '@ | Set-Content -Path $initScript -Encoding UTF8
+
+          Push-Location $output
+          try {
+            .\gradlew.bat -I $initScript compileDataComponentNbtAdapter --no-daemon --stacktrace
+            if ($LASTEXITCODE -ne 0) {
+              throw "The generated Data Component NBT helper and all seven adapter call forms failed compilation against the Forge 1.20.1 target classpath."
+            }
+          }
+          finally {
+            Pop-Location
+          }
+
+      - name: Compile generated Subterrous Java sources against Forge 1.20.1
+        id: generated-subterrous-compile
+        shell: pwsh
+        run: |
+          $workspace = (Get-Location).Path
+          $output = Join-Path $workspace "build/integration/Subterrous-working-copy"
+          $log = Join-Path $workspace "build/integration/subterrous-generated-compile.log"
+          $status = Join-Path $workspace "build/integration/subterrous-generated-compile-status.md"
+
+          New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
+          Push-Location $output
+          try {
+            & .\gradlew.bat compileJava --no-daemon --stacktrace *> $log
+            $compileExitCode = $LASTEXITCODE
+          }
+          finally {
+            Pop-Location
+          }
+
+          if ($compileExitCode -eq 0) {
+            @(
+              "# Generated Subterrous source compilation",
+              "",
+              "Result: **PASSED**",
+              "",
+              'Command: gradlew.bat compileJava --no-daemon --stacktrace',
+              "Environment: Windows, Java 17, Forge 47.4.28 target profile."
+            ) | Set-Content -Path $status -Encoding UTF8
+            Write-Host "Generated Subterrous Java sources compiled against the Forge 1.20.1 target."
+          }
+          else {
+            $diagnostics = @(Select-String -Path $log -Pattern "error:|cannot find symbol|package .* does not exist|Could not resolve|Could not find .*" |
+              Select-Object -First 80 | ForEach-Object { $_.Line })
+            @(
+              "# Generated Subterrous source compilation",
+              "",
+              "Result: **FAILED**; the generated Java source set is not BUILT until these diagnostics are resolved.",
+              "",
+              'Command: gradlew.bat compileJava --no-daemon --stacktrace',
+              "Exit code: $compileExitCode",
+              "Environment: Windows, Java 17, Forge 47.4.28 target profile.",
+              "",
+              "## First compiler/dependency diagnostics",
+              "",
+              ' ```text',
+              $diagnostics,
+              ' ```',
+              "",
+              'Full output: subterrous-generated-compile.log'
+            ) | Set-Content -Path $status -Encoding UTF8
+            Write-Host "::warning title=Generated Subterrous compile failed::See subterrous-generated-compile.log artifact for compiler diagnostics."
+            throw "The generated Subterrous Java source set does not compile yet. Diagnostic log was retained."
+          }
+
+      - name: Build generated Subterrous Forge mod JAR
+        if: always()
+        shell: pwsh
+        run: |
+          $workspace = (Get-Location).Path
+          $output = Join-Path $workspace "build/integration/Subterrous-working-copy"
+          $log = Join-Path $workspace "build/integration/subterrous-forge-jar-build.log"
+          $status = Join-Path $workspace "build/integration/subterrous-forge-jar-build-status.md"
+
+          if (!(Test-Path (Join-Path $output "gradlew.bat"))) {
+            @(
+              "# Forge JAR build",
+              "",
+              "Result: **SKIPPED**",
+              "",
+              "No generated Forge project was available because the earlier source migration step did not complete."
+            ) | Set-Content -Path $status -Encoding UTF8
+            Write-Host "JAR build skipped because no generated Forge project exists."
+            return
+          }
+
+          Push-Location $output
+          try {
+            & .\gradlew.bat clean build --no-daemon --stacktrace *> $log
+            $buildExitCode = $LASTEXITCODE
+          }
+          finally {
+            Pop-Location
+          }
+
+          if ($buildExitCode -ne 0) {
+            @(
+              "# Forge JAR build",
+              "",
+              "Result: **FAILED**",
+              "",
+              "Command: gradlew.bat clean build --no-daemon --stacktrace",
+              "Exit code: $buildExitCode",
+              "Full output: subterrous-forge-jar-build.log"
+            ) | Set-Content -Path $status -Encoding UTF8
+            throw "The generated Forge project did not produce a mod JAR."
+          }
+
+          $jars = @(Get-ChildItem (Join-Path $output "build/libs") -File -Filter "*.jar" |
+            Where-Object { $_.Name -notmatch '(sources|javadoc|dev|universal)' })
+          if ($jars.Count -eq 0) { throw "Gradle build passed but no candidate mod JAR was found in build/libs." }
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $valid = @()
+          foreach ($jar in $jars) {
+            $archive = [System.IO.Compression.ZipFile]::OpenRead($jar.FullName)
+            try {
+              $hasMetadata = $null -ne $archive.GetEntry("META-INF/mods.toml")
+              $hasClass = @($archive.Entries | Where-Object { $_.FullName.EndsWith(".class") }).Count -gt 0
+              if ($hasMetadata -and $hasClass) { $valid += $jar }
+            }
+            finally { $archive.Dispose() }
+          }
+          if ($valid.Count -ne 1) {
+            throw "Expected exactly one reobfuscated mod JAR containing META-INF/mods.toml and classes; found $($valid.Count)."
+          }
+
+          @(
+            "# Forge JAR build",
+            "",
+            "Result: **PASSED**",
+            "",
+            "Artifact: $($valid[0].FullName)",
+            "SHA-256: $((Get-FileHash $valid[0].FullName -Algorithm SHA256).Hash)",
+            "Command: gradlew.bat clean build --no-daemon --stacktrace",
+            "The artifact contains META-INF/mods.toml and compiled classes."
+          ) | Set-Content -Path $status -Encoding UTF8
+
+      - name: Publish generated Forge mod JAR and build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: subterrous-forge-mod-jar
+          path: |
+            build/integration/Subterrous-working-copy/build/libs/*.jar
+            build/integration/subterrous-forge-jar-build.log
+            build/integration/subterrous-forge-jar-build-status.md
+          if-no-files-found: warn
+      - name: Publish Subterrous migration evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: subterrous-migration-evidence
+          path: |
+            build/integration/Subterrous-working-copy/1N0F-MIGRATION-REPORT.md
+            build/integration/Subterrous-working-copy/1N0F-SOURCE-MANIFEST.md
+            build/integration/Subterrous-working-copy/settings.gradle
+            build/integration/Subterrous-working-copy/build.gradle
+            build/integration/Subterrous-working-copy/gradle.properties
+            build/integration/Subterrous-working-copy/gradle/wrapper/gradle-wrapper.properties
+            build/integration/Subterrous-working-copy/gradlew.bat
+            build/integration/Subterrous-working-copy/src/main/resources/META-INF/mods.toml
+            build/integration/Subterrous-working-copy/1N0F-DEPENDENCIES.md
+            build/integration/Subterrous-working-copy/1N0F-BUILD.log
+            build/integration/Subterrous-working-copy/1N0F-BUILD-REPORT.md
+            build/integration/subterrous-generated-compile.log
+            build/integration/subterrous-generated-compile-status.md
+          if-no-files-found: warn
+
+      - name: Prepare portable folder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/1N0F/studio | Out-Null
+          New-Item -ItemType Directory -Force -Path dist/1N0F/cli | Out-Null
+          Copy-Item -Path studio/build/install/studio/* -Destination dist/1N0F/studio -Recurse -Force
+          Copy-Item -Path cli/build/install/cli/* -Destination dist/1N0F/cli -Recurse -Force
+
+      - name: Publish desktop and CLI distributions
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 1N0F-distributions
+          path: dist/1N0F/
+          if-no-files-found: error
+          retention-days: 14
+) {
+                  throw "Migrated block tag contains an invalid resource location: $relative"
+                }
+                continue
+              }
+              if ($entry -isnot [System.Collections.IDictionary]) {
+                throw "Migrated block tag entry must be a string or optional-entry object: $relative"
+              }
+              $entryUnknownFields = @($entry.Keys | Where-Object { $_ -notin @("id", "required") })
+              if ($entryUnknownFields.Count -gt 0 -or ($entry.Keys -notcontains "id")) {
+                throw "Migrated block tag optional entry has unsupported or missing fields: $relative"
+              }
+              if ($entry["id"] -isnot [string] -or $entry["id"] -notmatch '^#?(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+
+          $forbiddenFiles = @(
+            "src/main/java/net/hecco/subterrous/SubterrousFabric.java",
+            "src/main/java/net/hecco/subterrous/SubterrousForge.java",
+            "src/main/java/net/hecco/subterrous/definition/compat/jei/JEIPlugin.java",
+            "src/main/java/net/hecco/subterrous/definition/compat/jei/SmithingCladdingCategoryExtension.java",
+            "src/main/java/net/hecco/subterrous/mixin/sodium/DefaultMaterialsMixin.java",
+            "src/main/java/net/hecco/subterrous/mixin/sodium/DefaultTerrainRenderPassesMixin.java",
+            "src/main/java/net/hecco/subterrous/mixin/sodium/SodiumWorldRendererMixin.java"
+          )
+          foreach ($relative in $forbiddenFiles) {
+            if (Test-Path (Join-Path $output $relative)) {
+              throw "Excluded/reference code leaked into the Forge source set: $relative"
+            }
+          }
+
+          $manifest = Get-Content (Join-Path $output "1N0F-SOURCE-MANIFEST.md") -Raw
+          foreach ($expected in @("common [COMMON]", "neoforge [NEOFORGE]", "fabric [FABRIC] (fabric)", "[FORGE] (.)", "buildSrc [BUILD_LOGIC]")) {
+            if (!$manifest.Contains($expected)) { throw "Source manifest is missing module accounting: $expected" }
+          }
+
+          $report = Get-Content (Join-Path $output "1N0F-MIGRATION-REPORT.md") -Raw
+          foreach ($resourcePath in @(
+            "common/src/main/resources/assets/subterrous/optifine/ctm/default/lucent_glass/lucent_glass.properties",
+            "common/src/main/resources/assets/subterrous/optifine/ctm/default/lucent_glass/lucent_glass_pane.properties"
+          )) {
+            $misclassified = "SOURCE_BUILD_MODEL_REQUIRED** — $resourcePath"
+            if ($report.Contains($misclassified)) {
+              throw "Resource .properties file was misclassified as Gradle build input: $resourcePath"
+            }
+          }
+
+          $requiredRules = @(
+            "MC1211_FORGE1201_DYE_COLOR_MAP_COLOR",
+            "MC1211_FORGE1201_DROP_EXPERIENCE_BLOCK_CTOR_ORDER",
+            "MC1211_FORGE1201_COLORED_FALLING_BLOCK_TO_SAND_BLOCK",
+            "MC1211_FORGE1201_BLOCK_PROPERTIES_COPY_FACTORY",
+            "MC1211_FORGE1201_REMOVE_UNSUPPORTED_DIODE_BLOCK_CODEC_OVERRIDE"
+          )
+          foreach ($rule in $requiredRules) {
+            if (!$report.Contains($rule)) { throw "Subterrous migration did not apply expected rule: $rule" }
+          }
+
+          if (!$report.Contains("RESOURCE_SCHEMA_MIGRATION_REQUIRED")) {
+            throw "Schema-sensitive resources were not reported as blockers."
+          }
+
+          if (!$report.Contains("UNKNOWN_SOURCE_IMPORT")) {
+            throw "Unreplaced NexusLib APIs were not reported as explicit no-library blockers."
+          }
+          if (!$report.Contains("OPTIONAL_INTEGRATION_EXCLUDED")) {
+            throw "Optional JEI/Sodium source exclusions were not recorded."
+          }
+
+          $generatedBuild = Get-Content (Join-Path $output "build.gradle") -Raw
+          if ($generatedBuild.Contains("curse.maven") -or $generatedBuild.Contains("jei-238222") -or $generatedBuild.Contains("sodium-394468")) {
+            throw "No-library target build contains an optional third-party dependency."
+          }
+          $dependencyReport = Get-Content (Join-Path $output "1N0F-DEPENDENCIES.md") -Raw
+          foreach ($excluded in @("jei-238222:7420587 -> EXCLUDED [NO_LIB_POLICY]", "sodium-394468:6382651 -> EXCLUDED [NO_LIB_POLICY]")) {
+            if (!$dependencyReport.Contains($excluded)) { throw "Missing no-library dependency exclusion record: $excluded" }
+          }
+
+          $finalHash = (Get-FileHash $originalFile -Algorithm SHA256).Hash
+          if ($finalHash -ne $originalHash) { throw "The source project was modified during migration." }
+
+          if ($migrationExitCode -ne 0) {
+            Write-Warning "The source project was assembled. The target JAR build failed and its diagnostics were preserved; continuing to independent compile checks."
+            $global:LASTEXITCODE = 0
+          }
+
+      - name: Set up Java 17 for generated Forge target
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configure generated ForgeGradle project with its wrapper
+        shell: pwsh
+        run: |
+          $output = Join-Path (Get-Location).Path "build/integration/Subterrous-working-copy"
+          Push-Location $output
+          try {
+            .\gradlew.bat help --no-daemon --stacktrace
+            if ($LASTEXITCODE -ne 0) {
+              throw "The generated ForgeGradle project failed Gradle configuration."
+            }
+          }
+          finally {
+            Pop-Location
+          }
+
+      - name: Compile generated Data Component NBT helper and callsite against Forge 1.20.1
+        shell: pwsh
+        run: |
+          $workspace = (Get-Location).Path
+          $output = Join-Path $workspace "build/integration/Subterrous-working-copy"
+          $template = Join-Path $workspace "migrator/src/main/resources/dev/oneof/migrator/templates/DataComponentNbt.java"
+          $fixtureTemplate = Join-Path $workspace "migrator/src/main/resources/dev/oneof/migrator/templates/DataComponentNbtCompileFixture.java"
+          $sourceDirectory = Join-Path $output "build/adapter-check/src/main/java/oneof/generated"
+          $source = Join-Path $sourceDirectory "DataComponentNbt.java"
+          $fixtureSource = Join-Path $sourceDirectory "DataComponentNbtCompileFixture.java"
+          $initScript = Join-Path $workspace "build/adapter-check.init.gradle"
+
+          New-Item -ItemType Directory -Force -Path $sourceDirectory | Out-Null
+          Copy-Item $template $source -Force
+          Copy-Item $fixtureTemplate $fixtureSource -Force
+
+          @'
+          gradle.projectsEvaluated {
+              def targetProject = gradle.rootProject
+              def mainSourceSet = targetProject.extensions.getByName('sourceSets').getByName('main')
+              targetProject.tasks.register('compileDataComponentNbtAdapter', org.gradle.api.tasks.compile.JavaCompile) {
+                  source(targetProject.fileTree('build/adapter-check/src/main/java') {
+                      include '**/*.java'
+                  })
+                  classpath = mainSourceSet.compileClasspath
+                  destinationDirectory.set(targetProject.layout.buildDirectory.dir('adapter-check/classes'))
+                  options.release.set(17)
+                  options.encoding = 'UTF-8'
+              }
+          }
+          '@ | Set-Content -Path $initScript -Encoding UTF8
+
+          Push-Location $output
+          try {
+            .\gradlew.bat -I $initScript compileDataComponentNbtAdapter --no-daemon --stacktrace
+            if ($LASTEXITCODE -ne 0) {
+              throw "The generated Data Component NBT helper and all seven adapter call forms failed compilation against the Forge 1.20.1 target classpath."
+            }
+          }
+          finally {
+            Pop-Location
+          }
+
+      - name: Compile generated Subterrous Java sources against Forge 1.20.1
+        id: generated-subterrous-compile
+        shell: pwsh
+        run: |
+          $workspace = (Get-Location).Path
+          $output = Join-Path $workspace "build/integration/Subterrous-working-copy"
+          $log = Join-Path $workspace "build/integration/subterrous-generated-compile.log"
+          $status = Join-Path $workspace "build/integration/subterrous-generated-compile-status.md"
+
+          New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null
+          Push-Location $output
+          try {
+            & .\gradlew.bat compileJava --no-daemon --stacktrace *> $log
+            $compileExitCode = $LASTEXITCODE
+          }
+          finally {
+            Pop-Location
+          }
+
+          if ($compileExitCode -eq 0) {
+            @(
+              "# Generated Subterrous source compilation",
+              "",
+              "Result: **PASSED**",
+              "",
+              'Command: gradlew.bat compileJava --no-daemon --stacktrace',
+              "Environment: Windows, Java 17, Forge 47.4.28 target profile."
+            ) | Set-Content -Path $status -Encoding UTF8
+            Write-Host "Generated Subterrous Java sources compiled against the Forge 1.20.1 target."
+          }
+          else {
+            $diagnostics = @(Select-String -Path $log -Pattern "error:|cannot find symbol|package .* does not exist|Could not resolve|Could not find .*" |
+              Select-Object -First 80 | ForEach-Object { $_.Line })
+            @(
+              "# Generated Subterrous source compilation",
+              "",
+              "Result: **FAILED**; the generated Java source set is not BUILT until these diagnostics are resolved.",
+              "",
+              'Command: gradlew.bat compileJava --no-daemon --stacktrace',
+              "Exit code: $compileExitCode",
+              "Environment: Windows, Java 17, Forge 47.4.28 target profile.",
+              "",
+              "## First compiler/dependency diagnostics",
+              "",
+              ' ```text',
+              $diagnostics,
+              ' ```',
+              "",
+              'Full output: subterrous-generated-compile.log'
+            ) | Set-Content -Path $status -Encoding UTF8
+            Write-Host "::warning title=Generated Subterrous compile failed::See subterrous-generated-compile.log artifact for compiler diagnostics."
+            throw "The generated Subterrous Java source set does not compile yet. Diagnostic log was retained."
+          }
+
+      - name: Build generated Subterrous Forge mod JAR
+        if: always()
+        shell: pwsh
+        run: |
+          $workspace = (Get-Location).Path
+          $output = Join-Path $workspace "build/integration/Subterrous-working-copy"
+          $log = Join-Path $workspace "build/integration/subterrous-forge-jar-build.log"
+          $status = Join-Path $workspace "build/integration/subterrous-forge-jar-build-status.md"
+
+          if (!(Test-Path (Join-Path $output "gradlew.bat"))) {
+            @(
+              "# Forge JAR build",
+              "",
+              "Result: **SKIPPED**",
+              "",
+              "No generated Forge project was available because the earlier source migration step did not complete."
+            ) | Set-Content -Path $status -Encoding UTF8
+            Write-Host "JAR build skipped because no generated Forge project exists."
+            return
+          }
+
+          Push-Location $output
+          try {
+            & .\gradlew.bat clean build --no-daemon --stacktrace *> $log
+            $buildExitCode = $LASTEXITCODE
+          }
+          finally {
+            Pop-Location
+          }
+
+          if ($buildExitCode -ne 0) {
+            @(
+              "# Forge JAR build",
+              "",
+              "Result: **FAILED**",
+              "",
+              "Command: gradlew.bat clean build --no-daemon --stacktrace",
+              "Exit code: $buildExitCode",
+              "Full output: subterrous-forge-jar-build.log"
+            ) | Set-Content -Path $status -Encoding UTF8
+            throw "The generated Forge project did not produce a mod JAR."
+          }
+
+          $jars = @(Get-ChildItem (Join-Path $output "build/libs") -File -Filter "*.jar" |
+            Where-Object { $_.Name -notmatch '(sources|javadoc|dev|universal)' })
+          if ($jars.Count -eq 0) { throw "Gradle build passed but no candidate mod JAR was found in build/libs." }
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $valid = @()
+          foreach ($jar in $jars) {
+            $archive = [System.IO.Compression.ZipFile]::OpenRead($jar.FullName)
+            try {
+              $hasMetadata = $null -ne $archive.GetEntry("META-INF/mods.toml")
+              $hasClass = @($archive.Entries | Where-Object { $_.FullName.EndsWith(".class") }).Count -gt 0
+              if ($hasMetadata -and $hasClass) { $valid += $jar }
+            }
+            finally { $archive.Dispose() }
+          }
+          if ($valid.Count -ne 1) {
+            throw "Expected exactly one reobfuscated mod JAR containing META-INF/mods.toml and classes; found $($valid.Count)."
+          }
+
+          @(
+            "# Forge JAR build",
+            "",
+            "Result: **PASSED**",
+            "",
+            "Artifact: $($valid[0].FullName)",
+            "SHA-256: $((Get-FileHash $valid[0].FullName -Algorithm SHA256).Hash)",
+            "Command: gradlew.bat clean build --no-daemon --stacktrace",
+            "The artifact contains META-INF/mods.toml and compiled classes."
+          ) | Set-Content -Path $status -Encoding UTF8
+
+      - name: Publish generated Forge mod JAR and build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: subterrous-forge-mod-jar
+          path: |
+            build/integration/Subterrous-working-copy/build/libs/*.jar
+            build/integration/subterrous-forge-jar-build.log
+            build/integration/subterrous-forge-jar-build-status.md
+          if-no-files-found: warn
+      - name: Publish Subterrous migration evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: subterrous-migration-evidence
+          path: |
+            build/integration/Subterrous-working-copy/1N0F-MIGRATION-REPORT.md
+            build/integration/Subterrous-working-copy/1N0F-SOURCE-MANIFEST.md
+            build/integration/Subterrous-working-copy/settings.gradle
+            build/integration/Subterrous-working-copy/build.gradle
+            build/integration/Subterrous-working-copy/gradle.properties
+            build/integration/Subterrous-working-copy/gradle/wrapper/gradle-wrapper.properties
+            build/integration/Subterrous-working-copy/gradlew.bat
+            build/integration/Subterrous-working-copy/src/main/resources/META-INF/mods.toml
+            build/integration/Subterrous-working-copy/1N0F-DEPENDENCIES.md
+            build/integration/Subterrous-working-copy/1N0F-BUILD.log
+            build/integration/Subterrous-working-copy/1N0F-BUILD-REPORT.md
+            build/integration/subterrous-generated-compile.log
+            build/integration/subterrous-generated-compile-status.md
+          if-no-files-found: warn
+
+      - name: Prepare portable folder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/1N0F/studio | Out-Null
+          New-Item -ItemType Directory -Force -Path dist/1N0F/cli | Out-Null
+          Copy-Item -Path studio/build/install/studio/* -Destination dist/1N0F/studio -Recurse -Force
+          Copy-Item -Path cli/build/install/cli/* -Destination dist/1N0F/cli -Recurse -Force
+
+      - name: Publish desktop and CLI distributions
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 1N0F-distributions
+          path: dist/1N0F/
+          if-no-files-found: error
+          retention-days: 14
+) {
+                throw "Migrated block tag optional entry has an invalid id: $relative"
+              }
+              if (($entry.Keys -contains "required") -and $entry["required"] -isnot [bool]) {
+                throw "Migrated block tag optional-entry required field must be boolean: $relative"
+              }
+            }
           }
 
           $forbiddenFiles = @(
