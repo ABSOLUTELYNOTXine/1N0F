@@ -5,6 +5,9 @@ import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.ASTVisitor;
 import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.FieldAccess;
+import org.eclipse.jdt.core.dom.Expression;
+import org.eclipse.jdt.core.dom.FieldAccess;
 import org.eclipse.jdt.core.dom.FieldDeclaration;
 import org.eclipse.jdt.core.dom.ImportDeclaration;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
@@ -12,6 +15,7 @@ import org.eclipse.jdt.core.dom.MethodInvocation;
 import org.eclipse.jdt.core.dom.NormalAnnotation;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
+import org.eclipse.jdt.core.dom.ThisExpression;
 import org.eclipse.jdt.core.dom.TypeDeclaration;
 import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
 import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
@@ -159,8 +163,7 @@ final class AdvancementTabForgeRule {
                         || !(node.getExpression() instanceof MethodInvocation holder)
                         || !holder.getName().getIdentifier().equals("holder")
                         || !holder.arguments().isEmpty()
-                        || !(holder.getExpression() instanceof SimpleName receiver)
-                        || !receiver.getIdentifier().equals("rootNode")) {
+                        || !isRootNodeReceiver(holder.getExpression())) {
                     return true;
                 }
                 rootIdLookups.add(node);
@@ -214,6 +217,15 @@ final class AdvancementTabForgeRule {
                 List.of(ID + ": AdvancementNode holder IDs mapped to Advancement.getId; exact WrapOperation converted to vanilla Redirect"),
                 List.of()
         );
+    }
+
+    private static boolean isRootNodeReceiver(Expression expression) {
+        if (expression instanceof SimpleName simpleName) {
+            return simpleName.getIdentifier().equals("rootNode");
+        }
+        return expression instanceof FieldAccess fieldAccess
+                && fieldAccess.getName().getIdentifier().equals("rootNode")
+                && fieldAccess.getExpression() instanceof ThisExpression;
     }
 
     private static int simpleNameCount(CompilationUnit unit, String value) {

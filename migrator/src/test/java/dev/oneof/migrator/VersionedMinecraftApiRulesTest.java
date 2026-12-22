@@ -471,7 +471,7 @@ class VersionedMinecraftApiRulesTest {
                             GuiGraphics instance, ResourceLocation atlasLocation, int x, int y,
                             float uOffset, float vOffset, int width, int height,
                             int textureWidth, int textureHeight, Operation<Void> original) {
-                        if (!rootNode.holder().id().equals(Subterrous.id("root"))) {
+                        if (!this.rootNode.holder().id().equals(Subterrous.id("root"))) {
                             original.call(instance, atlasLocation, x, y, uOffset, vOffset,
                                     width, height, textureWidth, textureHeight);
                         }
@@ -480,7 +480,7 @@ class VersionedMinecraftApiRulesTest {
                     @Inject(method = "drawContents", at = @At(value = "INVOKE", target = "Lnet/minecraft/advancements/DisplayInfo;getBackground()Ljava/util/Optional;"))
                     private void subterrous$renderCustomAdvancementsBackground(
                             GuiGraphics guiGraphics, int x, int y, CallbackInfo ci) {
-                        if (rootNode.holder().id().equals(Subterrous.id("root"))) {
+                        if (this.rootNode.holder().id().equals(Subterrous.id("root"))) {
                             int i = Mth.floor(this.scrollX);
                             int j = Mth.floor(this.scrollY);
                             SubterrousAdvancementsBackground.render(guiGraphics, i, j, minX, maxX, minY, maxY);
