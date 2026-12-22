@@ -134,9 +134,8 @@ final class NeoForgeEventBusSplitRule {
 
     private static boolean isStatic(MethodDeclaration method) {
         return method.modifiers().stream()
-                .filter(Modifier.class::isInstance)
-                .map(Modifier.class::cast)
-                .anyMatch(Modifier::isStatic);
+                .anyMatch(value -> value instanceof Modifier modifier
+                        && modifier.getKeyword() == Modifier.ModifierKeyword.STATIC_KEYWORD);
     }
 
     private static boolean hasSubscribeEvent(MethodDeclaration method) {
