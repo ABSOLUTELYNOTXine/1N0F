@@ -1,0 +1,75 @@
+package dev.oneof.migrator;
+
+import dev.oneof.core.model.EnvironmentDescriptor;
+import dev.oneof.core.model.MigrationProfile;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class PotionContentsFactoryForgeRuleTest {
+    @Test
+    void mapsRedriftBottlePotionFactoryToPotionUtilsAndPreservesThePotionAndItem() {
+        String source = """
+                package net.hecco.subterrous.definition.item;
+                import net.minecraft.world.item.ItemStack;
+                import net.minecraft.world.item.alchemy.PotionContents;
+                import net.minecraft.world.item.alchemy.Potions;
+
+                final class RedriftBottleItem {
+                    ItemStack throwPotion(ItemStack stack) {
+                        return PotionContents.createItemStack(stack.getItem(), Potions.HEALING);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile());
+
+        assertTrue(result.source().contains("import net.minecraft.world.item.alchemy.PotionUtils;"));
+        assertTrue(result.source().contains("PotionUtils.setPotion(new ItemStack(stack.getItem()), Potions.HEALING)"));
+        assertFalse(result.source().contains("PotionContents"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(value -> value.startsWith("MC1211_FORGE1201_POTION_CONTENTS_FACTORY")));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void preservesUnknownPotionContentsCallShapes() {
+        String source = """
+                package net.hecco.subterrous.definition.item;
+                import net.minecraft.world.item.ItemStack;
+                import net.minecraft.world.item.alchemy.PotionContents;
+
+                final class RedriftBottleItem {
+                    Object create(ItemStack stack) {
+                        return PotionContents.createItemStack(stack.getItem(), null, true);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile());
+
+        assertTrue(result.source().contains("PotionContents.createItemStack(stack.getItem(), null, true)"));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(value -> value.contains("two-argument PotionContents.createItemStack")));
+        assertTrue(result.appliedMappings().stream()
+                .noneMatch(value -> value.startsWith("MC1211_FORGE1201_POTION_CONTENTS_FACTORY")));
+    }
+
+    private static MigrationProfile profile() {
+        return new MigrationProfile(
+                "mc-1.21.1-neoforge-to-1.20.1-forge",
+                "Minecraft 1.21.1 NeoForge to Minecraft 1.20.1 Forge",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(),
+                List.of()
+        );
+    }
+}

@@ -120,6 +120,10 @@ public final class JavaAstTransformer {
                 new BillowingPotionItemForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(billowingPotionResult.appliedMappings());
         unresolvedApis.addAll(billowingPotionResult.unresolvedApis());
+        PotionContentsFactoryForgeRule.Result potionContentsFactoryResult =
+                new PotionContentsFactoryForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(potionContentsFactoryResult.appliedMappings());
+        unresolvedApis.addAll(potionContentsFactoryResult.unresolvedApis());
         RecipeOutputForgeRule.Result recipeOutputResult =
                 new RecipeOutputForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(recipeOutputResult.appliedMappings());
