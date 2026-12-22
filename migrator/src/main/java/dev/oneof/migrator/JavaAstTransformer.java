@@ -154,6 +154,14 @@ public final class JavaAstTransformer {
                 new EventBusAddListenerRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(eventBusListenerResult.appliedMappings());
         unresolvedApis.addAll(eventBusListenerResult.unresolvedApis());
+        NetworkPayloadForgeRule.Result networkPayloadForgeResult =
+                new NetworkPayloadForgeRule().apply(unit, rewrite, profile, relativePath);
+        appliedMappings.addAll(networkPayloadForgeResult.appliedMappings());
+        unresolvedApis.addAll(networkPayloadForgeResult.unresolvedApis());
+        NetworkEntrypointForgeRule.Result networkEntrypointResult =
+                new NetworkEntrypointForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(networkEntrypointResult.appliedMappings());
+        unresolvedApis.addAll(networkEntrypointResult.unresolvedApis());
         NetworkPayloadRule.Result networkPayloadResult =
                 new NetworkPayloadRule().apply(unit, profile);
         unresolvedApis.addAll(networkPayloadResult.unresolvedApis());
