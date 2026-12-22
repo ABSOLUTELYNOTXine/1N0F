@@ -84,29 +84,34 @@ final class NexusUtilityForgeRule {
                 if (isNetworkReceiver(node.getExpression())) {
                     String method = node.getName().getIdentifier();
                     String targetMethod = switch (method) {
-                        case "sendToServer", "sendToPlayer", "sendToPlayersTrackingChunk", "sendToAllInChunk"
-                                -> method.equals("sendToPlayersTrackingChunk") ? "sendToTrackingChunk" : method;
+                        case "sendToServer" -> "sendToServer";
+                        case "sendToPlayer" -> "sendToPlayer";
+                        case "sendToPlayersTrackingChunk" -> "sendToTrackingChunk";
+                        case "sendToAllInChunk" -> "sendToAllInChunk";
                         default -> null;
                     };
-                    if (targetMethod != null && !node.arguments().isEmpty()) {
-                        MethodInvocation call = ast.newMethodInvocation();
-                        call.setExpression(ast.newSimpleName("STNetwork"));
-                        call.setName(ast.newSimpleName(targetMethod));
-                        for (Object argument : node.arguments()) {
-                            call.arguments().add(ASTNode.copySubtree(ast, (ASTNode) argument));
-                        }
-                        rewrite.replace(node, call, null);
-                        handledNodes.add(node);
-                        ensureImport(unit, rewrite, "net.hecco.subterrous.network.STNetwork");
-                        addUnique(applied, "MC1211_FORGE1201_SIMPLE_CHANNEL_SEND_" + targetMethod
-                                + " at line " + unit.getLineNumber(node.getStartPosition()));
+                    if (targetMethod == null || !isVerifiedNetworkCall(node)) {
+                        return true;
                     }
+                    MethodInvocation call = ast.newMethodInvocation();
+                    call.setExpression(ast.newSimpleName("STNetwork"));
+                    call.setName(ast.newSimpleName(targetMethod));
+                    for (Object argument : node.arguments()) {
+                        call.arguments().add(ASTNode.copySubtree(ast, (ASTNode) argument));
+                    }
+                    rewrite.replace(node, call, null);
+                    handledNodes.add(node);
+                    ensureImport(unit, rewrite, "net.hecco.subterrous.network.STNetwork");
+                    addUnique(applied, "MC1211_FORGE1201_SIMPLE_CHANNEL_SEND_" + targetMethod
+                            + " at line " + unit.getLineNumber(node.getStartPosition()));
                     return true;
                 }
 
                 if (isNamedReceiver(node.getExpression(), "PacketDistributor")
                         && node.getName().getIdentifier().equals("sendToPlayer")
-                        && node.arguments().size() == 2) {
+                        && node.arguments().size() == 2
+                        && isPayloadArgument(node.arguments().get(1), node, Set.of(
+                                "CladdingMaterialsSyncPayload", "NoteChannelInstrumentsSyncPayload"))) {
                     MethodInvocation call = ast.newMethodInvocation();
                     call.setExpression(ast.newSimpleName("STNetwork"));
                     call.setName(ast.newSimpleName("sendToPlayer"));
@@ -256,6 +261,133 @@ final class NexusUtilityForgeRule {
         datagen.setExpression(ast.newSimpleName("DatagenModLoader"));
         datagen.setName(ast.newSimpleName("isRunningDataGen"));
         return datagen;
+    }
+
+    private static boolean isVerifiedNetworkCall(MethodInvocation invocation) {
+        String method = invocation.getName().getIdentifier();
+        List<?> arguments = invocation.arguments();
+        return switch (method) {
+            case "sendToServer" -> arguments.size() == 1
+                    && isPayloadArgument(arguments.get(0), invocation, Set.of(
+                    "PingInventoryNodesPayload",
+                    "RequestLedgerRefreshPayload",
+                    "MiasmerDancePayload",
+                    "BulwarkBashPayload",
+                    "StartMiningEntityPayload",
+                    "StopMiningEntityPayload"));
+            case "sendToPlayer" -> arguments.size() == 2
+                    && isPayloadArgument(arguments.get(1), invocation, Set.of("OpenLedgerDataPayload"));
+            case "sendToPlayersTrackingChunk", "sendToAllInChunk" -> arguments.size() == 3
+                    && isPayloadArgument(arguments.get(2), invocation, Set.of(
+                    "EntityMiningStatePayload", "BulwarkBashReturnPayload"));
+            default -> false;
+        };
+    }
+
+    private static boolean isPayloadArgument(Expression expression, ASTNode use, Set<String> acceptedTypes) {
+        String type = payloadArgumentType(expression, use);
+        if (type == null) {
+            return false;
+        }
+        int generic = type.indexOf('<');
+        if (generic >= 0) {
+            type = type.substring(0, generic);
+        }
+        int separator = type.lastIndexOf('.');
+        String simple = separator >= 0 ? type.substring(separator + 1) : type;
+        return acceptedTypes.contains(simple);
+    }
+
+    private static String payloadArgumentType(Expression expression, ASTNode use) {
+        if (expression instanceof org.eclipse.jdt.core.dom.ClassInstanceCreation creation) {
+            return creation.getType().toString();
+        }
+        if (!(expression instanceof SimpleName name)) {
+            return null;
+        }
+        String variableName = name.getIdentifier();
+        MethodDeclaration method = enclosingMethod(use);
+        if (method != null) {
+            for (Object value : method.parameters()) {
+                org.eclipse.jdt.core.dom.SingleVariableDeclaration parameter =
+                        (org.eclipse.jdt.core.dom.SingleVariableDeclaration) value;
+                if (parameter.getName().getIdentifier().equals(variableName)) {
+                    return parameter.getType().toString();
+                }
+            }
+            if (method.getBody() != null) {
+                String[] matched = {null};
+                int usePosition = use.getStartPosition();
+                method.getBody().accept(new ASTVisitor() {
+                    @Override
+                    public boolean visit(org.eclipse.jdt.core.dom.TypeDeclaration node) {
+                        return false;
+                    }
+
+                    @Override
+                    public boolean visit(org.eclipse.jdt.core.dom.AnonymousClassDeclaration node) {
+                        return false;
+                    }
+
+                    @Override
+                    public boolean visit(org.eclipse.jdt.core.dom.VariableDeclarationFragment fragment) {
+                        if (!fragment.getName().getIdentifier().equals(variableName)
+                                || fragment.getStartPosition() >= usePosition) {
+                            return true;
+                        }
+                        ASTNode parent = fragment.getParent();
+                        if (parent instanceof org.eclipse.jdt.core.dom.VariableDeclarationStatement statement) {
+                            matched[0] = statement.getType().toString();
+                        } else if (parent instanceof org.eclipse.jdt.core.dom.VariableDeclarationExpression declaration) {
+                            matched[0] = declaration.getType().toString();
+                        } else if (parent instanceof org.eclipse.jdt.core.dom.FieldDeclaration field) {
+                            matched[0] = field.getType().toString();
+                        }
+                        return true;
+                    }
+                });
+                if (matched[0] != null) {
+                    return matched[0];
+                }
+            }
+        }
+        TypeDeclaration owner = enclosingType(use);
+        if (owner != null) {
+            for (Object value : owner.bodyDeclarations()) {
+                if (!(value instanceof org.eclipse.jdt.core.dom.FieldDeclaration field)) {
+                    continue;
+                }
+                for (Object fragmentValue : field.fragments()) {
+                    org.eclipse.jdt.core.dom.VariableDeclarationFragment fragment =
+                            (org.eclipse.jdt.core.dom.VariableDeclarationFragment) fragmentValue;
+                    if (fragment.getName().getIdentifier().equals(variableName)) {
+                        return field.getType().toString();
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static MethodDeclaration enclosingMethod(ASTNode node) {
+        for (ASTNode current = node.getParent(); current != null; current = current.getParent()) {
+            if (current instanceof MethodDeclaration method) {
+                return method;
+            }
+        }
+        return null;
+    }
+
+    private static TypeDeclaration enclosingType(ASTNode node) {
+        for (ASTNode current = node.getParent(); current != null; current = current.getParent()) {
+            if (current instanceof org.eclipse.jdt.core.dom.AnonymousClassDeclaration) {
+                return null;
+            }
+            if (current instanceof TypeDeclaration type) {
+                return type;
+            }
+        }
+        return null;
     }
 
     private static boolean isNetworkReceiver(Expression expression) {
