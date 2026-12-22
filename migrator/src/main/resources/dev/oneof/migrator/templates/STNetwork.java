@@ -56,7 +56,6 @@ public final class STNetwork {
         if (registered) {
             return;
         }
-        registered = true;
 
         registerMessage(
                 CladdingMaterialsSyncPayload.class,
@@ -136,6 +135,8 @@ public final class STNetwork {
                 StopMiningEntityPayload::decode,
                 (payload, context) -> enqueueServer(context, player -> STC2SPackets.stopMiningEntity(payload, player))
         );
+        CHANNEL.build();
+        registered = true;
     }
 
     private static <T, B extends FriendlyByteBuf> void registerMessage(
