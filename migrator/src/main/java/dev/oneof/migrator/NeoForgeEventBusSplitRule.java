@@ -10,8 +10,8 @@ import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.Modifier;
 import org.eclipse.jdt.core.dom.NormalAnnotation;
 import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
-import org.eclipse.jdt.core.dom.Type;
 import org.eclipse.jdt.core.dom.TypeDeclaration;
+import org.eclipse.jdt.core.dom.VariableDeclarationStatement;
 import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 import org.eclipse.jdt.core.dom.rewrite.ListRewrite;
 
@@ -20,19 +20,35 @@ import java.util.List;
 import java.util.Set;
 
 final class NeoForgeEventBusSplitRule {
-    private static final String SOURCE_CLASS = "NeoForgeEvents";
-    private static final String GENERATED_CLASS = "SubterrousModBusEvents";
     private static final String TARGET_ANNOTATION =
             "net.minecraftforge.fml.common.Mod.EventBusSubscriber";
     private static final String TARGET_BUS_FORGE =
             "net.minecraftforge.fml.common.Mod.EventBusSubscriber.Bus.FORGE";
     private static final String TARGET_BUS_MOD =
             "net.minecraftforge.fml.common.Mod.EventBusSubscriber.Bus.MOD";
-    private static final Set<String> MOD_BUS_EVENT_TYPES = Set.of(
-            "RegisterSpawnPlacementsEvent",
-            "EntityAttributeModificationEvent",
-            "ModConfigEvent.Loading",
-            "ModConfigEvent.Reloading"
+    private static final List<SplitSpec> SPECS = List.of(
+            new SplitSpec(
+                    "NeoForgeEvents",
+                    "SubterrousModBusEvents",
+                    Set.of(
+                            "RegisterSpawnPlacementsEvent",
+                            "EntityAttributeModificationEvent",
+                            "ModConfigEvent.Loading",
+                            "ModConfigEvent.Reloading"
+                    )
+            ),
+            new SplitSpec(
+                    "NeoForgeClientEvents",
+                    "SubterrousClientModBusEvents",
+                    Set.of(
+                            "FMLClientSetupEvent",
+                            "RegisterParticleProvidersEvent",
+                            "EntityRenderersEvent.RegisterRenderers",
+                            "EntityRenderersEvent.RegisterLayerDefinitions",
+                            "RegisterColorHandlersEvent.Block",
+                            "RegisterColorHandlersEvent.Item"
+                    )
+            )
     );
 
     Result apply(CompilationUnit unit, ASTRewrite rewrite, MigrationProfile profile) {
@@ -42,24 +58,38 @@ final class NeoForgeEventBusSplitRule {
             return new Result(List.of(), List.of());
         }
 
-        List<TypeDeclaration> owners = new ArrayList<>();
-        for (Object value : unit.types()) {
-            if (value instanceof TypeDeclaration type
-                    && type.getName().getIdentifier().equals(SOURCE_CLASS)) {
-                owners.add(type);
+        List<String> applied = new ArrayList<>();
+        List<String> unresolved = new ArrayList<>();
+        for (SplitSpec spec : SPECS) {
+            TypeDeclaration owner = findTopLevelType(unit, spec.sourceClass());
+            if (owner == null) {
+                continue;
             }
+            SplitResult split = splitOwner(unit, rewrite, profile, owner, spec);
+            applied.addAll(split.appliedMappings());
+            unresolved.addAll(split.unresolvedApis());
         }
-        if (owners.isEmpty()) {
-            return new Result(List.of(), List.of());
+
+        TypeDeclaration clientEvents = findTopLevelType(unit, "NeoForgeClientEvents");
+        if (clientEvents != null) {
+            NoOpHandlerResult noOp = removeNoOpAttributeTooltipHandler(unit, rewrite, clientEvents);
+            applied.addAll(noOp.appliedMappings());
+            unresolved.addAll(noOp.unresolvedApis());
         }
-        if (owners.size() != 1) {
-            return blocked("NeoForgeEvents declaration is not unique");
-        }
-        TypeDeclaration owner = owners.getFirst();
+        return new Result(applied, unresolved);
+    }
+
+    private static SplitResult splitOwner(
+            CompilationUnit unit,
+            ASTRewrite rewrite,
+            MigrationProfile profile,
+            TypeDeclaration owner,
+            SplitSpec spec
+    ) {
         for (Object value : owner.bodyDeclarations()) {
             if (value instanceof TypeDeclaration nested
-                    && nested.getName().getIdentifier().equals(GENERATED_CLASS)) {
-                return blocked("the target mod-bus subscriber class already exists");
+                    && nested.getName().getIdentifier().equals(spec.generatedClass())) {
+                return blocked(spec.sourceClass() + " already contains " + spec.generatedClass());
             }
         }
 
@@ -69,37 +99,38 @@ final class NeoForgeEventBusSplitRule {
             if (!(value instanceof MethodDeclaration method)) {
                 continue;
             }
-            List<String> eventTypes = eventParameterTypes(method);
-            if (eventTypes.stream().noneMatch(MOD_BUS_EVENT_TYPES::contains)) {
+            List<String> eventTypes = eventParameterTypes(method, spec.modBusEventTypes());
+            if (eventTypes.isEmpty()) {
                 continue;
             }
             if (method.parameters().size() != 1 || eventTypes.size() != 1
                     || !isStatic(method) || !hasSubscribeEvent(method)) {
-                unresolved.add("NeoForge mod-bus event handler " + method.getName().getIdentifier()
+                unresolved.add("NeoForge Mod-bus event handler " + spec.sourceClass() + "."
+                        + method.getName().getIdentifier()
                         + " has an unverified signature or is not a static @SubscribeEvent method.");
                 continue;
             }
             move.add(method);
         }
         if (!unresolved.isEmpty()) {
-            return new Result(List.of(), unresolved);
+            return new SplitResult(List.of(), unresolved);
         }
         if (move.isEmpty()) {
-            return new Result(List.of(), List.of());
+            return new SplitResult(List.of(), List.of());
         }
 
         NormalAnnotation subscriber = findSubscriberAnnotation(owner);
         if (subscriber == null) {
-            return blocked("NeoForgeEvents has no supported @EventBusSubscriber annotation");
+            return blocked(spec.sourceClass() + " has no supported @EventBusSubscriber annotation");
         }
         if (!ensureBus(rewrite, subscriber, TARGET_BUS_FORGE)) {
-            return blocked("NeoForgeEvents already declares a non-FORGE subscriber bus");
+            return blocked(spec.sourceClass() + " already declares a non-FORGE subscriber bus");
         }
 
         AST ast = unit.getAST();
         TypeDeclaration generated = ast.newTypeDeclaration();
-        generated.setName(ast.newSimpleName(GENERATED_CLASS));
-        generated.modifiers().add(subscriberAnnotation(ast, TARGET_BUS_MOD));
+        generated.setName(ast.newSimpleName(spec.generatedClass()));
+        generated.modifiers().add(copySubscriberAnnotation(ast, subscriber, TARGET_BUS_MOD));
         generated.modifiers().add(ast.newModifier(Modifier.ModifierKeyword.PUBLIC_KEYWORD));
         generated.modifiers().add(ast.newModifier(Modifier.ModifierKeyword.STATIC_KEYWORD));
         generated.modifiers().add(ast.newModifier(Modifier.ModifierKeyword.FINAL_KEYWORD));
@@ -114,11 +145,62 @@ final class NeoForgeEventBusSplitRule {
         rewrite.getListRewrite(owner, TypeDeclaration.BODY_DECLARATIONS_PROPERTY)
                 .insertLast(generated, null);
 
-        return new Result(List.of(
+        return new SplitResult(List.of(
                 "MC1211_FORGE1201_EVENT_BUS_ROUTING: moved " + move.size()
-                        + " verified Mod-bus handlers from NeoForgeEvents into "
-                        + GENERATED_CLASS + "; retained game handlers on the Forge bus"
+                        + " verified Mod-bus handlers from " + spec.sourceClass()
+                        + " into " + spec.generatedClass()
+                        + "; retained game handlers on the Forge bus"
         ), List.of());
+    }
+
+    private static NoOpHandlerResult removeNoOpAttributeTooltipHandler(
+            CompilationUnit unit,
+            ASTRewrite rewrite,
+            TypeDeclaration owner
+    ) {
+        List<MethodDeclaration> candidates = new ArrayList<>();
+        for (Object value : owner.bodyDeclarations()) {
+            if (!(value instanceof MethodDeclaration method)
+                    || !method.getName().getIdentifier().equals("onDisplayTooltip")
+                    || method.parameters().size() != 1
+                    || !((SingleVariableDeclaration) method.parameters().get(0))
+                    .getType().toString().equals("AddAttributeTooltipsEvent")
+                    || method.getBody() == null) {
+                continue;
+            }
+            boolean onlyLocalDeclarations = method.getBody().statements().stream()
+                    .allMatch(VariableDeclarationStatement.class::isInstance);
+            boolean isVoid = method.getReturnType2() != null
+                    && method.getReturnType2().isPrimitiveType()
+                    && method.getReturnType2().toString().equals("void");
+            if (onlyLocalDeclarations && isVoid && hasSubscribeEvent(method) && isStatic(method)) {
+                candidates.add(method);
+            }
+        }
+        if (candidates.isEmpty()) {
+            return new NoOpHandlerResult(List.of(), List.of());
+        }
+        if (candidates.size() != 1) {
+            return new NoOpHandlerResult(List.of(), List.of(
+                    "NeoForge AddAttributeTooltipsEvent handler is ambiguous; manual review required."
+            ));
+        }
+        rewrite.getListRewrite(owner, TypeDeclaration.BODY_DECLARATIONS_PROPERTY)
+                .remove(candidates.getFirst(), null);
+        return new NoOpHandlerResult(List.of(
+                "MC1211_FORGE1201_REMOVE_EMPTY_ATTRIBUTE_TOOLTIP_HANDLER: removed the no-op "
+                        + "AddAttributeTooltipsEvent subscriber; its body contained only unused local reads "
+                        + "and Forge 1.20.1 has no matching event"
+        ), List.of());
+    }
+
+    private static TypeDeclaration findTopLevelType(CompilationUnit unit, String name) {
+        for (Object value : unit.types()) {
+            if (value instanceof TypeDeclaration type && type.getName().getIdentifier().equals(name)) {
+                return type;
+            }
+        }
+        return null;
     }
 
     private static void applyImportedTypeMappings(
@@ -165,12 +247,12 @@ final class NeoForgeEventBusSplitRule {
         return separator < 0 ? qualifiedName : qualifiedName.substring(separator + 1);
     }
 
-    private static List<String> eventParameterTypes(MethodDeclaration method) {
+    private static List<String> eventParameterTypes(MethodDeclaration method, Set<String> acceptedTypes) {
         List<String> result = new ArrayList<>();
         for (Object value : method.parameters()) {
             SingleVariableDeclaration parameter = (SingleVariableDeclaration) value;
             String typeName = parameter.getType().toString();
-            if (MOD_BUS_EVENT_TYPES.contains(typeName)) {
+            if (acceptedTypes.contains(typeName)) {
                 result.add(typeName);
             }
         }
@@ -202,10 +284,9 @@ final class NeoForgeEventBusSplitRule {
 
     private static boolean ensureBus(ASTRewrite rewrite, NormalAnnotation annotation, String bus) {
         for (Object value : annotation.values()) {
-            if (value instanceof MemberValuePair pair
-                    && pair.getName().getIdentifier().equals("bus")) {
-                return pair.getValue().toString().equals(bus)
-                        || pair.getValue().toString().equals("EventBusSubscriber.Bus.FORGE");
+            if (value instanceof MemberValuePair pair && pair.getName().getIdentifier().equals("bus")) {
+                String current = pair.getValue().toString();
+                return current.equals(bus) || current.endsWith(".Bus.FORGE") || current.endsWith("Bus.FORGE");
             }
         }
         MemberValuePair pair = annotation.getAST().newMemberValuePair();
@@ -215,24 +296,44 @@ final class NeoForgeEventBusSplitRule {
         return true;
     }
 
-    private static NormalAnnotation subscriberAnnotation(AST ast, String bus) {
-        NormalAnnotation annotation = ast.newNormalAnnotation();
+    private static NormalAnnotation copySubscriberAnnotation(AST ast, NormalAnnotation original, String bus) {
+        NormalAnnotation annotation = (NormalAnnotation) ASTNode.copySubtree(ast, original);
         annotation.setTypeName(ast.newName(TARGET_ANNOTATION));
-
-        MemberValuePair modId = ast.newMemberValuePair();
-        modId.setName(ast.newSimpleName("modid"));
-        modId.setValue(ast.newName("net.hecco.subterrous.Subterrous.MOD_ID"));
-        annotation.values().add(modId);
-
-        MemberValuePair busPair = ast.newMemberValuePair();
-        busPair.setName(ast.newSimpleName("bus"));
-        busPair.setValue(ast.newName(bus));
-        annotation.values().add(busPair);
+        boolean busFound = false;
+        for (Object value : annotation.values()) {
+            if (value instanceof MemberValuePair pair && pair.getName().getIdentifier().equals("bus")) {
+                pair.setValue(ast.newName(bus));
+                busFound = true;
+            }
+        }
+        if (!busFound) {
+            MemberValuePair pair = ast.newMemberValuePair();
+            pair.setName(ast.newSimpleName("bus"));
+            pair.setValue(ast.newName(bus));
+            annotation.values().add(pair);
+        }
         return annotation;
     }
 
-    private static Result blocked(String reason) {
-        return new Result(List.of(), List.of("NeoForge event-bus routing needs manual review: " + reason));
+    private static SplitResult blocked(String reason) {
+        return new SplitResult(List.of(), List.of("NeoForge event-bus routing needs manual review: " + reason));
+    }
+
+    private record SplitSpec(String sourceClass, String generatedClass, Set<String> modBusEventTypes) {
+    }
+
+    private record SplitResult(List<String> appliedMappings, List<String> unresolvedApis) {
+        private SplitResult {
+            appliedMappings = List.copyOf(appliedMappings);
+            unresolvedApis = List.copyOf(unresolvedApis);
+        }
+    }
+
+    private record NoOpHandlerResult(List<String> appliedMappings, List<String> unresolvedApis) {
+        private NoOpHandlerResult {
+            appliedMappings = List.copyOf(appliedMappings);
+            unresolvedApis = List.copyOf(unresolvedApis);
+        }
     }
 
     record Result(List<String> appliedMappings, List<String> unresolvedApis) {
