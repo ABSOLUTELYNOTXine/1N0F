@@ -383,6 +383,7 @@ jobs:
           $output = Join-Path $workspace "build/integration/Subterrous-working-copy"
           $log = Join-Path $workspace "build/integration/subterrous-forge-jar-build.log"
           $status = Join-Path $workspace "build/integration/subterrous-forge-jar-build-status.md"
+          New-Item -ItemType Directory -Force -Path (Split-Path $status) | Out-Null
 
           if (!(Test-Path (Join-Path $output "gradlew.bat"))) {
             @(
