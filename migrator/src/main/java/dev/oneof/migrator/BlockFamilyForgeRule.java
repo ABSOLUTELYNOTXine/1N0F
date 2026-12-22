@@ -6,6 +6,7 @@ import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.ASTVisitor;
 import org.eclipse.jdt.core.dom.Block;
 import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.ClassInstanceCreation;
 import org.eclipse.jdt.core.dom.ExpressionStatement;
 import org.eclipse.jdt.core.dom.ImportDeclaration;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
@@ -58,7 +59,7 @@ final class BlockFamilyForgeRule {
                 || hasImport(unit, MINEABLES_SOURCE)
                 || hasImport(unit, MIN_TIER_SOURCE);
         boolean hasRegistryCalls = hasSupportedRegistryCalls(unit);
-        boolean requiresSupport = false;
+        boolean[] requiresSupport = {false};
 
         if (hasFamilyImports) {
             replaceImport(unit, rewrite, BLOCK_FAMILY_SOURCE, BLOCK_FAMILY_TARGET);
@@ -70,7 +71,7 @@ final class BlockFamilyForgeRule {
             applied.add(BlockFamilyForgeSupport.MAPPING_PREFIX
                     + " at line " + firstTypeLine(unit, "STBlocks")
                     + ": replaced NexusLib block-family types with local Forge registration support");
-            requiresSupport = true;
+            requiresSupport[0] = true;
         }
 
         Set<ASTNode> handledRegistryCalls = new HashSet<>();
@@ -107,7 +108,7 @@ final class BlockFamilyForgeRule {
                 applied.add(BlockFamilyForgeSupport.MAPPING_PREFIX
                         + " at line " + unit.getLineNumber(node.getStartPosition())
                         + ": mapped NLServices.REGISTRY." + method + " to Forge DeferredRegister support");
-                requiresSupport = true;
+                requiresSupport[0] = true;
                 return true;
             }
         });
@@ -139,12 +140,85 @@ final class BlockFamilyForgeRule {
                     applied.add(BlockFamilyForgeSupport.MAPPING_PREFIX
                             + " at line " + unit.getLineNumber(initStatement.getStartPosition())
                             + ": attached block and item DeferredRegisters to the Forge mod event bus");
-                    requiresSupport = true;
+                    requiresSupport[0] = true;
                 }
             }
         }
 
-        return new Result(applied, unresolved, requiresSupport);
+        boolean doorAdapted = adaptPublicDoorBlocks(unit, rewrite, applied, unresolved);
+        return new Result(applied, unresolved, requiresSupport[0]);
+    }
+
+    private static boolean adaptPublicDoorBlocks(
+            CompilationUnit unit,
+            ASTRewrite rewrite,
+            List<String> applied,
+            List<String> unresolved
+    ) {
+        List<ClassInstanceCreation> matches = new ArrayList<>();
+        List<ClassInstanceCreation> blocked = new ArrayList<>();
+        unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(ClassInstanceCreation node) {
+                if (!node.getType().toString().equals("PublicDoorBlock")) {
+                    return true;
+                }
+                List<?> arguments = node.arguments();
+                if (arguments.size() == 2
+                        && arguments.get(0).toString().contains(".BlockSetTypes.")
+                        && arguments.get(1).toString().startsWith("BlockBehaviour.Properties.")) {
+                    matches.add(node);
+                } else {
+                    blocked.add(node);
+                }
+                return true;
+            }
+        });
+
+        for (ClassInstanceCreation node : blocked) {
+            unresolved.add("PublicDoorBlock construction at line "
+                    + unit.getLineNumber(node.getStartPosition())
+                    + " does not match the verified (BlockSetType, BlockBehaviour.Properties) source contract.");
+        }
+        if (matches.isEmpty()) {
+            return false;
+        }
+
+        AST ast = unit.getAST();
+        for (ClassInstanceCreation node : matches) {
+            List<?> args = node.arguments();
+            ASTNode blockSetType = (ASTNode) args.get(0);
+            ASTNode properties = (ASTNode) args.get(1);
+            ListRewrite arguments = rewrite.getListRewrite(node, ClassInstanceCreation.ARGUMENTS_PROPERTY);
+            arguments.replace(blockSetType, ASTNode.copySubtree(ast, properties), null);
+            arguments.replace(properties, ASTNode.copySubtree(ast, blockSetType), null);
+            rewrite.set(
+                    node,
+                    ClassInstanceCreation.TYPE_PROPERTY,
+                    ast.newSimpleType(ast.newSimpleName("DoorBlock")),
+                    null
+            );
+            applied.add("MC1211_FORGE1201_PUBLIC_DOOR_BLOCK at line "
+                    + unit.getLineNumber(node.getStartPosition())
+                    + ": mapped the verified public door constructor to vanilla Forge 1.20.1 DoorBlock");
+        }
+        replaceImport(
+                unit,
+                rewrite,
+                "net.hecco.nexuslib.lib.publicBlocks.PublicDoorBlock",
+                "net.minecraft.world.level.block.DoorBlock"
+        );
+        ensureImport(unit, rewrite, "net.minecraft.world.level.block.DoorBlock");
+        return true;
+    }
+
+    private static void ensureImport(CompilationUnit unit, ASTRewrite rewrite, String importName) {
+        if (hasImport(unit, importName)) {
+            return;
+        }
+        ImportDeclaration declaration = unit.getAST().newImportDeclaration();
+        declaration.setName(unit.getAST().newName(importName));
+        rewrite.getListRewrite(unit, CompilationUnit.IMPORTS_PROPERTY).insertLast(declaration, null);
     }
 
     private static boolean hasSupportedRegistryCalls(CompilationUnit unit) {

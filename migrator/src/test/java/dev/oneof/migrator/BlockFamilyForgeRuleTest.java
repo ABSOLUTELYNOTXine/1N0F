@@ -83,6 +83,59 @@ class BlockFamilyForgeRuleTest {
         assertTrue(result.parseErrors().isEmpty());
     }
 
+    @Test
+    void mapsVerifiedNexusPublicDoorConstructorToForgeVanillaDoorBlock() {
+        String source = """
+                package net.hecco.subterrous.registry.content;
+                import net.hecco.nexuslib.lib.publicBlocks.PublicDoorBlock;
+                import net.hecco.subterrous.registry.misc.STBlockItemRegistries;
+                import net.minecraft.world.level.block.Block;
+                import net.minecraft.world.level.block.Blocks;
+                import net.minecraft.world.level.block.state.BlockBehaviour;
+                import java.util.function.Supplier;
+
+                final class STBlocks {
+                    static final Supplier<Block> ROOTWOOD_DOOR = () -> new PublicDoorBlock(
+                            STBlockItemRegistries.BlockSetTypes.ROOTWOOD,
+                            BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_DOOR));
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile());
+
+        assertTrue(result.source().contains("import net.minecraft.world.level.block.DoorBlock;"));
+        assertTrue(result.source().contains("new DoorBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.OAK_DOOR), STBlockItemRegistries.BlockSetTypes.ROOTWOOD)"));
+        assertFalse(result.source().contains("PublicDoorBlock"));
+        assertFalse(result.source().contains("net.hecco.nexuslib.lib.publicBlocks"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(value -> value.startsWith("MC1211_FORGE1201_PUBLIC_DOOR_BLOCK")));
+        assertTrue(result.unresolvedApis().isEmpty());
+        assertTrue(result.unresolvedImports().isEmpty());
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void keepsUnknownPublicDoorConstructorShapesBlocked() {
+        String source = """
+                package example;
+                import net.hecco.nexuslib.lib.publicBlocks.PublicDoorBlock;
+
+                class UnknownDoor {
+                    Object create(Object properties, Object blockSetType) {
+                        return new PublicDoorBlock(properties, blockSetType, true);
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile());
+
+        assertTrue(result.source().contains("new PublicDoorBlock(properties, blockSetType, true)"));
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(value -> value.contains("PublicDoorBlock construction")));
+        assertTrue(result.appliedMappings().stream()
+                .noneMatch(value -> value.startsWith("MC1211_FORGE1201_PUBLIC_DOOR_BLOCK")));
+    }
+
     private static MigrationProfile profile() {
         return new MigrationProfile(
                 "mc-1.21.1-neoforge-to-1.20.1-forge",
