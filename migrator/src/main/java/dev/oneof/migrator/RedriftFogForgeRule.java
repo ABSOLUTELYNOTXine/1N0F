@@ -13,6 +13,7 @@ import org.eclipse.jdt.core.dom.InfixExpression;
 import org.eclipse.jdt.core.dom.Initializer;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.MethodInvocation;
+import org.eclipse.jdt.core.dom.Modifier;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
 import org.eclipse.jdt.core.dom.Statement;
@@ -84,7 +85,7 @@ final class RedriftFogForgeRule {
                     && method.getName().getIdentifier().equals("getPriorityFogFunction")) {
                 inaccessibleMethods.add(method);
             } else if (declaration instanceof Initializer initializer
-                    && ModifierSupport.isStatic(initializer)
+                    && Modifier.isStatic(initializer.getModifiers())
                     && initializer.getBody().toString().contains("MOB_EFFECT_FOG")
                     && initializer.getBody().toString().contains("RedriftedFogFunction")) {
                 staticInitializers.add(initializer);
