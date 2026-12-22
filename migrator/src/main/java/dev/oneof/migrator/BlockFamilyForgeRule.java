@@ -11,6 +11,7 @@ import org.eclipse.jdt.core.dom.ExpressionStatement;
 import org.eclipse.jdt.core.dom.ImportDeclaration;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.MethodInvocation;
+import org.eclipse.jdt.core.dom.QualifiedType;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
 import org.eclipse.jdt.core.dom.Statement;
@@ -90,14 +91,45 @@ final class BlockFamilyForgeRule {
 
                 String method = node.getName().getIdentifier();
                 List<?> arguments = node.arguments();
-                boolean supported = (method.equals("registerBlock") && (arguments.size() == 3 || arguments.size() == 4)
-                        || method.equals("registerBlockNoItem") && arguments.size() == 3)
-                        && arguments.get(0).toString().equals("Subterrous.MOD_ID");
+                String targetMethod = null;
+                List<ASTNode> removedArguments = new ArrayList<>();
+                if (method.equals("createBlockEntity") && arguments.size() == 2) {
+                    targetMethod = "createBlockEntity";
+                } else if (!arguments.isEmpty()
+                        && arguments.get(0).toString().equals("Subterrous.MOD_ID")) {
+                    if (method.equals("registerBlock") && (arguments.size() == 3 || arguments.size() == 4)) {
+                        targetMethod = "registerBlock";
+                    } else if (method.equals("registerBlockNoItem") && arguments.size() == 3) {
+                        targetMethod = "registerBlockNoItem";
+                    } else if (method.equals("registerItem") && arguments.size() == 3) {
+                        targetMethod = "registerItem";
+                    } else if (method.equals("registerEntityType") && arguments.size() == 3) {
+                        targetMethod = "registerEntityType";
+                    } else if (method.equals("registerBlockEntityType") && arguments.size() == 3) {
+                        targetMethod = "registerBlockEntityType";
+                    } else if (method.equals("registerPoiType") && arguments.size() == 5) {
+                        targetMethod = "registerPoiType";
+                    } else if (method.equals("registerParticleType") && arguments.size() == 2) {
+                        targetMethod = "registerSimpleParticle";
+                    } else if (method.equals("register") && arguments.size() == 4) {
+                        String registry = arguments.get(2).toString();
+                        if (registry.equals("BuiltInRegistries.SOUND_EVENT")) {
+                            targetMethod = "registerSound";
+                            removedArguments.add((ASTNode) arguments.get(2));
+                        } else if (registry.equals("BuiltInRegistries.CREATIVE_MODE_TAB")) {
+                            targetMethod = "registerCreativeTab";
+                            removedArguments.add((ASTNode) arguments.get(2));
+                        }
+                    }
+                    if (targetMethod != null) {
+                        removedArguments.add((ASTNode) arguments.get(0));
+                    }
+                }
 
-                if (!supported) {
+                if (targetMethod == null) {
                     unresolved.add("NLServices.REGISTRY." + method + " at line "
                             + unit.getLineNumber(node.getStartPosition())
-                            + " was not converted: only Subterrous block registrations with verified signatures are supported.");
+                            + " was not converted: the call does not match an audited Forge 1.20.1 registry adapter.");
                     return true;
                 }
 
@@ -107,12 +139,17 @@ final class BlockFamilyForgeRule {
                         unit.getAST().newSimpleName("STRegistries"),
                         null
                 );
-                rewrite.getListRewrite(node, MethodInvocation.ARGUMENTS_PROPERTY)
-                        .remove((ASTNode) arguments.get(0), null);
+                if (!node.getName().getIdentifier().equals(targetMethod)) {
+                    rewrite.set(node, MethodInvocation.NAME_PROPERTY, unit.getAST().newSimpleName(targetMethod), null);
+                }
+                ListRewrite argumentsRewrite = rewrite.getListRewrite(node, MethodInvocation.ARGUMENTS_PROPERTY);
+                for (ASTNode removed : removedArguments) {
+                    argumentsRewrite.remove(removed, null);
+                }
                 handledRegistryCalls.add(node);
                 applied.add(BlockFamilyForgeSupport.MAPPING_PREFIX
                         + " at line " + unit.getLineNumber(node.getStartPosition())
-                        + ": mapped NLServices.REGISTRY." + method + " to Forge DeferredRegister support");
+                        + ": mapped NLServices.REGISTRY." + method + " to audited Forge DeferredRegister support");
                 requiresSupport[0] = true;
                 return true;
             }
@@ -123,6 +160,13 @@ final class BlockFamilyForgeRule {
                 resolvedImports.add(NL_SERVICES_SOURCE);
             }
             ensureImport(unit, rewrite, REGISTRIES_TARGET);
+        }
+
+        String registryHelperImport = "net.hecco.nexuslib.platform.services.NLRegistryHelper";
+        if (hasImport(unit, registryHelperImport) && usesOnlyBlockEntitySupplier(unit)) {
+            replaceImport(unit, rewrite, registryHelperImport, REGISTRIES_TARGET);
+            resolvedImports.add(registryHelperImport);
+            requiresSupport[0] = true;
         }
 
         if (hasType(unit, "SubterrousNeoforge")) {
@@ -216,6 +260,28 @@ final class BlockFamilyForgeRule {
             resolvedImports.add("net.hecco.nexuslib.lib.publicBlocks.PublicDoorBlock");
         }
         ensureImport(unit, rewrite, "net.minecraft.world.level.block.DoorBlock");
+    }
+
+    private static boolean usesOnlyBlockEntitySupplier(CompilationUnit unit) {
+        boolean[] found = {false};
+        boolean[] unsupportedUse = {false};
+        unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(SimpleName node) {
+                if (!node.getIdentifier().equals("NLRegistryHelper") || isInsideImport(node)) {
+                    return true;
+                }
+                ASTNode parent = node.getParent();
+                if (parent instanceof QualifiedType qualified
+                        && qualified.getName().getIdentifier().equals("BlockEntitySupplier")) {
+                    found[0] = true;
+                } else {
+                    unsupportedUse[0] = true;
+                }
+                return true;
+            }
+        });
+        return found[0] && !unsupportedUse[0];
     }
 
     private static void ensureImport(CompilationUnit unit, ASTRewrite rewrite, String importName) {

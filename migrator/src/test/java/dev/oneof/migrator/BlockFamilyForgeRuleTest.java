@@ -150,4 +150,61 @@ class BlockFamilyForgeRuleTest {
                 List.of()
         );
     }
+
+    @Test
+    void mapsAuditedNexusRegistryHelpersToLocalForgeDeferredRegisters() {
+        String source = """
+                package net.hecco.subterrous.registry.content;
+                import net.hecco.nexuslib.platform.NLServices;
+                import net.hecco.nexuslib.platform.services.NLRegistryHelper;
+                import net.hecco.subterrous.Subterrous;
+                import net.minecraft.core.registries.BuiltInRegistries;
+                import net.minecraft.world.entity.EntityType;
+                import net.minecraft.world.item.Item;
+                import net.minecraft.world.level.block.entity.BlockEntity;
+                import net.minecraft.world.level.block.entity.BlockEntityType;
+                import net.minecraft.world.level.block.Block;
+                import java.util.function.Supplier;
+
+                final class STRegistryCalls {
+                    static Supplier<Item> item = NLServices.REGISTRY.registerItem(Subterrous.MOD_ID, "item", Item::new);
+                    static Supplier<EntityType<?>> entity = NLServices.REGISTRY.registerEntityType(Subterrous.MOD_ID, "entity", () -> null);
+                    static Supplier<BlockEntityType<?>> blockEntity = NLServices.REGISTRY.registerBlockEntityType(
+                            Subterrous.MOD_ID, "entity", () -> NLServices.REGISTRY.createBlockEntity(
+                                    (NLRegistryHelper.BlockEntitySupplier<BlockEntity>) (pos, state) -> null,
+                                    new Supplier[]{() -> null}));
+                    static void poi() {
+                        NLServices.REGISTRY.registerPoiType(Subterrous.MOD_ID, "poi", java.util.Set.<net.minecraft.world.level.block.state.BlockState>of(), 1, 1);
+                    }
+                    static void creativeTab() {
+                        NLServices.REGISTRY.register(Subterrous.MOD_ID, "tab", BuiltInRegistries.CREATIVE_MODE_TAB, () -> null);
+                    }
+                    static void sound() {
+                        NLServices.REGISTRY.register(Subterrous.MOD_ID, "sound", BuiltInRegistries.SOUND_EVENT, () -> null);
+                    }
+                    static void particle() {
+                        NLServices.REGISTRY.registerParticleType(Subterrous.MOD_ID, "particle");
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile());
+
+        assertTrue(result.source().contains("STRegistries.registerItem("), result.source());
+        assertTrue(result.source().contains("STRegistries.registerEntityType("), result.source());
+        assertTrue(result.source().contains("STRegistries.registerBlockEntityType("), result.source());
+        assertTrue(result.source().contains("STRegistries.createBlockEntity("), result.source());
+        assertTrue(result.source().contains("STRegistries.registerPoiType("), result.source());
+        assertTrue(result.source().contains("STRegistries.registerCreativeTab("), result.source());
+        assertTrue(result.source().contains("STRegistries.registerSound("), result.source());
+        assertTrue(result.source().contains("STRegistries.registerSimpleParticle("), result.source());
+        assertTrue(result.source().contains("import net.hecco.subterrous.registry.STRegistries;"), result.source());
+        assertFalse(result.source().contains("NLServices.REGISTRY"), result.source());
+        assertFalse(result.source().contains("NLRegistryHelper"), result.source());
+        assertTrue(result.unresolvedImports().isEmpty(), result.unresolvedImports().toString());
+        assertTrue(result.unresolvedApis().isEmpty(), result.unresolvedApis().toString());
+        assertTrue(result.parseErrors().isEmpty(), result.parseErrors().toString());
+    }
+
+
 }

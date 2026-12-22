@@ -81,6 +81,9 @@ The exact Forge patch is selected per project profile. Do not invent version com
 
 59. The pinned 1.21.1 NeoForge → 1.20.1 Forge profile maps the exact biome modifier interfaces `BiomeModifier` and `ModifiableBiomeInfo`, plus `NeoForgeRegistries` → `ForgeRegistries`, because the source uses only the verified biome modifier serializer registry key and the target exposes the same modifier/codec contract. This mapping is limited to that API surface; it does not imply general NeoForge registry compatibility or runtime world-generation parity.
 
+
+60. `BlockFamilyForgeRule` also owns the narrow Nexus registry bridge for the audited Subterrous call shapes: block/item, entity, block-entity, POI, sound, simple-particle and creative-tab registration are rewritten to the local Forge `STRegistries` DeferredRegisters. The `NLRegistryHelper.BlockEntitySupplier` nested type is rewritten to the local functional interface. Calls with non-Subterrous mod IDs, unverified signatures, custom particle codecs, `registerForHolder`, component registration and compatibility-specific dynamic registration remain explicit blockers; do not equate a `RegistryObject` with a `Holder` or a 1.21 DataComponentType.
+
 ## Current implementation map
 
 - core: shared models and profile loading
