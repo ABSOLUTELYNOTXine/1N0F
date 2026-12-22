@@ -171,15 +171,15 @@ public final class STNetwork {
     }
 
     public static void sendToServer(Object message) {
-        CHANNEL.sendToServer(message);
+        CHANNEL.send(message, PacketDistributor.SERVER.noArg());
     }
 
     public static void sendToPlayer(ServerPlayer player, Object message) {
-        CHANNEL.send(PacketDistributor.PLAYER.with(player), message);
+        CHANNEL.send(message, PacketDistributor.PLAYER.with(player));
     }
 
     public static void sendToTrackingChunk(ServerLevel level, net.minecraft.core.BlockPos position, Object message) {
-        CHANNEL.send(PacketDistributor.TRACKING_CHUNK.with(level.getChunkAt(position)), message);
+        CHANNEL.send(message, PacketDistributor.TRACKING_CHUNK.with(level.getChunkAt(position)));
     }
 
     public static void sendToAllInChunk(ServerLevel level, net.minecraft.core.BlockPos position, Object message) {
