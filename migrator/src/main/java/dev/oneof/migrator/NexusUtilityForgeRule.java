@@ -10,6 +10,8 @@ import org.eclipse.jdt.core.dom.FieldAccess;
 import org.eclipse.jdt.core.dom.ImportDeclaration;
 import org.eclipse.jdt.core.dom.InfixExpression;
 import org.eclipse.jdt.core.dom.MethodInvocation;
+import org.eclipse.jdt.core.dom.MethodDeclaration;
+import org.eclipse.jdt.core.dom.TypeDeclaration;
 import org.eclipse.jdt.core.dom.Name;
 import org.eclipse.jdt.core.dom.PrefixExpression;
 import org.eclipse.jdt.core.dom.QualifiedName;
@@ -110,7 +112,7 @@ final class NexusUtilityForgeRule {
                 if (isNamedReceiver(node.getExpression(), "PacketDistributor")
                         && node.getName().getIdentifier().equals("sendToPlayer")
                         && node.arguments().size() == 2
-                        && isPayloadArgument(node.arguments().get(1), node, Set.of(
+                        && isPayloadArgument((Expression) node.arguments().get(1), node, Set.of(
                                 "CladdingMaterialsSyncPayload", "NoteChannelInstrumentsSyncPayload"))) {
                     MethodInvocation call = ast.newMethodInvocation();
                     call.setExpression(ast.newSimpleName("STNetwork"));
@@ -268,7 +270,7 @@ final class NexusUtilityForgeRule {
         List<?> arguments = invocation.arguments();
         return switch (method) {
             case "sendToServer" -> arguments.size() == 1
-                    && isPayloadArgument(arguments.get(0), invocation, Set.of(
+                    && isPayloadArgument((Expression) arguments.get(0), invocation, Set.of(
                     "PingInventoryNodesPayload",
                     "RequestLedgerRefreshPayload",
                     "MiasmerDancePayload",
@@ -276,9 +278,9 @@ final class NexusUtilityForgeRule {
                     "StartMiningEntityPayload",
                     "StopMiningEntityPayload"));
             case "sendToPlayer" -> arguments.size() == 2
-                    && isPayloadArgument(arguments.get(1), invocation, Set.of("OpenLedgerDataPayload"));
+                    && isPayloadArgument((Expression) arguments.get(1), invocation, Set.of("OpenLedgerDataPayload"));
             case "sendToPlayersTrackingChunk", "sendToAllInChunk" -> arguments.size() == 3
-                    && isPayloadArgument(arguments.get(2), invocation, Set.of(
+                    && isPayloadArgument((Expression) arguments.get(2), invocation, Set.of(
                     "EntityMiningStatePayload", "BulwarkBashReturnPayload"));
             default -> false;
         };
