@@ -81,6 +81,46 @@ final class NexusUtilityForgeRule {
                     return true;
                 }
 
+                if (isNetworkReceiver(node.getExpression())) {
+                    String method = node.getName().getIdentifier();
+                    String targetMethod = switch (method) {
+                        case "sendToServer", "sendToPlayer", "sendToPlayersTrackingChunk", "sendToAllInChunk"
+                                -> method.equals("sendToPlayersTrackingChunk") ? "sendToTrackingChunk" : method;
+                        default -> null;
+                    };
+                    if (targetMethod != null && !node.arguments().isEmpty()) {
+                        MethodInvocation call = ast.newMethodInvocation();
+                        call.setExpression(ast.newSimpleName("STNetwork"));
+                        call.setName(ast.newSimpleName(targetMethod));
+                        for (Object argument : node.arguments()) {
+                            call.arguments().add(ASTNode.copySubtree(ast, (ASTNode) argument));
+                        }
+                        rewrite.replace(node, call, null);
+                        handledNodes.add(node);
+                        ensureImport(unit, rewrite, "net.hecco.subterrous.network.STNetwork");
+                        addUnique(applied, "MC1211_FORGE1201_SIMPLE_CHANNEL_SEND_" + targetMethod
+                                + " at line " + unit.getLineNumber(node.getStartPosition()));
+                    }
+                    return true;
+                }
+
+                if (isNamedReceiver(node.getExpression(), "PacketDistributor")
+                        && node.getName().getIdentifier().equals("sendToPlayer")
+                        && node.arguments().size() == 2) {
+                    MethodInvocation call = ast.newMethodInvocation();
+                    call.setExpression(ast.newSimpleName("STNetwork"));
+                    call.setName(ast.newSimpleName("sendToPlayer"));
+                    for (Object argument : node.arguments()) {
+                        call.arguments().add(ASTNode.copySubtree(ast, (ASTNode) argument));
+                    }
+                    rewrite.replace(node, call, null);
+                    handledNodes.add(node);
+                    ensureImport(unit, rewrite, "net.hecco.subterrous.network.STNetwork");
+                    addUnique(applied, "MC1211_FORGE1201_SIMPLE_CHANNEL_PACKET_DISTRIBUTOR_SEND_TO_PLAYER"
+                            + " at line " + unit.getLineNumber(node.getStartPosition()));
+                    return true;
+                }
+
                 if (!isPlatformReceiver(node.getExpression())) {
                     return true;
                 }
@@ -170,6 +210,9 @@ final class NexusUtilityForgeRule {
             collectImportResolution(unit, rewrite, NL_SERVICES_IMPORT, "NLServices", handledNodes,
                     resolvedImports, unresolvedImports);
         }
+        collectImportResolution(unit, rewrite,
+                "net.neoforged.neoforge.network.PacketDistributor", "PacketDistributor",
+                handledNodes, resolvedImports, unresolvedImports);
         return new Result(applied, resolvedImports, unresolvedImports);
     }
 
@@ -213,6 +256,10 @@ final class NexusUtilityForgeRule {
         datagen.setExpression(ast.newSimpleName("DatagenModLoader"));
         datagen.setName(ast.newSimpleName("isRunningDataGen"));
         return datagen;
+    }
+
+    private static boolean isNetworkReceiver(Expression expression) {
+        return expression != null && expression.toString().equals("NLServices.NETWORK");
     }
 
     private static boolean isPlatformReceiver(Expression expression) {
