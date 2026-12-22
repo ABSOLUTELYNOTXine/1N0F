@@ -18,6 +18,7 @@ import org.eclipse.jdt.core.JavaCore;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 final class NetworkPayloadForgeRule {
     private static final Map<String, PayloadAdapter> ADAPTERS = Map.ofEntries(
@@ -234,9 +235,15 @@ final class NetworkPayloadForgeRule {
         ListRewrite declarations = rewrite.getListRewrite(record, RecordDeclaration.BODY_DECLARATIONS_PROPERTY);
         for (Object value : new ArrayList<>(record.bodyDeclarations())) {
             if (value instanceof FieldDeclaration field) {
-                boolean payloadField = field.fragments().stream().map(VariableDeclarationFragment.class::cast)
-                        .anyMatch(fragment -> fragment.getName().getIdentifier().equals("ID")
-                                || fragment.getName().getIdentifier().equals("CODEC"));
+                boolean payloadField = false;
+                for (Object fragmentValue : field.fragments()) {
+                    VariableDeclarationFragment fragment = (VariableDeclarationFragment) fragmentValue;
+                    String fieldName = fragment.getName().getIdentifier();
+                    if (fieldName.equals("ID") || fieldName.equals("CODEC")) {
+                        payloadField = true;
+                        break;
+                    }
+                }
                 if (payloadField) {
                     declarations.remove(field, null);
                 }
