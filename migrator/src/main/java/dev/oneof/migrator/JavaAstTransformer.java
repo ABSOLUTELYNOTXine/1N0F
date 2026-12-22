@@ -318,14 +318,17 @@ public final class JavaAstTransformer {
             }
         });
 
+        Set<String> resolvedPlatformImports = new HashSet<>(blockFamilyResult.resolvedImports());
+        resolvedPlatformImports.addAll(ledgerNetworkResult.resolvedImports());
         NexusUtilityForgeRule.Result nexusUtilityResult =
                 new NexusUtilityForgeRule().apply(
-                        unit, rewrite, profile, blockFamilyResult.resolvedImports());
+                        unit, rewrite, profile, resolvedPlatformImports);
         appliedMappings.addAll(nexusUtilityResult.appliedMappings());
         nexusUtilityResult.unresolvedImports().forEach(value -> addUnique(unresolvedImports, value));
 
         Set<String> resolvedSpecializedImports = new HashSet<>(nexusUtilityResult.resolvedImports());
         resolvedSpecializedImports.addAll(blockFamilyResult.resolvedImports());
+        resolvedSpecializedImports.addAll(ledgerNetworkResult.resolvedImports());
         NoExternalLibraryImportRule.Result noExternalLibraryResult =
                 new NoExternalLibraryImportRule().apply(unit, profile, resolvedSpecializedImports);
         for (String unresolvedImport : noExternalLibraryResult.unresolvedImports()) {

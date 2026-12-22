@@ -22,23 +22,24 @@ final class LedgerNetworkForgeRule {
     private static final String TARGET_IMPORT = "net.hecco.subterrous.network.STNetwork";
     private static final String ID = "MC1211_FORGE1201_LEDGER_NETWORK";
 
-    record Result(List<String> appliedMappings, List<String> unresolvedApis) {
+    record Result(List<String> appliedMappings, List<String> unresolvedApis, Set<String> resolvedImports) {
         Result {
             appliedMappings = List.copyOf(appliedMappings);
             unresolvedApis = List.copyOf(unresolvedApis);
+            resolvedImports = Set.copyOf(resolvedImports);
         }
     }
 
     Result apply(CompilationUnit unit, ASTRewrite rewrite, MigrationProfile profile) {
         if (!MigrationProfileSupport.supportsMinecraft1211NeoForgeTo1201Forge(profile)) {
-            return new Result(List.of(), List.of());
+            return new Result(List.of(), List.of(), Set.of());
         }
 
         String packageName = unit.getPackage() == null
                 ? ""
                 : unit.getPackage().getName().getFullyQualifiedName();
         if (!packageName.equals("net.hecco.subterrous.definition.client.gui.screen.ledger")) {
-            return new Result(List.of(), List.of());
+            return new Result(List.of(), List.of(), Set.of());
         }
 
         List<TypeDeclaration> owners = new ArrayList<>();
@@ -52,7 +53,7 @@ final class LedgerNetworkForgeRule {
             }
         });
         if (owners.isEmpty()) {
-            return new Result(List.of(), List.of());
+            return new Result(List.of(), List.of(), Set.of());
         }
         if (owners.size() != 1) {
             return blocked("LedgerScreen declaration was not unique");
@@ -81,7 +82,7 @@ final class LedgerNetworkForgeRule {
             return blocked("NLServices.NETWORK has calls outside the verified one-argument sendToServer API");
         }
         if (candidates.isEmpty()) {
-            return new Result(List.of(), List.of());
+            return new Result(List.of(), List.of(), Set.of());
         }
 
         Set<ASTNode> handled = new HashSet<>(candidates);
@@ -120,7 +121,8 @@ final class LedgerNetworkForgeRule {
         return new Result(
                 List.of(ID + ": replaced " + candidates.size()
                         + " NLServices.NETWORK.sendToServer calls with the local Forge STNetwork channel"),
-                List.of()
+                List.of(),
+                Set.of(SOURCE_IMPORT)
         );
     }
 
@@ -158,6 +160,6 @@ final class LedgerNetworkForgeRule {
     }
 
     private static Result blocked(String reason) {
-        return new Result(List.of(), List.of("Ledger network compatibility needs manual review: " + reason));
+        return new Result(List.of(), List.of("Ledger network compatibility needs manual review: " + reason), Set.of());
     }
 }
