@@ -167,6 +167,54 @@
       "target": "net.minecraft.world.level.block.HalfTransparentBlock",
       "classification": "CONSERVATIVE",
       "explanation": "Minecraft 1.20.1 provides HalfTransparentBlock with the same BlockBehaviour.Properties constructor role."
+    },
+    {
+      "source": "net.neoforged.neoforge.event.AddReloadListenerEvent",
+      "target": "net.minecraftforge.event.AddReloadListenerEvent",
+      "classification": "CONSERVATIVE",
+      "explanation": "Exact server resource reload listener event; remains on the Forge game event bus."
+    },
+    {
+      "source": "net.neoforged.neoforge.event.LootTableLoadEvent",
+      "target": "net.minecraftforge.event.LootTableLoadEvent",
+      "classification": "CONSERVATIVE",
+      "explanation": "Exact Forge 1.20.1 loot table load event; remains on the Forge game event bus."
+    },
+    {
+      "source": "net.neoforged.neoforge.event.TagsUpdatedEvent",
+      "target": "net.minecraftforge.event.TagsUpdatedEvent",
+      "classification": "CONSERVATIVE",
+      "explanation": "Exact Forge 1.20.1 tags-updated event; remains on the Forge game event bus."
+    },
+    {
+      "source": "net.neoforged.neoforge.event.entity.EntityAttributeModificationEvent",
+      "target": "net.minecraftforge.event.entity.EntityAttributeModificationEvent",
+      "classification": "CONSERVATIVE",
+      "explanation": "Exact Forge 1.20.1 attribute modification event; routed to the Mod bus."
+    },
+    {
+      "source": "net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent",
+      "target": "net.minecraftforge.event.entity.SpawnPlacementRegisterEvent",
+      "classification": "CONSERVATIVE",
+      "explanation": "Forge 1.20.1 uses SpawnPlacementRegisterEvent; the verified five-argument register overload and Operation enum are preserved."
+    },
+    {
+      "source": "net.neoforged.neoforge.event.entity.player.PlayerEvent",
+      "target": "net.minecraftforge.event.entity.player.PlayerEvent",
+      "classification": "CONSERVATIVE",
+      "explanation": "Exact Forge 1.20.1 player lifecycle event; remains on the Forge game event bus."
+    },
+    {
+      "source": "net.neoforged.neoforge.event.entity.player.PlayerInteractEvent",
+      "target": "net.minecraftforge.event.entity.player.PlayerInteractEvent",
+      "classification": "CONSERVATIVE",
+      "explanation": "Exact Forge 1.20.1 player interaction event; remains on the Forge game event bus."
+    },
+    {
+      "source": "net.neoforged.fml.event.config.ModConfigEvent",
+      "target": "net.minecraftforge.fml.event.config.ModConfigEvent",
+      "classification": "CONSERVATIVE",
+      "explanation": "Exact Forge 1.20.1 config event hierarchy; Loading and Reloading handlers are routed to the Mod bus."
     }
   ],
   "manualGates": [
