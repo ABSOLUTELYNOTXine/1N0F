@@ -104,6 +104,10 @@ public final class JavaAstTransformer {
                 new CriterionGenericTypeForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(criterionResult.appliedMappings());
         unresolvedApis.addAll(criterionResult.unresolvedApis());
+        UnusedStreamCodecFieldForgeRule.Result unusedStreamCodecResult =
+                new UnusedStreamCodecFieldForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(unusedStreamCodecResult.appliedMappings());
+        unresolvedApis.addAll(unusedStreamCodecResult.unresolvedApis());
         RedriftFogForgeRule.Result redriftFogResult =
                 new RedriftFogForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(redriftFogResult.appliedMappings());
