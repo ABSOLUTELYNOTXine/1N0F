@@ -87,8 +87,26 @@ jobs:
 
 
           $javaFiles = @(Get-ChildItem (Join-Path $output "src/main/java") -Recurse -File -Filter "*.java")
-          if ($javaFiles.Count -ne 410) {
-            throw "Expected 410 selected Java files after excluding the optional JEI and Sodium integrations, found $($javaFiles.Count)."
+          if ($javaFiles.Count -ne 415) {
+            throw "Expected 415 target Java files: 410 selected sources plus five generated Forge support adapters, found $($javaFiles.Count)."
+          }
+
+          $manifest = Get-Content (Join-Path $output "1N0F-SOURCE-MANIFEST.md") -Raw
+          if (!$manifest.Contains("- Target Java files: 410")) {
+            throw "The source manifest must account for exactly 410 selected Java source files after optional integration exclusions."
+          }
+
+          $generatedSupportFiles = @(
+            "src/main/java/net/hecco/subterrous/registry/STBlockFamilyCreator.java",
+            "src/main/java/net/hecco/subterrous/registry/Mineables.java",
+            "src/main/java/net/hecco/subterrous/registry/MinMiningToolTier.java",
+            "src/main/java/net/hecco/subterrous/registry/STRegistries.java",
+            "src/main/java/net/hecco/subterrous/util/STMath.java"
+          )
+          foreach ($relative in $generatedSupportFiles) {
+            if (!(Test-Path (Join-Path $output $relative))) {
+              throw "Required generated Forge support adapter is missing: $relative"
+            }
           }
 
           $requiredFiles = @(
