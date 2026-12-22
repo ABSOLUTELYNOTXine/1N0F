@@ -226,14 +226,15 @@ final class NetworkPayloadForgeRule {
         RecordDeclaration record = records.getFirst();
         PayloadAdapter adapter = ADAPTERS.get(record.getName().getIdentifier());
         AST ast = unit.getAST();
-        for (Object value : new ArrayList<>(record.superInterfaceTypes())) {
+
+        RecordDeclaration migratedRecord = (RecordDeclaration) ASTNode.copySubtree(ast, record);
+        for (Object value : new ArrayList<>(migratedRecord.superInterfaceTypes())) {
             if (value.toString().equals("CustomPacketPayload")) {
-                rewrite.getListRewrite(record, RecordDeclaration.SUPER_INTERFACE_TYPES_PROPERTY).remove((ASTNode) value, null);
+                migratedRecord.superInterfaceTypes().remove(value);
             }
         }
 
-        ListRewrite declarations = rewrite.getListRewrite(record, RecordDeclaration.BODY_DECLARATIONS_PROPERTY);
-        for (Object value : new ArrayList<>(record.bodyDeclarations())) {
+        for (Object value : new ArrayList<>(migratedRecord.bodyDeclarations())) {
             if (value instanceof FieldDeclaration field) {
                 boolean payloadField = false;
                 for (Object fragmentValue : field.fragments()) {
@@ -245,11 +246,11 @@ final class NetworkPayloadForgeRule {
                     }
                 }
                 if (payloadField) {
-                    declarations.remove(field, null);
+                    migratedRecord.bodyDeclarations().remove(field);
                 }
             } else if (value instanceof org.eclipse.jdt.core.dom.MethodDeclaration method
                     && Set.of("type", "encode", "decode").contains(method.getName().getIdentifier())) {
-                declarations.remove(method, null);
+                migratedRecord.bodyDeclarations().remove(method);
             }
         }
 
@@ -257,14 +258,15 @@ final class NetworkPayloadForgeRule {
         for (org.eclipse.jdt.core.dom.MethodDeclaration method : methods) {
             org.eclipse.jdt.core.dom.MethodDeclaration copy =
                     (org.eclipse.jdt.core.dom.MethodDeclaration) ASTNode.copySubtree(ast, method);
-            copy.accept(new org.eclipse.jdt.core.dom.ASTVisitor() {
-                @Override
-                public void preVisit(ASTNode node) {
-                    node.setSourceRange(-1, 0);
-                }
-            });
-            declarations.insertLast(copy, null);
+            migratedRecord.bodyDeclarations().add(copy);
         }
+        migratedRecord.accept(new org.eclipse.jdt.core.dom.ASTVisitor() {
+            @Override
+            public void preVisit(ASTNode node) {
+                node.setSourceRange(-1, 0);
+            }
+        });
+        rewrite.replace(record, migratedRecord, null);
 
         removeImport(unit, rewrite, "net.minecraft.network.RegistryFriendlyByteBuf");
         removeImport(unit, rewrite, "net.minecraft.network.codec.StreamCodec");
