@@ -11,6 +11,7 @@ import org.eclipse.jdt.core.dom.ExpressionStatement;
 import org.eclipse.jdt.core.dom.ImportDeclaration;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.MethodInvocation;
+import org.eclipse.jdt.core.dom.NameQualifiedType;
 import org.eclipse.jdt.core.dom.QualifiedType;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
@@ -273,6 +274,9 @@ final class BlockFamilyForgeRule {
                 }
                 ASTNode parent = node.getParent();
                 if (parent instanceof QualifiedType qualified
+                        && qualified.getName().getIdentifier().equals("BlockEntitySupplier")
+                        || parent instanceof NameQualifiedType qualified
+                        && qualified.getQualifier().getFullyQualifiedName().equals("NLRegistryHelper")
                         && qualified.getName().getIdentifier().equals("BlockEntitySupplier")) {
                     found[0] = true;
                 } else {
