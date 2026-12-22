@@ -4,6 +4,8 @@ import dev.oneof.core.model.MigrationProfile;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.ASTVisitor;
 import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.AbstractTypeDeclaration;
+import org.eclipse.jdt.core.dom.RecordDeclaration;
 import org.eclipse.jdt.core.dom.FieldDeclaration;
 import org.eclipse.jdt.core.dom.ImportDeclaration;
 import org.eclipse.jdt.core.dom.SimpleName;
@@ -51,10 +53,18 @@ final class UnusedStreamCodecRule {
                 continue;
             }
 
-            List<TypeDeclaration> owners = new ArrayList<>();
+            List<AbstractTypeDeclaration> owners = new ArrayList<>();
             unit.accept(new ASTVisitor() {
                 @Override
                 public boolean visit(TypeDeclaration node) {
+                    if (node.getName().getIdentifier().equals(target.getKey())) {
+                        owners.add(node);
+                    }
+                    return true;
+                }
+
+                @Override
+                public boolean visit(RecordDeclaration node) {
                     if (node.getName().getIdentifier().equals(target.getKey())) {
                         owners.add(node);
                     }
