@@ -201,6 +201,11 @@ public final class JavaAstTransformer {
                     + " ItemStack access sites=" + dataComponentResult.convertedBuiltInAccesses());
         }
         unresolvedApis.addAll(dataComponentResult.unresolvedApis());
+        BlockFamilyForgeRule.Result blockFamilyResult =
+                new BlockFamilyForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(blockFamilyResult.appliedMappings());
+        unresolvedApis.addAll(blockFamilyResult.unresolvedApis());
+
         ModConstructorContextRule.Result constructorResult =
                 new ModConstructorContextRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(constructorResult.appliedMappings());

@@ -355,6 +355,9 @@ public final class ProjectMigrationService {
                 } else if (generatedSupportPath.equals(NexusUtilityForgeSupport.ST_MATH_OUTPUT_PATH)) {
                     supportSource = NexusUtilityForgeSupport.stMathSource();
                     mapping = NexusUtilityForgeSupport.ST_MATH_MAPPING;
+                } else if (BlockFamilyForgeSupport.supports(generatedSupportPath)) {
+                    supportSource = BlockFamilyForgeSupport.source(generatedSupportPath);
+                    mapping = BlockFamilyForgeSupport.mapping(generatedSupportPath);
                 } else {
                     throw new IOException("No support source provider exists for generated path: " + generatedSupportPath);
                 }
@@ -488,6 +491,10 @@ public final class ProjectMigrationService {
         if (result.appliedMappings().stream()
                 .anyMatch(mapping -> mapping.startsWith(NexusUtilityForgeRule.ST_MATH_MAPPING_PREFIX))) {
             generatedSupportPaths.add(NexusUtilityForgeSupport.ST_MATH_OUTPUT_PATH);
+        }
+        if (result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.startsWith(BlockFamilyForgeSupport.MAPPING_PREFIX))) {
+            generatedSupportPaths.addAll(BlockFamilyForgeSupport.outputPaths());
         }
         return new TransformationOutcome(record, Set.copyOf(generatedSupportPaths));
     }
