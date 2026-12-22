@@ -233,9 +233,20 @@ public final class JavaAstTransformer {
             if (handledSourceNames.contains(importedName)) {
                 continue;
             }
-            if ((declaration.isOnDemand() || declaration.isStatic())) {
+            if (declaration.isOnDemand() && !declaration.isStatic()) {
+                String targetPackage = mappings.get(importedName);
+                if (targetPackage != null) {
+                    rewrite.set(declaration, ImportDeclaration.NAME_PROPERTY, ast.newName(targetPackage), null);
+                    handledSourceNames.add(importedName);
+                    addMapping(appliedMappings, importedName + ".*", targetPackage + ".*");
+                } else if (importedName.startsWith("net.neoforged.")) {
+                    addUnique(unresolvedImports, importedName);
+                }
+                continue;
+            }
+            if (declaration.isStatic()) {
                 if (importedName.startsWith("net.neoforged.")) {
-                    unresolvedImports.add(importedName);
+                    addUnique(unresolvedImports, importedName);
                 }
                 continue;
             }
