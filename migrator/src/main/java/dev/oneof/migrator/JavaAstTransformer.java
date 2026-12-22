@@ -162,9 +162,11 @@ public final class JavaAstTransformer {
                 new NetworkEntrypointForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(networkEntrypointResult.appliedMappings());
         unresolvedApis.addAll(networkEntrypointResult.unresolvedApis());
-        NetworkPayloadRule.Result networkPayloadResult =
-                new NetworkPayloadRule().apply(unit, profile);
-        unresolvedApis.addAll(networkPayloadResult.unresolvedApis());
+        if (networkEntrypointResult.appliedMappings().isEmpty()) {
+            NetworkPayloadRule.Result networkPayloadResult =
+                    new NetworkPayloadRule().apply(unit, profile);
+            unresolvedApis.addAll(networkPayloadResult.unresolvedApis());
+        }
         DataComponentRegistrationRule.Result dataComponentRegistrationResult =
                 new DataComponentRegistrationRule().apply(unit, profile);
         unresolvedApis.addAll(dataComponentRegistrationResult.unresolvedApis());
