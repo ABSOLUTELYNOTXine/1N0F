@@ -5,7 +5,6 @@ import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.ASTVisitor;
 import org.eclipse.jdt.core.dom.CompilationUnit;
-import org.eclipse.jdt.core.dom.FieldAccess;
 import org.eclipse.jdt.core.dom.Expression;
 import org.eclipse.jdt.core.dom.FieldAccess;
 import org.eclipse.jdt.core.dom.FieldDeclaration;
@@ -140,9 +139,9 @@ final class AdvancementTabForgeRule {
                 return true;
             }
         });
-        if (originalCalls.size() != 1 || originalCalls.getFirst().arguments().size() != 11
+        if (originalCalls.size() != 1 || originalCalls.getFirst().arguments().size() != 10
                 || !originalCalls.getFirst().arguments().get(0).toString().equals("instance")) {
-            return blocked("the background wrapper must delegate exactly one GuiGraphics.blit call");
+            return blocked("the background wrapper must delegate exactly one GuiGraphics.blit call with its receiver and nine arguments");
         }
 
         List<MethodInvocation> rootIdLookups = new ArrayList<>();
