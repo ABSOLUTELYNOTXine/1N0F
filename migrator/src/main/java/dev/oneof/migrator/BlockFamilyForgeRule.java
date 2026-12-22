@@ -273,11 +273,11 @@ final class BlockFamilyForgeRule {
                     return true;
                 }
                 ASTNode parent = node.getParent();
-                if (parent instanceof QualifiedType qualified
-                        && qualified.getName().getIdentifier().equals("BlockEntitySupplier")
-                        || parent instanceof NameQualifiedType qualified
-                        && qualified.getQualifier().getFullyQualifiedName().equals("NLRegistryHelper")
-                        && qualified.getName().getIdentifier().equals("BlockEntitySupplier")) {
+                if (parent instanceof QualifiedType qualifiedType
+                        && qualifiedType.getName().getIdentifier().equals("BlockEntitySupplier")
+                        || parent instanceof NameQualifiedType nameQualifiedType
+                        && nameQualifiedType.getQualifier().getFullyQualifiedName().equals("NLRegistryHelper")
+                        && nameQualifiedType.getName().getIdentifier().equals("BlockEntitySupplier")) {
                     found[0] = true;
                 } else {
                     unsupportedUse[0] = true;
