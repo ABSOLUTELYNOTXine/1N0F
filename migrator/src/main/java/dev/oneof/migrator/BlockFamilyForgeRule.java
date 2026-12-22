@@ -336,13 +336,6 @@ final class BlockFamilyForgeRule {
         return false;
     }
 
-    private static void ensureImport(CompilationUnit unit, ASTRewrite rewrite, String name) {
-        if (hasImport(unit, name)) return;
-        ImportDeclaration declaration = unit.getAST().newImportDeclaration();
-        declaration.setName(unit.getAST().newName(name));
-        rewrite.getListRewrite(unit, CompilationUnit.IMPORTS_PROPERTY).insertLast(declaration, null);
-    }
-
     private static List<TypeDeclaration> findTypes(CompilationUnit unit, String name) {
         List<TypeDeclaration> matches = new ArrayList<>();
         unit.accept(new ASTVisitor() {
