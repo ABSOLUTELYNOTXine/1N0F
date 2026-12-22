@@ -25,26 +25,23 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraftforge.event.network.CustomPayloadEvent;
+import net.minecraftforge.network.ChannelBuilder;
 import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.NetworkEvent;
-import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 import java.util.Optional;
 import java.util.function.BiConsumer;
-import java.util.function.Supplier;
 
 public final class STNetwork {
     private static final String PROTOCOL_VERSION = "1";
     private static final int MAX_COLLECTION_SIZE = 4096;
     private static final Gson GSON = new Gson();
-    private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(Subterrous.MOD_ID, "main"),
-            () -> PROTOCOL_VERSION,
-            PROTOCOL_VERSION::equals,
-            PROTOCOL_VERSION::equals
-    );
+    private static final SimpleChannel CHANNEL = ChannelBuilder.named(
+            new ResourceLocation(Subterrous.MOD_ID, "main"))
+            .networkProtocolVersion(1)
+            .simpleChannel();
 
     private static int nextMessageId;
     private static boolean registered;
@@ -141,9 +138,9 @@ public final class STNetwork {
     private static <T> void registerMessage(
             Class<T> messageType,
             NetworkDirection direction,
-            FriendlyByteBuf.Writer<T> encoder,
-            FriendlyByteBuf.Reader<T> decoder,
-            BiConsumer<T, Supplier<NetworkEvent.Context>> handler
+            BiConsumer<T, FriendlyByteBuf> encoder,
+            java.util.function.Function<FriendlyByteBuf, T> decoder,
+            BiConsumer<T, CustomPayloadEvent.Context> handler
     ) {
         CHANNEL.messageBuilder(messageType, nextMessageId++, direction)
                 .encoder(encoder)
@@ -153,19 +150,17 @@ public final class STNetwork {
     }
 
     private static void enqueueClient(
-            Supplier<NetworkEvent.Context> context,
+            CustomPayloadEvent.Context current,
             Runnable handler
     ) {
-        NetworkEvent.Context current = context.get();
         current.enqueueWork(handler);
         current.setPacketHandled(true);
     }
 
     private static void enqueueServer(
-            Supplier<NetworkEvent.Context> context,
+            CustomPayloadEvent.Context current,
             java.util.function.Consumer<ServerPlayer> handler
     ) {
-        NetworkEvent.Context current = context.get();
         current.enqueueWork(() -> {
             ServerPlayer sender = current.getSender();
             if (sender != null) {
@@ -180,11 +175,11 @@ public final class STNetwork {
     }
 
     public static void sendToPlayer(ServerPlayer player, Object message) {
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), message);
+        CHANNEL.send(PacketDistributor.PLAYER.with(player), message);
     }
 
     public static void sendToTrackingChunk(ServerLevel level, net.minecraft.core.BlockPos position, Object message) {
-        CHANNEL.send(PacketDistributor.TRACKING_CHUNK.with(() -> level.getChunkAt(position)), message);
+        CHANNEL.send(PacketDistributor.TRACKING_CHUNK.with(level.getChunkAt(position)), message);
     }
 
     public static void sendToAllInChunk(ServerLevel level, net.minecraft.core.BlockPos position, Object message) {
