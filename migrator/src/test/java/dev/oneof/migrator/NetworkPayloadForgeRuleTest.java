@@ -99,14 +99,18 @@ class NetworkPayloadForgeRuleTest {
         assertTrue(transformed.unresolvedApis().isEmpty(), transformed.unresolvedApis().toString());
 
         var record = (org.eclipse.jdt.core.dom.RecordDeclaration) unit.types().get(0);
-        String ranges = java.util.stream.Stream.concat(
-                        record.superInterfaceTypes().stream()
-                                .map(value -> "interface " + value + " @" + ((org.eclipse.jdt.core.dom.ASTNode) value).getStartPosition()
-                                        + "+" + ((org.eclipse.jdt.core.dom.ASTNode) value).getLength()),
-                        record.bodyDeclarations().stream()
-                                .map(value -> value.getClass().getSimpleName() + " @" + ((org.eclipse.jdt.core.dom.ASTNode) value).getStartPosition()
-                                        + "+" + ((org.eclipse.jdt.core.dom.ASTNode) value).getLength()))
-                .collect(java.util.stream.Collectors.joining(", "));
+        var rangeDescriptions = new java.util.ArrayList<String>();
+        for (Object value : record.superInterfaceTypes()) {
+            var node = (org.eclipse.jdt.core.dom.ASTNode) value;
+            rangeDescriptions.add("interface " + value + " @" + node.getStartPosition()
+                    + "+" + node.getLength());
+        }
+        for (Object value : record.bodyDeclarations()) {
+            var node = (org.eclipse.jdt.core.dom.ASTNode) value;
+            rangeDescriptions.add(node.getClass().getSimpleName() + " @" + node.getStartPosition()
+                    + "+" + node.getLength());
+        }
+        String ranges = String.join(", ", rangeDescriptions);
         var document = new org.eclipse.jface.text.Document(source);
         try {
             var edits = rewrite.rewriteAST(document, options);
