@@ -3313,6 +3313,37 @@ class JavaAstTransformerTest {
         assertTrue(result.appliedMappings().isEmpty());
     }
 
+    @Test
+    void rewritesVerifiedNeoForgeWildcardPackageImportsToForge() {
+        MigrationProfile profile = registryProfile(List.of(new SymbolMapping(
+                "net.neoforged.neoforge.client.event",
+                "net.minecraftforge.client.event",
+                "CONSERVATIVE",
+                "Verified Forge 1.20.1 client event package."
+        )));
+        String source = """
+                package example;
+                import net.neoforged.neoforge.client.event.*;
+                class Example {
+                    EntityRenderersEvent.RegisterRenderers renderers;
+                    RegisterParticleProvidersEvent particles;
+                    RegisterColorHandlersEvent.Block colors;
+                    ClientPlayerNetworkEvent.LoggingIn login;
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertTrue(result.source().contains("import net.minecraftforge.client.event.*;"), result.source());
+        assertFalse(result.source().contains("net.neoforged.neoforge.client.event"));
+        assertTrue(result.unresolvedImports().isEmpty(), result.unresolvedImports().toString());
+        assertTrue(result.unresolvedApis().isEmpty(), result.unresolvedApis().toString());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.contains("net.neoforged.neoforge.client.event.*")
+                        && mapping.contains("net.minecraftforge.client.event.*")));
+        assertTrue(result.parseErrors().isEmpty(), result.parseErrors().toString());
+    }
+
     private static MigrationProfile java21To17Profile() {
         return new MigrationProfile(
                 "java21-to-17-record-pattern",
