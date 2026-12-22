@@ -850,6 +850,9 @@ class ProjectMigrationServiceTest {
         assertFalse(plan.findings().stream().anyMatch(item ->
                 item.code().equals("RESOURCE_SCHEMA_MIGRATION_REQUIRED")
                         && item.relativePath().equals("src/main/generated/data/example/tags/block/ores.json")));
+        assertFalse(plan.findings().stream().anyMatch(item ->
+                item.code().equals("RESOURCE_NOT_TRANSFORMED")
+                        && item.relativePath().equals("common/src/main/generated/data/example/tags/block/ores.json")));
         assertTrue(plan.findings().stream().anyMatch(item ->
                 item.code().equals("RESOURCE_SCHEMA_MIGRATION_REQUIRED")
                         && item.relativePath().equals("src/main/resources/data/example/tags/item/optional_items.json")));

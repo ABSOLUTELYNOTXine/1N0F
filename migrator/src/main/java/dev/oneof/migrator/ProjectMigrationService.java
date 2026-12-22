@@ -90,6 +90,27 @@ public final class ProjectMigrationService {
         return plan(snapshot, profile, selection, buildPlan, dataComponentAnalysis, adaptivePlan);
     }
 
+    private static boolean isValidatedMigratedBlockTag(
+            ProjectSnapshot snapshot,
+            ProjectLayoutSelector.SelectedFile selectedFile
+    ) throws IOException {
+        String targetPath = selectedFile.outputPath();
+        String resourcePrefix = "src/main/resources/";
+        String targetTagSegment = "/tags/blocks/";
+        if (!targetPath.startsWith(resourcePrefix) || !targetPath.contains(targetTagSegment)) {
+            return false;
+        }
+        String sourceRelativeTagPath = targetPath.substring(resourcePrefix.length())
+                .replace(targetTagSegment, "/tags/block/");
+        Path sourceFile = snapshot.root()
+                .resolve(selectedFile.sourceFile().relativePath())
+                .normalize();
+        if (!sourceFile.startsWith(snapshot.root())) {
+            return false;
+        }
+        return DataPackTagResourceRule.inspect(sourceRelativeTagPath, sourceFile).supported();
+    }
+
     private DataComponentProjectLinkRule.Analysis analyzeDataComponents(
             ProjectSnapshot snapshot,
             ProjectLayoutSelector.Selection selection,
@@ -200,6 +221,9 @@ public final class ProjectMigrationService {
                         file.relativePath(),
                         ""
                 ));
+            } else if (file.kind() == FileKind.JSON
+                    && isValidatedMigratedBlockTag(snapshot, selectedFile)) {
+                // The resource path and 1.20.1 tag schema were validated during layout selection.
             } else if (file.kind() == FileKind.JSON || file.kind() == FileKind.MIXIN_CONFIG
                     || file.kind() == FileKind.NBT || file.kind() == FileKind.ACCESS_TRANSFORMER) {
                 findings.add(new MigrationFinding(
