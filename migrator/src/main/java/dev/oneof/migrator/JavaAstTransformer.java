@@ -120,6 +120,10 @@ public final class JavaAstTransformer {
                 new PotionContentsFactoryForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(potionContentsFactoryResult.appliedMappings());
         unresolvedApis.addAll(potionContentsFactoryResult.unresolvedApis());
+        LedgerNetworkForgeRule.Result ledgerNetworkResult =
+                new LedgerNetworkForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(ledgerNetworkResult.appliedMappings());
+        unresolvedApis.addAll(ledgerNetworkResult.unresolvedApis());
         RecipeOutputForgeRule.Result recipeOutputResult =
                 new RecipeOutputForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(recipeOutputResult.appliedMappings());
