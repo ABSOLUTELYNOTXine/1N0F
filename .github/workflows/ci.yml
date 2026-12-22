@@ -338,139 +338,20 @@ jobs:
               "",
               "Result: **PASSED**",
               "",
-              'Command: gradlew.bat compileJava --no-daemon --stacktrace',
+              'Command: gradlew.bat -I subterrous-diagnostics.init.gradle compileJava --no-daemon --stacktrace',
+              "Compiler error diagnostics: 0",
               "Environment: Windows, Java 17, Forge 47.4.28 target profile."
             ) | Set-Content -Path $status -Encoding UTF8
             Write-Host "Generated Subterrous Java sources compiled against the Forge 1.20.1 target."
           }
           else {
-            $compilerErrorLines = @(Select-String -Path $log -Pattern ':\d+: error:')
-            $compilerFiles = @($compilerErrorLines | ForEach-Object { $_.Line -replace ':\d+: error:.*
-            Write-Host "::warning title=Generated Subterrous compile failed::See subterrous-generated-compile.log artifact for compiler diagnostics."
-            throw "The generated Subterrous Java source set does not compile yet. Diagnostic log was retained."
-          }
-
-      - name: Build generated Subterrous Forge mod JAR
-        if: always()
-        shell: pwsh
-        run: |
-          $workspace = (Get-Location).Path
-          $output = Join-Path $workspace "build/integration/Subterrous-working-copy"
-          $log = Join-Path $workspace "build/integration/subterrous-forge-jar-build.log"
-          $status = Join-Path $workspace "build/integration/subterrous-forge-jar-build-status.md"
-
-          if (!(Test-Path (Join-Path $output "gradlew.bat"))) {
-            @(
-              "# Forge JAR build",
-              "",
-              "Result: **SKIPPED**",
-              "",
-              "No generated Forge project was available because the earlier source migration step did not complete."
-            ) | Set-Content -Path $status -Encoding UTF8
-            Write-Host "JAR build skipped because no generated Forge project exists."
-            return
-          }
-
-          Push-Location $output
-          try {
-            & .\gradlew.bat clean build --no-daemon --stacktrace *> $log
-            $buildExitCode = $LASTEXITCODE
-          }
-          finally {
-            Pop-Location
-          }
-
-          if ($buildExitCode -ne 0) {
-            @(
-              "# Forge JAR build",
-              "",
-              "Result: **FAILED**",
-              "",
-              "Command: gradlew.bat clean build --no-daemon --stacktrace",
-              "Exit code: $buildExitCode",
-              "Full output: subterrous-forge-jar-build.log"
-            ) | Set-Content -Path $status -Encoding UTF8
-            throw "The generated Forge project did not produce a mod JAR."
-          }
-
-          $jars = @(Get-ChildItem (Join-Path $output "build/libs") -File -Filter "*.jar" |
-            Where-Object { $_.Name -notmatch '(sources|javadoc|dev|universal)' })
-          if ($jars.Count -eq 0) { throw "Gradle build passed but no candidate mod JAR was found in build/libs." }
-
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $valid = @()
-          foreach ($jar in $jars) {
-            $archive = [System.IO.Compression.ZipFile]::OpenRead($jar.FullName)
-            try {
-              $hasMetadata = $null -ne $archive.GetEntry("META-INF/mods.toml")
-              $hasClass = @($archive.Entries | Where-Object { $_.FullName.EndsWith(".class") }).Count -gt 0
-              if ($hasMetadata -and $hasClass) { $valid += $jar }
-            }
-            finally { $archive.Dispose() }
-          }
-          if ($valid.Count -ne 1) {
-            throw "Expected exactly one reobfuscated mod JAR containing META-INF/mods.toml and classes; found $($valid.Count)."
-          }
-
-          @(
-            "# Forge JAR build",
-            "",
-            "Result: **PASSED**",
-            "",
-            "Artifact: $($valid[0].FullName)",
-            "SHA-256: $((Get-FileHash $valid[0].FullName -Algorithm SHA256).Hash)",
-            "Command: gradlew.bat clean build --no-daemon --stacktrace",
-            "The artifact contains META-INF/mods.toml and compiled classes."
-          ) | Set-Content -Path $status -Encoding UTF8
-
-      - name: Publish generated Forge mod JAR and build log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: subterrous-forge-mod-jar
-          path: |
-            build/integration/Subterrous-working-copy/build/libs/*.jar
-            build/integration/subterrous-forge-jar-build.log
-            build/integration/subterrous-forge-jar-build-status.md
-          if-no-files-found: warn
-      - name: Publish Subterrous migration evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: subterrous-migration-evidence
-          path: |
-            build/integration/Subterrous-working-copy/1N0F-MIGRATION-REPORT.md
-            build/integration/Subterrous-working-copy/1N0F-SOURCE-MANIFEST.md
-            build/integration/Subterrous-working-copy/settings.gradle
-            build/integration/Subterrous-working-copy/build.gradle
-            build/integration/Subterrous-working-copy/gradle.properties
-            build/integration/Subterrous-working-copy/gradle/wrapper/gradle-wrapper.properties
-            build/integration/Subterrous-working-copy/gradlew.bat
-            build/integration/Subterrous-working-copy/src/main/resources/META-INF/mods.toml
-            build/integration/Subterrous-working-copy/1N0F-DEPENDENCIES.md
-            build/integration/Subterrous-working-copy/1N0F-BUILD.log
-            build/integration/Subterrous-working-copy/1N0F-BUILD-REPORT.md
-            build/integration/subterrous-generated-compile.log
-            build/integration/subterrous-generated-compile-status.md
-          if-no-files-found: warn
-
-      - name: Prepare portable folder
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path dist/1N0F/studio | Out-Null
-          New-Item -ItemType Directory -Force -Path dist/1N0F/cli | Out-Null
-          Copy-Item -Path studio/build/install/studio/* -Destination dist/1N0F/studio -Recurse -Force
-          Copy-Item -Path cli/build/install/cli/* -Destination dist/1N0F/cli -Recurse -Force
-
-      - name: Publish desktop and CLI distributions
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: 1N0F-distributions
-          path: dist/1N0F/
-          if-no-files-found: error
-          retention-days: 14
-, '' } | Sort-Object -Unique)
+            $compilerErrorLines = @(Select-String -Path $log -Pattern 'error:')
+            $compilerFiles = @($compilerErrorLines | ForEach-Object {
+              $line = $_.Line
+              $lastColon = $line.LastIndexOf(':')
+              $lineColon = $line.LastIndexOf(':', $lastColon - 1)
+              if ($lineColon -gt 0) { $line.Substring(0, $lineColon) }
+            } | Sort-Object -Unique)
             $diagnostics = @(Select-String -Path $log -Pattern "error:|cannot find symbol|package .* does not exist|Could not resolve|Could not find .*" |
               Select-Object -First 500 | ForEach-Object { $_.Line })
             @(
@@ -493,7 +374,7 @@ jobs:
               "",
               'Full output: subterrous-generated-compile.log'
             ) | Set-Content -Path $status -Encoding UTF8
-            Write-Host "::warning title=Generated Subterrous compile failed::See subterrous-generated-compile.log artifact for compiler diagnostics."
+            Write-Host "::warning title=Generated Subterrous compile failed::See subterrous-generated-compile.log artifact for complete compiler diagnostics."
             throw "The generated Subterrous Java source set does not compile yet. Diagnostic log was retained."
           }
 
