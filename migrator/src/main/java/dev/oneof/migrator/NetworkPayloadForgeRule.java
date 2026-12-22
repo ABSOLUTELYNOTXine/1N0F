@@ -255,7 +255,15 @@ final class NetworkPayloadForgeRule {
 
         List<org.eclipse.jdt.core.dom.MethodDeclaration> methods = parseMethods(adapter.methods());
         for (org.eclipse.jdt.core.dom.MethodDeclaration method : methods) {
-            declarations.insertLast((ASTNode) ASTNode.copySubtree(ast, method), null);
+            org.eclipse.jdt.core.dom.MethodDeclaration copy =
+                    (org.eclipse.jdt.core.dom.MethodDeclaration) ASTNode.copySubtree(ast, method);
+            copy.accept(new org.eclipse.jdt.core.dom.ASTVisitor() {
+                @Override
+                public void preVisit(ASTNode node) {
+                    node.setSourceRange(-1, 0);
+                }
+            });
+            declarations.insertLast(copy, null);
         }
 
         removeImport(unit, rewrite, "net.minecraft.network.RegistryFriendlyByteBuf");
