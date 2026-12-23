@@ -3,7 +3,7 @@ package dev.oneof.migrator;
 import dev.oneof.core.model.MigrationProfile;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.ASTVisitor;
-import org.eclipse.jdt.core.dom.ClassInstanceCreation;
+import org.eclipse.jdt.core.dom.Annotation;
 import org.eclipse.jdt.core.dom.Comment;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.CreationReference;
@@ -20,7 +20,6 @@ import org.eclipse.jdt.core.dom.Statement;
 import org.eclipse.jdt.core.dom.Type;
 import org.eclipse.jdt.core.dom.TypeDeclaration;
 import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
-import org.eclipse.jdt.core.dom.WildcardType;
 import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 import org.eclipse.jdt.core.dom.Modifier;
 
@@ -99,7 +98,9 @@ final class BlockCodecForgeRule {
 
                 FieldDeclaration field = exactFields.get(0);
                 MethodDeclaration method = exactMethods.get(0);
-                if (hasCommentsWithin(unit, field) || hasCommentsWithin(unit, method)) {
+                if (field.getJavadoc() != null || method.getJavadoc() != null
+                        || hasAnnotations(field.modifiers()) || hasAnnotations(method.modifiers())
+                        || hasCommentsWithin(unit, field) || hasCommentsWithin(unit, method)) {
                     unresolved.add(ID + " in " + owner.getName().getIdentifier()
                             + ": comments are attached to the codec field/getter; left unchanged to preserve them");
                     return true;
@@ -218,6 +219,15 @@ final class BlockCodecForgeRule {
         }
         Type valueType = (Type) parameterized.typeArguments().get(0);
         return valueType instanceof SimpleType value && value.getName().getFullyQualifiedName().equals(ownerName);
+    }
+
+    private static boolean hasAnnotations(List<?> modifiers) {
+        for (Object modifier : modifiers) {
+            if (modifier instanceof Annotation) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean hasCommentsWithin(CompilationUnit unit, ASTNode node) {
