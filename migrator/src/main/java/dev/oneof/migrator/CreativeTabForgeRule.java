@@ -62,10 +62,12 @@ final class CreativeTabForgeRule {
             if (imported.equals(ITEM_GROUP_ADDITION_IMPORT)) {
                 imports.remove(declaration, null);
                 resolved.add(ITEM_GROUP_ADDITION_IMPORT);
+                ensureImport(unit, rewrite, TARGET_ADDITION_IMPORT);
                 addUnique(applied, MAPPING_PREFIX + "_ITEM_GROUP_ADDITION_TYPE");
             } else if (imported.equals(ITEM_GROUP_ADDITION_TYPE_IMPORT)) {
                 imports.remove(declaration, null);
                 resolved.add(ITEM_GROUP_ADDITION_TYPE_IMPORT);
+                ensureImport(unit, rewrite, TARGET_ADDITION_TYPE_IMPORT);
                 addUnique(applied, MAPPING_PREFIX + "_ITEM_GROUP_ADDITION_ENUM");
             }
         }
