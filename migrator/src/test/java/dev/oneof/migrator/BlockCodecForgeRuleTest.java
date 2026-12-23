@@ -1,0 +1,102 @@
+package dev.oneof.migrator;
+
+import dev.oneof.core.model.EnvironmentDescriptor;
+import dev.oneof.core.model.MigrationProfile;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class BlockCodecForgeRuleTest {
+    @Test
+    void removesExactBlockMapCodecFieldAndGetterForForge1201() {
+        String source = """
+                package example;
+                import com.mojang.serialization.MapCodec;
+                import net.minecraft.world.level.block.Block;
+
+                final class GlassBulbBlock extends Block {
+                    public static final MapCodec<GlassBulbBlock> CODEC = simpleCodec(GlassBulbBlock::new);
+
+                    public GlassBulbBlock(Properties properties) {
+                        super(properties);
+                    }
+
+                    public MapCodec<GlassBulbBlock> codec() {
+                        return CODEC;
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile());
+
+        assertFalse(result.source().contains("MapCodec"), result.source());
+        assertFalse(result.source().contains("CODEC"), result.source());
+        assertTrue(result.source().contains("class GlassBulbBlock extends Block"), result.source());
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(value -> value.contains("MC1211_FORGE1201_REMOVE_BLOCK_MAPCODEC")));
+        assertTrue(result.unresolvedApis().isEmpty(), result.unresolvedApis().toString());
+        assertTrue(result.unresolvedImports().isEmpty(), result.unresolvedImports().toString());
+        assertTrue(result.parseErrors().isEmpty(), result.parseErrors().toString());
+    }
+
+    @Test
+    void leavesMapCodecOnNonBlockClassesUntouched() {
+        String source = """
+                package example;
+                import com.mojang.serialization.MapCodec;
+
+                final class CustomCodecOwner {
+                    public static final MapCodec<CustomCodecOwner> CODEC = createCodec();
+                    public MapCodec<CustomCodecOwner> codec() {
+                        return CODEC;
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile());
+
+        assertEquals(source, result.source());
+        assertTrue(result.appliedMappings().isEmpty());
+        assertTrue(result.unresolvedApis().isEmpty());
+    }
+
+    @Test
+    void reportsBlockCodecPatternsItCannotSafelyRewrite() {
+        String source = """
+                package example;
+                import com.mojang.serialization.MapCodec;
+                import net.minecraft.world.level.block.Block;
+
+                final class CustomBlock extends Block {
+                    public static final MapCodec<CustomBlock> CODEC = customCodec();
+                    public MapCodec<CustomBlock> codec() {
+                        return buildCodec();
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile());
+
+        assertEquals(source, result.source());
+        assertTrue(result.appliedMappings().isEmpty());
+        assertTrue(result.unresolvedApis().stream()
+                .anyMatch(value -> value.contains("left unchanged for manual review")));
+    }
+
+    private static MigrationProfile profile() {
+        return new MigrationProfile(
+                "mc-1.21.1-neoforge-to-1.20.1-forge",
+                "Minecraft 1.21.1 NeoForge to Minecraft 1.20.1 Forge",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(),
+                List.of()
+        );
+    }
+}
