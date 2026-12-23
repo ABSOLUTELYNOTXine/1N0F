@@ -361,6 +361,9 @@ public final class ProjectMigrationService {
                 } else if (BlockFamilyForgeSupport.supports(generatedSupportPath)) {
                     supportSource = BlockFamilyForgeSupport.source(generatedSupportPath);
                     mapping = BlockFamilyForgeSupport.mapping(generatedSupportPath);
+                } else if (CreativeTabForgeSupport.supports(generatedSupportPath)) {
+                    supportSource = CreativeTabForgeSupport.source(generatedSupportPath);
+                    mapping = CreativeTabForgeSupport.mapping(generatedSupportPath);
                 } else {
                     throw new IOException("No support source provider exists for generated path: " + generatedSupportPath);
                 }
@@ -503,6 +506,10 @@ public final class ProjectMigrationService {
         if (result.appliedMappings().stream()
                 .anyMatch(mapping -> mapping.startsWith(BlockFamilyForgeSupport.MAPPING_PREFIX))) {
             generatedSupportPaths.addAll(BlockFamilyForgeSupport.outputPaths());
+        }
+        if (result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.startsWith(CreativeTabForgeSupport.MAPPING_PREFIX))) {
+            generatedSupportPaths.addAll(CreativeTabForgeSupport.outputPaths());
         }
         return new TransformationOutcome(record, Set.copyOf(generatedSupportPaths));
     }
