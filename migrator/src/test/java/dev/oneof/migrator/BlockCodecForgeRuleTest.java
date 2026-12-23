@@ -71,9 +71,9 @@ class BlockCodecForgeRuleTest {
                 import com.mojang.serialization.MapCodec;
                 import net.minecraft.world.level.block.Block;
 
-                final class CustomBlock extends Block {
-                    public static final MapCodec<CustomBlock> CODEC = customCodec();
-                    public MapCodec<CustomBlock> codec() {
+                final class GlassBulbBlock extends Block {
+                    public static final MapCodec<GlassBulbBlock> CODEC = customCodec();
+                    public MapCodec<GlassBulbBlock> codec() {
                         return buildCodec();
                     }
                 }
@@ -110,6 +110,28 @@ class BlockCodecForgeRuleTest {
         assertFalse(result.source().contains("MapCodec<GlassBulbBlock> CODEC"), result.source());
         assertFalse(result.source().contains("MapCodec<GlassBulbBlock> codec()"), result.source());
         assertTrue(result.unresolvedApis().isEmpty(), result.unresolvedApis().toString());
+    }
+
+    @Test
+    void leavesUnreviewedBlockSubclassesUntouched() {
+        String source = """
+                package example;
+                import com.mojang.serialization.MapCodec;
+                import net.minecraft.world.level.block.Block;
+
+                final class UnreviewedBlock extends Block {
+                    public static final MapCodec<UnreviewedBlock> CODEC = simpleCodec(UnreviewedBlock::new);
+                    public MapCodec<UnreviewedBlock> codec() {
+                        return CODEC;
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile());
+
+        assertEquals(source, result.source());
+        assertTrue(result.appliedMappings().isEmpty());
+        assertTrue(result.unresolvedApis().isEmpty());
     }
 
     private static MigrationProfile profile() {
