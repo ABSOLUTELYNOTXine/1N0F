@@ -3452,6 +3452,76 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void reportsManualGatesForUnportedMinecraftNexusAndMixinExtrasApis() {
+        MigrationProfile profile = new MigrationProfile(
+                "unsupported-api-gates",
+                "Unsupported API gates",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(),
+                List.of(
+                        new ManualGate(
+                                "minecraft-1.21.1-component-map-and-buffer-codecs",
+                                "Minecraft component maps and registry buffer codecs",
+                                "BLOCKED",
+                                List.of("DataComponentMap", "RegistryFriendlyByteBuf"),
+                                "The target version has no matching component-map or registry-buffer API."
+                        ),
+                        new ManualGate(
+                                "mixinextras-runtime",
+                                "MixinExtras runtime and injector annotations",
+                                "BLOCKED",
+                                List.of("WrapOperation"),
+                                "The no-library target does not include MixinExtras."
+                        ),
+                        new ManualGate(
+                                "nexuslib-core-registries-and-compatibility",
+                                "NexusLib registries and compatibility",
+                                "BLOCKED",
+                                List.of("NLServices"),
+                                "The local target adapter does not implement every NexusLib service."
+                        ),
+                        new ManualGate(
+                                "minecraft-1.21.1-api-surface",
+                                "Minecraft 1.21.1 API signatures",
+                                "BLOCKED",
+                                List.of("ColorParticleOption"),
+                                "The source particle option has no direct target-version class."
+                        )
+                )
+        );
+        String source = """
+                package example;
+                import net.minecraft.core.component.DataComponentMap;
+                import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+                import net.hecco.nexuslib.platform.NLServices;
+                import net.minecraft.core.particles.ColorParticleOption;
+
+                @WrapOperation
+                final class Example {
+                    DataComponentMap components;
+                    ColorParticleOption particle;
+                    Object services = NLServices.PLATFORM;
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertTrue(result.gateMatches().stream()
+                .anyMatch(match -> match.contains("minecraft-1.21.1-component-map-and-buffer-codecs")));
+        assertTrue(result.gateMatches().stream()
+                .anyMatch(match -> match.contains("mixinextras-runtime")));
+        assertTrue(result.gateMatches().stream()
+                .anyMatch(match -> match.contains("nexuslib-core-registries-and-compatibility")));
+        assertTrue(result.gateMatches().stream()
+                .anyMatch(match -> match.contains("minecraft-1.21.1-api-surface")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
     void blocksUnmappedNeoForgeImportsWithoutChangingSource() {
         MigrationProfile profile = new MigrationProfile(
                 "test",
