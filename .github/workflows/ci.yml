@@ -87,8 +87,8 @@ jobs:
 
 
           $javaFiles = @(Get-ChildItem (Join-Path $output "src/main/java") -Recurse -File -Filter "*.java")
-          if ($javaFiles.Count -ne 416) {
-            throw "Expected 416 target Java files: 410 selected sources plus six generated Forge support adapters, found $($javaFiles.Count)."
+          if ($javaFiles.Count -ne 419) {
+            throw "Expected 419 target Java files: 410 selected sources plus nine generated Forge support adapters, found $($javaFiles.Count)."
           }
 
           $manifest = Get-Content (Join-Path $output "1N0F-SOURCE-MANIFEST.md") -Raw
