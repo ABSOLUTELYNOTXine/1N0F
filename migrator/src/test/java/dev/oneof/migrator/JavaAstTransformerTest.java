@@ -3522,6 +3522,92 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void portsNexusLibCreativeTabAdditionsToForgeBuildContentsEvents() {
+        String source = """
+                package example;
+                import java.util.ArrayList;
+                import net.hecco.nexuslib.lib.util.ItemGroupAddition;
+                import net.hecco.nexuslib.lib.util.ItemGroupAdditionType;
+                import net.hecco.nexuslib.platform.NLServices;
+                import net.hecco.subterrous.Subterrous;
+                import net.minecraft.core.registries.BuiltInRegistries;
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.network.chat.Component;
+                import net.minecraft.resources.ResourceKey;
+                import net.minecraft.resources.ResourceLocation;
+                import net.minecraft.world.item.CreativeModeTab;
+                import net.minecraft.world.item.ItemStack;
+                import net.minecraft.world.item.Items;
+
+                final class Example {
+                    void register() {
+                        NLServices.REGISTRY.register(
+                                Subterrous.MOD_ID,
+                                "subterrous",
+                                BuiltInRegistries.CREATIVE_MODE_TAB,
+                                () -> CreativeModeTab.builder()
+                                        .title(Component.literal("Subterrous"))
+                                        .displayItems((parameters, output) -> output.accept(Items.STONE))
+                                        .build()
+                        );
+                    }
+
+                    void registerVanillaTabItems() {
+                        ArrayList<ItemGroupAddition> additions = new ArrayList<>();
+                        additions.add(ItemGroupAddition.create(
+                                Items.BAMBOO_BUTTON,
+                                Items.OAK_LOG.getDefaultInstance()
+                        ));
+                        additions.add(ItemGroupAddition.create(
+                                ItemGroupAdditionType.ADD_BEFORE,
+                                Items.DRAGON_BREATH,
+                                Items.FLINT.getDefaultInstance()
+                        ));
+                        additions.add(ItemGroupAddition.create(Items.STICK.getDefaultInstance()));
+                        NLServices.REGISTRY.addItemsToItemGroup(
+                                ResourceKey.create(
+                                        Registries.CREATIVE_MODE_TAB,
+                                        new ResourceLocation("minecraft", "building_blocks")
+                                ),
+                                additions
+                        );
+                    }
+
+                    boolean optionalModLoaded() {
+                        return NLServices.PLATFORM.isModLoaded("optional_mod");
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, registryProfile(List.of()));
+
+        assertTrue(result.source().contains(
+                "import net.hecco.subterrous.registry.STItemGroupAddition;"), result.source());
+        assertTrue(result.source().contains(
+                "import net.hecco.subterrous.registry.STItemGroupAdditionType;"), result.source());
+        assertTrue(result.source().contains(
+                "import net.hecco.subterrous.registry.STItemGroupSupport;"), result.source());
+        assertTrue(result.source().contains(
+                "import net.hecco.subterrous.registry.STRegistries;"), result.source());
+        assertTrue(result.source().contains("STRegistries.registerCreativeTab(\"subterrous\""),
+                result.source());
+        assertTrue(result.source().contains("STItemGroupSupport.addItemsToItemGroup("),
+                result.source());
+        assertTrue(result.source().contains(
+                "STItemGroupAddition.create(STItemGroupAdditionType.ADD_BEFORE"),
+                result.source());
+        assertTrue(result.source().contains("STItemGroupAddition.create(Items.STICK.getDefaultInstance())"),
+                result.source());
+        assertTrue(result.source().contains("ModList.get().isLoaded(\"optional_mod\")"),
+                result.source());
+        assertFalse(result.source().contains("net.hecco.nexuslib"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.startsWith(CreativeTabForgeRule.MAPPING_PREFIX)));
+        assertTrue(result.unresolvedImports().isEmpty(), result.unresolvedImports().toString());
+        assertTrue(result.parseErrors().isEmpty(), result.parseErrors().toString());
+    }
+
+    @Test
     void blocksUnmappedNeoForgeImportsWithoutChangingSource() {
         MigrationProfile profile = new MigrationProfile(
                 "test",
