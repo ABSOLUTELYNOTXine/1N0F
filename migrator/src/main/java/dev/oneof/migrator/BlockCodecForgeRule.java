@@ -25,11 +25,15 @@ import org.eclipse.jdt.core.dom.Modifier;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 final class BlockCodecForgeRule {
     private static final String ID = "MC1211_FORGE1201_REMOVE_BLOCK_MAPCODEC";
     private static final String BLOCK = "net.minecraft.world.level.block.Block";
     private static final String MAP_CODEC = "com.mojang.serialization.MapCodec";
+    private static final Set<String> SAFE_BLOCK_TYPES = Set.of(
+            "GlassBulbBlock", "RootFruitBlock", "BuddingCitrineBlock", "BuddingAmetrineBlock"
+    );
 
     record Result(List<String> appliedMappings, List<String> unresolvedApis) {
         Result {
@@ -53,7 +57,8 @@ final class BlockCodecForgeRule {
         unit.accept(new ASTVisitor() {
             @Override
             public boolean visit(TypeDeclaration owner) {
-                if (!extendsBlock(owner, hasBlockImport)) {
+                if (!extendsBlock(owner, hasBlockImport)
+                        || !SAFE_BLOCK_TYPES.contains(owner.getName().getIdentifier())) {
                     return true;
                 }
 
