@@ -94,6 +94,10 @@ final class BlockFamilyForgeRule {
 
                 String method = node.getName().getIdentifier();
                 List<?> arguments = node.arguments();
+                if (method.equals("addItemsToItemGroup") && arguments.size() == 2) {
+                    // Handled by the dedicated Forge BuildCreativeModeTabContentsEvent adapter.
+                    return true;
+                }
                 String targetMethod = null;
                 List<ASTNode> removedArguments = new ArrayList<>();
                 if (method.equals("createBlockEntity") && arguments.size() == 2) {

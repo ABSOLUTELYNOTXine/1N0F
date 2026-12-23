@@ -88,6 +88,10 @@ public final class JavaAstTransformer {
                 new BaseTorchBlockForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(baseTorchResult.appliedMappings());
         unresolvedApis.addAll(baseTorchResult.unresolvedApis());
+        GlobalPosFactoryForgeRule.Result globalPosFactoryResult =
+                new GlobalPosFactoryForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(globalPosFactoryResult.appliedMappings());
+        unresolvedApis.addAll(globalPosFactoryResult.unresolvedApis());
         NeoForgeConfigForgeRule.Result configResult =
                 new NeoForgeConfigForgeRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(configResult.appliedMappings());
@@ -141,6 +145,10 @@ public final class JavaAstTransformer {
         appliedMappings.addAll(new ColoredFallingBlockSandBlockRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new BlockPropertiesCopyRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new DiodeBlockCodecRule().apply(unit, rewrite, profile));
+        BlockCodecForgeRule.Result blockCodecResult =
+                new BlockCodecForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(blockCodecResult.appliedMappings());
+        unresolvedApis.addAll(blockCodecResult.unresolvedApis());
         DeferredRegisterRegistryRule.Result registryResult =
                 new DeferredRegisterRegistryRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(registryResult.appliedMappings());
@@ -347,8 +355,14 @@ public final class JavaAstTransformer {
             }
         });
 
+        CreativeTabForgeRule.Result creativeTabResult =
+                new CreativeTabForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(creativeTabResult.appliedMappings());
+        unresolvedImports.addAll(creativeTabResult.unresolvedImports());
+
         Set<String> resolvedPlatformImports = new HashSet<>(blockFamilyResult.resolvedImports());
         resolvedPlatformImports.addAll(ledgerNetworkResult.resolvedImports());
+        resolvedPlatformImports.addAll(creativeTabResult.resolvedImports());
         NexusUtilityForgeRule.Result nexusUtilityResult =
                 new NexusUtilityForgeRule().apply(
                         unit, rewrite, profile, resolvedPlatformImports);
@@ -358,6 +372,7 @@ public final class JavaAstTransformer {
         Set<String> resolvedSpecializedImports = new HashSet<>(nexusUtilityResult.resolvedImports());
         resolvedSpecializedImports.addAll(blockFamilyResult.resolvedImports());
         resolvedSpecializedImports.addAll(ledgerNetworkResult.resolvedImports());
+        resolvedSpecializedImports.addAll(creativeTabResult.resolvedImports());
         NoExternalLibraryImportRule.Result noExternalLibraryResult =
                 new NoExternalLibraryImportRule().apply(unit, profile, resolvedSpecializedImports);
         for (String unresolvedImport : noExternalLibraryResult.unresolvedImports()) {
@@ -386,8 +401,15 @@ public final class JavaAstTransformer {
                 && dataComponentInventory.unresolvedApis().isEmpty()
                 && dataComponentNbtResult.unresolvedApis().isEmpty()
                 && dataComponentResult.unresolvedApis().isEmpty();
+        boolean nexusServicesImportResolved = resolvedSpecializedImports.contains(
+                "net.hecco.nexuslib.platform.NLServices");
         for (ManualGate gate : profile.manualGates()) {
             for (String identifier : gate.identifiers()) {
+                if (gate.id().equals("nexuslib-core-registries-and-compatibility")
+                        && identifier.equals("NLServices")
+                        && nexusServicesImportResolved) {
+                    continue;
+                }
                 if (gate.id().equals("minecraft-data-components")) {
                     if (identifier.equals("DataComponentType") && customDataComponentGateCovered) {
                         continue;

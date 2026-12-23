@@ -3452,6 +3452,163 @@ class JavaAstTransformerTest {
     }
 
     @Test
+    void reportsManualGatesForUnportedMinecraftNexusAndMixinExtrasApis() {
+        MigrationProfile profile = new MigrationProfile(
+                "unsupported-api-gates",
+                "Unsupported API gates",
+                new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
+                new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
+                21,
+                17,
+                List.of(),
+                List.of(
+                        new ManualGate(
+                                "minecraft-1.21.1-component-map-and-buffer-codecs",
+                                "Minecraft component maps and registry buffer codecs",
+                                "BLOCKED",
+                                List.of("DataComponentMap", "RegistryFriendlyByteBuf"),
+                                "The target version has no matching component-map or registry-buffer API."
+                        ),
+                        new ManualGate(
+                                "mixinextras-runtime",
+                                "MixinExtras runtime and injector annotations",
+                                "BLOCKED",
+                                List.of("WrapOperation"),
+                                "The no-library target does not include MixinExtras."
+                        ),
+                        new ManualGate(
+                                "nexuslib-core-registries-and-compatibility",
+                                "NexusLib registries and compatibility",
+                                "BLOCKED",
+                                List.of("NLServices"),
+                                "The local target adapter does not implement every NexusLib service."
+                        ),
+                        new ManualGate(
+                                "minecraft-1.21.1-api-surface",
+                                "Minecraft 1.21.1 API signatures",
+                                "BLOCKED",
+                                List.of("ColorParticleOption"),
+                                "The source particle option has no direct target-version class."
+                        )
+                )
+        );
+        String source = """
+                package example;
+                import net.minecraft.core.component.DataComponentMap;
+                import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+                import net.hecco.nexuslib.platform.NLServices;
+                import net.minecraft.core.particles.ColorParticleOption;
+
+                @WrapOperation
+                final class Example {
+                    DataComponentMap components;
+                    ColorParticleOption particle;
+                    Object services = NLServices.PLATFORM;
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile);
+
+        assertEquals(source, result.source());
+        assertTrue(result.gateMatches().stream()
+                .anyMatch(match -> match.contains("minecraft-1.21.1-component-map-and-buffer-codecs")));
+        assertTrue(result.gateMatches().stream()
+                .anyMatch(match -> match.contains("mixinextras-runtime")));
+        assertTrue(result.gateMatches().stream()
+                .anyMatch(match -> match.contains("nexuslib-core-registries-and-compatibility")));
+        assertTrue(result.gateMatches().stream()
+                .anyMatch(match -> match.contains("minecraft-1.21.1-api-surface")));
+        assertTrue(result.parseErrors().isEmpty());
+    }
+
+    @Test
+    void portsNexusLibCreativeTabAdditionsToForgeBuildContentsEvents() {
+        String source = """
+                package example;
+                import java.util.ArrayList;
+                import net.hecco.nexuslib.lib.util.ItemGroupAddition;
+                import net.hecco.nexuslib.lib.util.ItemGroupAdditionType;
+                import net.hecco.nexuslib.platform.NLServices;
+                import net.hecco.subterrous.Subterrous;
+                import net.minecraft.core.registries.BuiltInRegistries;
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.network.chat.Component;
+                import net.minecraft.resources.ResourceKey;
+                import net.minecraft.resources.ResourceLocation;
+                import net.minecraft.world.item.CreativeModeTab;
+                import net.minecraft.world.item.ItemStack;
+                import net.minecraft.world.item.Items;
+
+                final class Example {
+                    void register() {
+                        NLServices.REGISTRY.register(
+                                Subterrous.MOD_ID,
+                                "subterrous",
+                                BuiltInRegistries.CREATIVE_MODE_TAB,
+                                () -> CreativeModeTab.builder()
+                                        .title(Component.literal("Subterrous"))
+                                        .displayItems((parameters, output) -> output.accept(Items.STONE))
+                                        .build()
+                        );
+                    }
+
+                    void registerVanillaTabItems() {
+                        ArrayList<ItemGroupAddition> additions = new ArrayList<>();
+                        additions.add(ItemGroupAddition.create(
+                                Items.BAMBOO_BUTTON,
+                                Items.OAK_LOG.getDefaultInstance()
+                        ));
+                        additions.add(ItemGroupAddition.create(
+                                ItemGroupAdditionType.ADD_BEFORE,
+                                Items.DRAGON_BREATH,
+                                Items.FLINT.getDefaultInstance()
+                        ));
+                        additions.add(ItemGroupAddition.create(Items.STICK.getDefaultInstance()));
+                        NLServices.REGISTRY.addItemsToItemGroup(
+                                ResourceKey.create(
+                                        Registries.CREATIVE_MODE_TAB,
+                                        new ResourceLocation("minecraft", "building_blocks")
+                                ),
+                                additions
+                        );
+                    }
+
+                    boolean optionalModLoaded() {
+                        return NLServices.PLATFORM.isModLoaded("optional_mod");
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, registryProfile(List.of()));
+        String normalized = result.source().replaceAll("\\s+", "");
+
+        assertTrue(result.source().contains(
+                "import net.hecco.subterrous.registry.STItemGroupAddition;"), result.source());
+        assertTrue(result.source().contains(
+                "import net.hecco.subterrous.registry.STItemGroupAdditionType;"), result.source());
+        assertTrue(result.source().contains(
+                "import net.hecco.subterrous.registry.STItemGroupSupport;"), result.source());
+        assertTrue(result.source().contains(
+                "import net.hecco.subterrous.registry.STRegistries;"), result.source());
+        assertTrue(normalized.contains("STRegistries.registerCreativeTab(\"subterrous\""),
+                result.source());
+        assertTrue(normalized.contains("STItemGroupSupport.addItemsToItemGroup("),
+                result.source());
+        assertTrue(normalized.contains(
+                "STItemGroupAddition.create(STItemGroupAdditionType.ADD_BEFORE"),
+                result.source());
+        assertTrue(normalized.contains("STItemGroupAddition.create(Items.STICK.getDefaultInstance())"),
+                result.source());
+        assertTrue(result.source().contains("ModList.get().isLoaded(\"optional_mod\")"),
+                result.source());
+        assertFalse(result.source().contains("net.hecco.nexuslib"));
+        assertTrue(result.appliedMappings().stream()
+                .anyMatch(mapping -> mapping.startsWith(CreativeTabForgeRule.MAPPING_PREFIX)));
+        assertTrue(result.unresolvedImports().isEmpty(), result.unresolvedImports().toString());
+        assertTrue(result.parseErrors().isEmpty(), result.parseErrors().toString());
+    }
+
+    @Test
     void blocksUnmappedNeoForgeImportsWithoutChangingSource() {
         MigrationProfile profile = new MigrationProfile(
                 "test",
