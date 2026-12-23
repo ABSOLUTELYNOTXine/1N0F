@@ -3580,6 +3580,7 @@ class JavaAstTransformerTest {
                 """;
 
         var result = new JavaAstTransformer().transform(source, registryProfile(List.of()));
+        String normalized = result.source().replaceAll("\\s+", "");
 
         assertTrue(result.source().contains(
                 "import net.hecco.subterrous.registry.STItemGroupAddition;"), result.source());
@@ -3593,10 +3594,10 @@ class JavaAstTransformerTest {
                 result.source());
         assertTrue(result.source().contains("STItemGroupSupport.addItemsToItemGroup("),
                 result.source());
-        assertTrue(result.source().contains(
+        assertTrue(normalized.contains(
                 "STItemGroupAddition.create(STItemGroupAdditionType.ADD_BEFORE"),
                 result.source());
-        assertTrue(result.source().contains("STItemGroupAddition.create(Items.STICK.getDefaultInstance())"),
+        assertTrue(normalized.contains("STItemGroupAddition.create(Items.STICK.getDefaultInstance())"),
                 result.source());
         assertTrue(result.source().contains("ModList.get().isLoaded(\"optional_mod\")"),
                 result.source());
