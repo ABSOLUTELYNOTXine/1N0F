@@ -37,6 +37,18 @@ class ProfileLoaderTest {
                     "common/src/main/java/net/hecco/subterrous/definition/compat/jei"));
             assertTrue(profile.projectLayout().excludedOptionalSourcePaths().contains(
                     "neoforge/src/main/java/net/hecco/subterrous/mixin/sodium"));
+            assertTrue(profile.manualGates().stream().anyMatch(gate ->
+                    gate.id().equals("minecraft-1.21.1-component-map-and-buffer-codecs")
+                            && gate.identifiers().contains("DataComponentMap")));
+            assertTrue(profile.manualGates().stream().anyMatch(gate ->
+                    gate.id().equals("mixinextras-runtime")
+                            && gate.identifiers().contains("WrapOperation")));
+            assertTrue(profile.manualGates().stream().anyMatch(gate ->
+                    gate.id().equals("nexuslib-core-registries-and-compatibility")
+                            && gate.identifiers().contains("NLServices")));
+            assertTrue(profile.manualGates().stream().anyMatch(gate ->
+                    gate.id().equals("minecraft-1.21.1-api-surface")
+                            && gate.identifiers().contains("ColorParticleOption")));
         }
     }
 
