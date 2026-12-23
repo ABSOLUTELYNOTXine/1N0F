@@ -116,6 +116,14 @@ final class NexusUtilityForgeRule {
                     return true;
                 }
 
+                if (isCreativeTabRegistryCall(node)) {
+                    // CreativeTabForgeRule has already replaced this verified call with the local Forge adapter.
+                    // Mark the original invocation as handled so NLServices can be removed once its remaining
+                    // platform calls have also been mapped.
+                    handledNodes.add(node);
+                    return true;
+                }
+
                 if (isNamedReceiver(node.getExpression(), "PacketDistributor")
                         && node.getName().getIdentifier().equals("sendToPlayer")
                         && node.arguments().size() == 2
@@ -398,6 +406,22 @@ final class NexusUtilityForgeRule {
             }
         }
         return null;
+    }
+
+    private static boolean isCreativeTabRegistryCall(MethodInvocation node) {
+        if (node.getExpression() == null || !node.getExpression().toString().equals("NLServices.REGISTRY")) {
+            return false;
+        }
+
+        String method = node.getName().getIdentifier();
+        if (method.equals("addItemsToItemGroup")) {
+            return node.arguments().size() == 2;
+        }
+
+        return method.equals("register")
+                && node.arguments().size() == 4
+                && node.arguments().get(1) instanceof org.eclipse.jdt.core.dom.StringLiteral
+                && node.arguments().get(2).toString().equals("BuiltInRegistries.CREATIVE_MODE_TAB");
     }
 
     private static boolean isNetworkReceiver(Expression expression) {
