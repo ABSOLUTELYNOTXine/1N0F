@@ -9,7 +9,6 @@ import org.eclipse.jdt.core.dom.Expression;
 import org.eclipse.jdt.core.dom.ImportDeclaration;
 import org.eclipse.jdt.core.dom.MethodInvocation;
 import org.eclipse.jdt.core.dom.SimpleName;
-import org.eclipse.jdt.core.dom.StringLiteral;
 import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 import org.eclipse.jdt.core.dom.rewrite.ListRewrite;
 
@@ -50,10 +49,7 @@ final class CreativeTabForgeRule {
         AST ast = unit.getAST();
         List<String> applied = new ArrayList<>();
         Set<String> resolved = new HashSet<>();
-        boolean hasAdditionImport = false;
-        boolean hasAdditionTypeImport = false;
         boolean[] needsAdditionSupport = {false};
-        boolean[] needsTabRegistration = {false};
 
         ListRewrite imports = rewrite.getListRewrite(unit, CompilationUnit.IMPORTS_PROPERTY);
         for (Object value : unit.imports()) {
@@ -66,22 +62,14 @@ final class CreativeTabForgeRule {
             if (imported.equals(ITEM_GROUP_ADDITION_IMPORT)) {
                 imports.remove(declaration, null);
                 resolved.add(ITEM_GROUP_ADDITION_IMPORT);
-                hasAdditionImport = true;
                 addUnique(applied, MAPPING_PREFIX + "_ITEM_GROUP_ADDITION_TYPE");
             } else if (imported.equals(ITEM_GROUP_ADDITION_TYPE_IMPORT)) {
                 imports.remove(declaration, null);
                 resolved.add(ITEM_GROUP_ADDITION_TYPE_IMPORT);
-                hasAdditionTypeImport = true;
                 addUnique(applied, MAPPING_PREFIX + "_ITEM_GROUP_ADDITION_ENUM");
             }
         }
 
-        if (hasAdditionImport) {
-            ensureImport(unit, rewrite, TARGET_ADDITION_IMPORT);
-        }
-        if (hasAdditionTypeImport) {
-            ensureImport(unit, rewrite, TARGET_ADDITION_TYPE_IMPORT);
-        }
 
         unit.accept(new ASTVisitor() {
             @Override
@@ -127,23 +115,6 @@ final class CreativeTabForgeRule {
                     return true;
                 }
 
-                if (method.equals("register")
-                        && arguments.size() == 4
-                        && isCreativeTabRegistry((Expression) arguments.get(2))
-                        && arguments.get(1) instanceof StringLiteral) {
-                    MethodInvocation replacement = ast.newMethodInvocation();
-                    replacement.setExpression(ast.newSimpleName("STRegistries"));
-                    replacement.setName(ast.newSimpleName("registerCreativeTab"));
-                    replacement.arguments().add(ASTNode.copySubtree(ast, (ASTNode) arguments.get(1)));
-                    replacement.arguments().add(ASTNode.copySubtree(ast, (ASTNode) arguments.get(3)));
-                    rewrite.replace(node, replacement, null);
-                    ensureImport(unit, rewrite, "net.hecco.subterrous.registry.STRegistries");
-                    needsTabRegistration[0] = true;
-                    addUnique(applied, MAPPING_PREFIX + "_REGISTER_CUSTOM_TAB at line "
-                            + unit.getLineNumber(node.getStartPosition()));
-                    return true;
-                }
-
                 return true;
             }
         });
@@ -151,22 +122,12 @@ final class CreativeTabForgeRule {
         if (needsAdditionSupport[0]) {
             addUnique(applied, MAPPING_PREFIX + "_FORGE_BUILD_CREATIVE_TAB_EVENT");
         }
-        if (needsTabRegistration[0]) {
-            addUnique(applied, MAPPING_PREFIX + "_FORGE_DEFERRED_CREATIVE_TAB_REGISTRATION");
-        }
-        if (hasAdditionImport || hasAdditionTypeImport) {
-            // These imports have been replaced by local target-version records.
-        }
 
         return new Result(applied, resolved, List.of());
     }
 
     private static boolean isRegistryReceiver(Expression expression) {
         return expression != null && expression.toString().equals("NLServices.REGISTRY");
-    }
-
-    private static boolean isCreativeTabRegistry(Expression expression) {
-        return expression != null && expression.toString().equals("BuiltInRegistries.CREATIVE_MODE_TAB");
     }
 
     private static boolean insideImport(ASTNode node) {
