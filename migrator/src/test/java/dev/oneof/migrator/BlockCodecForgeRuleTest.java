@@ -87,6 +87,31 @@ class BlockCodecForgeRuleTest {
                 .anyMatch(value -> value.contains("left unchanged for manual review")));
     }
 
+    @Test
+    void preservesMapCodecImportWhenOtherMembersStillUseIt() {
+        String source = """
+                package example;
+                import com.mojang.serialization.MapCodec;
+                import net.minecraft.world.level.block.Block;
+
+                final class GlassBulbBlock extends Block {
+                    private static final MapCodec<?> OTHER_CODEC = createOtherCodec();
+                    public static final MapCodec<GlassBulbBlock> CODEC = simpleCodec(GlassBulbBlock::new);
+                    public MapCodec<GlassBulbBlock> codec() {
+                        return CODEC;
+                    }
+                }
+                """;
+
+        var result = new JavaAstTransformer().transform(source, profile());
+
+        assertTrue(result.source().contains("MapCodec<?> OTHER_CODEC"), result.source());
+        assertTrue(result.source().contains("import com.mojang.serialization.MapCodec;"), result.source());
+        assertFalse(result.source().contains("MapCodec<GlassBulbBlock> CODEC"), result.source());
+        assertFalse(result.source().contains("MapCodec<GlassBulbBlock> codec()"), result.source());
+        assertTrue(result.unresolvedApis().isEmpty(), result.unresolvedApis().toString());
+    }
+
     private static MigrationProfile profile() {
         return new MigrationProfile(
                 "mc-1.21.1-neoforge-to-1.20.1-forge",
