@@ -145,6 +145,10 @@ public final class JavaAstTransformer {
         appliedMappings.addAll(new ColoredFallingBlockSandBlockRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new BlockPropertiesCopyRule().apply(unit, rewrite, profile));
         appliedMappings.addAll(new DiodeBlockCodecRule().apply(unit, rewrite, profile));
+        BlockCodecForgeRule.Result blockCodecResult =
+                new BlockCodecForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(blockCodecResult.appliedMappings());
+        unresolvedApis.addAll(blockCodecResult.unresolvedApis());
         DeferredRegisterRegistryRule.Result registryResult =
                 new DeferredRegisterRegistryRule().apply(unit, rewrite, profile);
         appliedMappings.addAll(registryResult.appliedMappings());
