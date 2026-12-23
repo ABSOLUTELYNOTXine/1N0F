@@ -88,6 +88,7 @@ class GlobalPosFactoryForgeRuleTest {
 
     private static MigrationProfile profile() {
         return new MigrationProfile(
+                "mc-1.21.1-neoforge-to-1.20.1-forge",
                 "Minecraft 1.21.1 NeoForge to Minecraft 1.20.1 Forge",
                 new EnvironmentDescriptor("1.21.1", "NeoForge 21.1.x"),
                 new EnvironmentDescriptor("1.20.1", "Forge 47.x"),
