@@ -3590,9 +3590,9 @@ class JavaAstTransformerTest {
                 "import net.hecco.subterrous.registry.STItemGroupSupport;"), result.source());
         assertTrue(result.source().contains(
                 "import net.hecco.subterrous.registry.STRegistries;"), result.source());
-        assertTrue(result.source().contains("STRegistries.registerCreativeTab(\"subterrous\""),
+        assertTrue(normalized.contains("STRegistries.registerCreativeTab(\"subterrous\""),
                 result.source());
-        assertTrue(result.source().contains("STItemGroupSupport.addItemsToItemGroup("),
+        assertTrue(normalized.contains("STItemGroupSupport.addItemsToItemGroup("),
                 result.source());
         assertTrue(normalized.contains(
                 "STItemGroupAddition.create(STItemGroupAdditionType.ADD_BEFORE"),
