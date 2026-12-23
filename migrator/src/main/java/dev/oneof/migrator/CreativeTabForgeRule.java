@@ -52,8 +52,8 @@ final class CreativeTabForgeRule {
         Set<String> resolved = new HashSet<>();
         boolean hasAdditionImport = false;
         boolean hasAdditionTypeImport = false;
-        boolean needsAdditionSupport = false;
-        boolean needsTabRegistration = false;
+        boolean[] needsAdditionSupport = {false};
+        boolean[] needsTabRegistration = {false};
 
         ListRewrite imports = rewrite.getListRewrite(unit, CompilationUnit.IMPORTS_PROPERTY);
         for (Object value : unit.imports()) {
@@ -92,12 +92,12 @@ final class CreativeTabForgeRule {
 
                 if (node.getIdentifier().equals("ItemGroupAddition")) {
                     rewrite.replace(node, ast.newSimpleName("STItemGroupAddition"), null);
-                    needsAdditionSupport = true;
+                    needsAdditionSupport[0] = true;
                     addUnique(applied, MAPPING_PREFIX + "_ITEM_GROUP_ADDITION_REFERENCE at line "
                             + unit.getLineNumber(node.getStartPosition()));
                 } else if (node.getIdentifier().equals("ItemGroupAdditionType")) {
                     rewrite.replace(node, ast.newSimpleName("STItemGroupAdditionType"), null);
-                    needsAdditionSupport = true;
+                    needsAdditionSupport[0] = true;
                     addUnique(applied, MAPPING_PREFIX + "_ITEM_GROUP_ADDITION_TYPE_REFERENCE at line "
                             + unit.getLineNumber(node.getStartPosition()));
                 }
@@ -121,7 +121,7 @@ final class CreativeTabForgeRule {
                     replacement.arguments().add(ASTNode.copySubtree(ast, (ASTNode) arguments.get(1)));
                     rewrite.replace(node, replacement, null);
                     ensureImport(unit, rewrite, "net.hecco.subterrous.registry.STItemGroupSupport");
-                    needsAdditionSupport = true;
+                    needsAdditionSupport[0] = true;
                     addUnique(applied, MAPPING_PREFIX + "_ADD_ITEMS_TO_VANILLA_TAB at line "
                             + unit.getLineNumber(node.getStartPosition()));
                     return true;
@@ -138,7 +138,7 @@ final class CreativeTabForgeRule {
                     replacement.arguments().add(ASTNode.copySubtree(ast, (ASTNode) arguments.get(3)));
                     rewrite.replace(node, replacement, null);
                     ensureImport(unit, rewrite, "net.hecco.subterrous.registry.STRegistries");
-                    needsTabRegistration = true;
+                    needsTabRegistration[0] = true;
                     addUnique(applied, MAPPING_PREFIX + "_REGISTER_CUSTOM_TAB at line "
                             + unit.getLineNumber(node.getStartPosition()));
                     return true;
@@ -148,10 +148,10 @@ final class CreativeTabForgeRule {
             }
         });
 
-        if (needsAdditionSupport) {
+        if (needsAdditionSupport[0]) {
             addUnique(applied, MAPPING_PREFIX + "_FORGE_BUILD_CREATIVE_TAB_EVENT");
         }
-        if (needsTabRegistration) {
+        if (needsTabRegistration[0]) {
             addUnique(applied, MAPPING_PREFIX + "_FORGE_DEFERRED_CREATIVE_TAB_REGISTRATION");
         }
         if (hasAdditionImport || hasAdditionTypeImport) {
