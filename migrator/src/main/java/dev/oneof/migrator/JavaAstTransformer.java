@@ -364,6 +364,7 @@ public final class JavaAstTransformer {
         Set<String> resolvedSpecializedImports = new HashSet<>(nexusUtilityResult.resolvedImports());
         resolvedSpecializedImports.addAll(blockFamilyResult.resolvedImports());
         resolvedSpecializedImports.addAll(ledgerNetworkResult.resolvedImports());
+        resolvedSpecializedImports.addAll(creativeTabResult.resolvedImports());
         NoExternalLibraryImportRule.Result noExternalLibraryResult =
                 new NoExternalLibraryImportRule().apply(unit, profile, resolvedSpecializedImports);
         for (String unresolvedImport : noExternalLibraryResult.unresolvedImports()) {
@@ -392,8 +393,15 @@ public final class JavaAstTransformer {
                 && dataComponentInventory.unresolvedApis().isEmpty()
                 && dataComponentNbtResult.unresolvedApis().isEmpty()
                 && dataComponentResult.unresolvedApis().isEmpty();
+        boolean nexusServicesImportResolved = resolvedSpecializedImports.contains(
+                "net.hecco.nexuslib.platform.NLServices");
         for (ManualGate gate : profile.manualGates()) {
             for (String identifier : gate.identifiers()) {
+                if (gate.id().equals("nexuslib-core-registries-and-compatibility")
+                        && identifier.equals("NLServices")
+                        && nexusServicesImportResolved) {
+                    continue;
+                }
                 if (gate.id().equals("minecraft-data-components")) {
                     if (identifier.equals("DataComponentType") && customDataComponentGateCovered) {
                         continue;
