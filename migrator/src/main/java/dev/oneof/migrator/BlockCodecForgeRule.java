@@ -49,6 +49,7 @@ final class BlockCodecForgeRule {
                 || hasPackageWildcard(unit, "com.mojang.serialization");
         List<String> applied = new ArrayList<>();
         List<String> unresolved = new ArrayList<>();
+        List<ASTNode> removedMembers = new ArrayList<>();
 
         unit.accept(new ASTVisitor() {
             @Override
@@ -106,13 +107,57 @@ final class BlockCodecForgeRule {
 
                 rewrite.remove(field, null);
                 rewrite.remove(method, null);
+                removedMembers.add(field);
+                removedMembers.add(method);
                 applied.add(ID + " in " + owner.getName().getIdentifier()
                         + ": removed the exact MapCodec constructor field and codec() getter unsupported by Forge 1.20.1");
                 return true;
             }
         });
 
+        ImportDeclaration mapCodecImport = findImport(unit, MAP_CODEC);
+        if (mapCodecImport != null && !hasMapCodecReferenceOutsideRemovedMembers(unit, removedMembers)) {
+            rewrite.remove(mapCodecImport, null);
+        }
+
         return new Result(applied, unresolved);
+    }
+
+    private static boolean hasMapCodecReferenceOutsideRemovedMembers(
+            CompilationUnit unit,
+            List<ASTNode> removedMembers
+    ) {
+        boolean[] found = {false};
+        unit.accept(new ASTVisitor() {
+            @Override
+            public boolean visit(SimpleName node) {
+                if (!node.getIdentifier().equals("MapCodec") || isWithinImport(node)
+                        || isWithinRemovedMember(node, removedMembers)) {
+                    return true;
+                }
+                found[0] = true;
+                return false;
+            }
+        });
+        return found[0];
+    }
+
+    private static boolean isWithinRemovedMember(ASTNode node, List<ASTNode> removedMembers) {
+        for (ASTNode current = node; current != null; current = current.getParent()) {
+            if (removedMembers.contains(current)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isWithinImport(ASTNode node) {
+        for (ASTNode current = node; current != null; current = current.getParent()) {
+            if (current instanceof ImportDeclaration) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean extendsBlock(TypeDeclaration owner, boolean hasBlockImport) {
