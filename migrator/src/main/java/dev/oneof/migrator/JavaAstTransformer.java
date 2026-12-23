@@ -347,8 +347,14 @@ public final class JavaAstTransformer {
             }
         });
 
+        CreativeTabForgeRule.Result creativeTabResult =
+                new CreativeTabForgeRule().apply(unit, rewrite, profile);
+        appliedMappings.addAll(creativeTabResult.appliedMappings());
+        unresolvedImports.addAll(creativeTabResult.unresolvedImports());
+
         Set<String> resolvedPlatformImports = new HashSet<>(blockFamilyResult.resolvedImports());
         resolvedPlatformImports.addAll(ledgerNetworkResult.resolvedImports());
+        resolvedPlatformImports.addAll(creativeTabResult.resolvedImports());
         NexusUtilityForgeRule.Result nexusUtilityResult =
                 new NexusUtilityForgeRule().apply(
                         unit, rewrite, profile, resolvedPlatformImports);
