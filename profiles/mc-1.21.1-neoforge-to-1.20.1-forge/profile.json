@@ -282,6 +282,68 @@
         "IEventBus"
       ],
       "explanation": "The pinned NeoForge 1.21.1 profile uses net.neoforged:bus 8.0.2, while Forge 1.20.1 uses net.minecraftforge:eventbus 6.2.33. The import paths are not a semantic API match: NeoForge IEventBus.post(event) returns the event, while Forge post(event) returns boolean and fire(event) returns the event. EventBusPostReturnRule adapts only one-argument post(event) calls whose returned value is used and whose receiver is an explicitly typed IEventBus method parameter or a proven typed field referenced as this.field or an unqualified field name when no local/parameter shadows it; statement-only post calls stay unchanged. EventBusAddListenerRule adapts four verified call shapes: addListener(EventType.class, consumer), addListener(EventPriority, EventType.class, consumer), addListener(boolean, consumer), and addListener(boolean, EventType.class, consumer). The Class argument forms also accept method parameters and fields typed Class<? extends Event>, including this.field and unqualified fields when no local/parameter shadows the name. The matching target overloads are built with EventPriority.NORMAL and/or receiveCanceled=false; already compatible EventPriority/boolean forms are left unchanged. Class<?> and local/ambiguous Class variables, phase-post overloads, unknown boolean/priority expressions, other addListener shapes, unknown receiver types, and all other EventBus usage remain manual blockers until reviewed."
+    },
+    {
+      "id": "minecraft-1.21.1-component-map-and-buffer-codecs",
+      "title": "Minecraft 1.21.1 component maps and registry buffer codecs",
+      "classification": "BLOCKED",
+      "identifiers": [
+        "DataComponentMap",
+        "RegistryFriendlyByteBuf",
+        "ComponentSerialization"
+      ],
+      "explanation": "Minecraft 1.20.1 has no DataComponentMap or RegistryFriendlyByteBuf types and does not expose the 1.21.1 ComponentSerialization helper. The narrow custom DataComponentType NBT adapter does not convert DataComponentMap values or registry-aware StreamCodec serialization. Any source record, recipe, item, or mixin that directly uses these symbols requires an explicit target representation and, where networked, a paired client/server serialization adapter. Do not treat the existing scalar NBT key adapter as coverage for these APIs."
+    },
+    {
+      "id": "mixinextras-runtime",
+      "title": "MixinExtras runtime and injector annotations",
+      "classification": "BLOCKED",
+      "identifiers": [
+        "WrapOperation",
+        "WrapWithCondition",
+        "ModifyExpressionValue",
+        "Local",
+        "Share",
+        "Operation"
+      ],
+      "explanation": "The no-external-library Forge target does not include MixinExtras. These annotations and callback types cannot be replaced by import renaming alone: each injection requires a reviewed vanilla Mixin or Forge event alternative, or an explicitly approved target dependency. The profile currently excludes only the optional Sodium integration; the remaining MixinExtras call sites are still build blockers."
+    },
+    {
+      "id": "nexuslib-core-registries-and-compatibility",
+      "title": "NexusLib registries, compatibility and client hooks",
+      "classification": "BLOCKED",
+      "identifiers": [
+        "NLServices",
+        "CompatManager",
+        "ModIntegration",
+        "NLSelectedItemNametagRegistry",
+        "PublicDoorBlock",
+        "PostProcessShaderRegistry",
+        "PaletteTemplateMatrixSpriteSource",
+        "ToolActionRegistry",
+        "CommandArgumentTypeRegistry",
+        "FluidInteractionRegistry",
+        "FeatureReplacementRegistry",
+        "DripstoneConversionRegistry"
+      ],
+      "explanation": "The no-library profile intentionally adds no NexusLib dependency. Existing local adapters cover only a subset of NLServices platform/network and block-family calls. Compatibility-manager types, public block bases, selected-item nametags, post-process shaders, palette sprite sources, command/tool-action/fluid/dripstone/feature-replacement registries and other listed APIs are not yet implemented locally. Each call site needs a Forge 1.20.1 implementation or an explicitly optional integration exclusion before the generated source tree can compile."
+    },
+    {
+      "id": "minecraft-1.21.1-api-surface",
+      "title": "Minecraft 1.21.1 API signatures absent or changed in 1.20.1",
+      "classification": "BLOCKED",
+      "identifiers": [
+        "ColorParticleOption",
+        "PotionContents",
+        "ProjectileItem",
+        "TriggerInstance",
+        "CriterionTriggerInstance",
+        "GlobalPos",
+        "WoodType",
+        "setFlammable",
+        "getUseDuration"
+      ],
+      "explanation": "The generated source still contains APIs whose class, constructor visibility, generic bounds or method signature differs in Minecraft 1.20.1. Current observed examples include ColorParticleOption, potion contents, projectile item abstractions, criterion trigger generics, GlobalPos construction, WoodType-derived block properties, FireBlock.setFlammable visibility and ItemStack.getUseDuration. Each occurrence needs a version-specific adapter or a target-compatible implementation; these are not safe global text substitutions."
     }
   ],
   "projectLayout": {
